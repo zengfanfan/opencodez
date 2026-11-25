@@ -7,6 +7,7 @@ import {
   DISPOSED_CURSOR_EVENT,
   LATEST_ADVANCED_EVENT,
   pendingCursorMessageID,
+  revealOutcome,
   SESSION_CHANGED_EVENT,
   transitionTimelineCursor,
   VIEW_READY_EVENT,
@@ -15,6 +16,9 @@ import {
   type TimelineCursorEvent,
 } from "./cursor-machine"
 import type { HistorySeekStatus } from "./history-machine"
+
+// A reveal that has not landed by then gives up, so a stalled sync or a page that never settles cannot hold it forever.
+const REVEAL_TIMEOUT_MS = 60_000
 
 /** The active prompt, the route's `#message-<id>` target, and the scroll that brings either into view. */
 export function createTimelineCursor(input: {
@@ -43,6 +47,11 @@ export function createTimelineCursor(input: {
   let seekFrame: number | undefined
   let applyFrame: number | undefined
 
+  // The reveal a plugin waits on: the last call wins, and each settles at most once.
+  let revealRequest:
+    | { messageID: string; signal: AbortSignal; abort: () => void; resolve: (landed: boolean) => void }
+    | undefined
+
   function dispatch(event: TimelineCursorEvent) {
     untrack(() => {
       const current = cursorState()
@@ -50,6 +59,8 @@ export function createTimelineCursor(input: {
 
       if (next.state !== current) setCursorState(next.state)
       next.effects.forEach(run)
+      // After the effects, so a seek that lands inside this dispatch settles the reveal that asked for it.
+      settleReveal(event)
     })
   }
 
@@ -133,6 +144,80 @@ export function createTimelineCursor(input: {
     return true
   }
 
+  // Ends the current reveal once. Clearing the request before resolving keeps a nested dispatch from settling it twice.
+  function finishReveal(landed: boolean) {
+    const request = revealRequest
+
+    if (!request) return
+    revealRequest = undefined
+    request.signal.removeEventListener("abort", request.abort)
+    request.resolve(landed)
+  }
+
+  // Stops the paging or seek the current reveal owns, so a promise settled as false never moves the view later.
+  function cancelReveal() {
+    const request = revealRequest
+
+    if (!request || revealOutcome(cursorState(), request.messageID, false) !== "running") return
+    dispatch({ type: "message.select", messageID: undefined, following: untrack(input.following) })
+  }
+
+  // Settles from the state each dispatch leaves, so it also sees the seek's own nested dispatches.
+  function settleReveal(event: TimelineCursorEvent) {
+    const request = revealRequest
+
+    if (!request) return
+    const outcome = revealOutcome(cursorState(), request.messageID, event.type === "seek.landed")
+
+    if (outcome === "running") return
+    finishReveal(outcome === "landed")
+  }
+
+  function reveal(
+    messageID: string,
+    options: { behavior: ScrollBehavior; hash: boolean; signal?: AbortSignal },
+  ): Promise<boolean> {
+    const previous = revealRequest
+
+    // A newer call wins: the one it replaces resolves false, and keeps none of its paging if this call bails out.
+    const bail = () => {
+      if (previous && revealOutcome(cursorState(), previous.messageID, false) === "running") cancelReveal()
+      finishReveal(false)
+
+      return Promise.resolve(false)
+    }
+
+    // Only the routed session's timeline, while it is mounted and on screen, can be revealed.
+    if (!untrack(input.viewReady)) return bail()
+
+    const signal = options.signal
+      ? AbortSignal.any([options.signal, AbortSignal.timeout(REVEAL_TIMEOUT_MS)])
+      : AbortSignal.timeout(REVEAL_TIMEOUT_MS)
+
+    if (signal.aborted) return bail()
+
+    finishReveal(false)
+
+    return new Promise((resolve) => {
+      const abort = () => {
+        cancelReveal()
+        finishReveal(false)
+      }
+
+      revealRequest = { messageID, signal, abort, resolve }
+      signal.addEventListener("abort", abort, { once: true })
+      dispatch({
+        type: "message.jump",
+        messageID,
+        behavior: options.behavior,
+        hash: location.hash.slice(1),
+        viewReady: true,
+        loaded: untrack(input.visibleUserMessages).some((message) => message.id === messageID),
+        write: options.hash,
+      })
+    })
+  }
+
   function clear() {
     const hash = location.hash.slice(1)
 
@@ -204,6 +289,7 @@ export function createTimelineCursor(input: {
     navigating,
     dispatch,
     clear,
+    reveal,
     jump: (messageID: string, behavior: ScrollBehavior) =>
       dispatch({
         type: "message.jump",
@@ -211,6 +297,8 @@ export function createTimelineCursor(input: {
         behavior,
         hash: location.hash.slice(1),
         viewReady: untrack(input.viewReady),
+        loaded: true,
+        write: true,
       }),
   }
 }

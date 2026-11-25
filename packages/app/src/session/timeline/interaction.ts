@@ -410,6 +410,9 @@ export function createSessionTimelineInteraction(session: SessionModel, visible:
     actions: {
       navigateMessage,
       jumpToMessage: (id: string) => cursor.jump(id, "auto"),
+      // A plugin's reveal: pages toward an unloaded prompt and reports whether it landed. See `Sessions.reveal`.
+      reveal: (id: string, options: { behavior: ScrollBehavior; hash: boolean; signal?: AbortSignal }) =>
+        cursor.reveal(id, options),
       page: (direction: 1 | -1) => page(direction),
       // Find and tool reveals move the view like a scroll, so the chosen prompt is no longer where navigation starts.
       revealMessage: (id: string, partID?: string) => {

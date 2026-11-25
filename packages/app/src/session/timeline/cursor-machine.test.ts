@@ -9,6 +9,7 @@ import {
   hasFreshCursorOrSeek,
   LATEST_ADVANCED_EVENT,
   pendingCursorMessageID,
+  revealOutcome,
   SCROLL_MOVED_EVENT,
   SESSION_CHANGED_EVENT,
   transitionTimelineCursor,
@@ -32,18 +33,29 @@ const applied = (state: TimelineCursorState, hash: string, reveal = false): Time
   reveal,
 })
 
-const jump = (messageID: string, hash = "", viewReady = true): TimelineCursorEvent => ({
+const jump = (messageID: string, hash = "", viewReady = true): Jump => ({
   type: "message.jump",
   messageID,
   behavior: "auto",
   hash: hash.slice(1),
   viewReady,
+  loaded: true,
+  write: true,
+})
+
+// A plugin reveal: it never writes the route, and pages toward a prompt the transcript does not hold yet.
+const reveal = (messageID: string, write = false): Jump => ({
+  ...jump(messageID),
+  loaded: false,
+  write,
 })
 
 const clear = (hash: string): TimelineCursorEvent =>
   hash ? { type: "clear", hash: hash.slice(1) } : CLEAR_WITHOUT_HASH_EVENT
 
 type TargetSynced = Extract<TimelineCursorEvent, { type: "target.synced" }>
+
+type Jump = Extract<TimelineCursorEvent, { type: "message.jump" }>
 
 const synced = (
   state: TimelineCursorState,
@@ -198,6 +210,102 @@ describe("cursor machine", () => {
       { type: "follow.detach" },
       { type: "seek.schedule", attempt: loaded.state.attempt, messageID: "msg_5", behavior: "auto" },
     ])
+  })
+
+  test("a reveal of a loaded prompt seeks without writing the URL", () => {
+    const revealed = transitionTimelineCursor(idle(), { ...jump("msg_5"), write: false })
+
+    expect(revealed.state).toMatchObject({ status: "selected", messageID: "msg_5", fresh: true, echo: false })
+    expect(revealed.effects).toEqual([
+      { type: "follow.detach" },
+      { type: "seek.start", attempt: revealed.state.attempt, messageID: "msg_5", behavior: "auto" },
+    ])
+  })
+
+  test("a reveal pages toward a prompt the transcript does not hold, then seeks it instantly", () => {
+    const paged = transitionTimelineCursor(idle(), reveal("msg_0010"))
+
+    expect(paged.state).toMatchObject({
+      status: "pending",
+      messageID: "msg_0010",
+      endOnMiss: false,
+      ownsHash: false,
+    })
+    expect(paged.effects).toEqual([{ type: "follow.detach" }])
+
+    const seek = transitionTimelineCursor(paged.state, synced(paged.state, { loaded: true }))
+
+    expect(seek.state).toMatchObject({ status: "selected", messageID: "msg_0010" })
+    // A prompt that had to be paged in always lands instantly, whatever the caller asked for.
+    expect(seek.effects).toEqual([
+      { type: "follow.detach" },
+      { type: "seek.schedule", attempt: seek.state.attempt, messageID: "msg_0010", behavior: "auto" },
+    ])
+  })
+
+  test("a reveal the timeline cannot reach ends without touching the URL or returning to the end", () => {
+    const paged = transitionTimelineCursor(idle(), reveal("msg_0010")).state
+
+    const misses: Partial<Omit<TargetSynced, "type" | "messageID">>[] = [
+      { revertMessageID: "msg_0001" },
+      { oldestMessageID: "msg_0005" },
+      { history: "exhausted" },
+      { history: "failed" },
+    ]
+
+    for (const input of misses) {
+      const missed = transitionTimelineCursor(paged, synced(paged, input))
+
+      expect(missed.state.status).toBe("none")
+      expect(missed.effects).toEqual([])
+    }
+  })
+
+  test("a reveal that writes the URL keeps it through the router's echo", () => {
+    const paged = transitionTimelineCursor(idle(), reveal("msg_0010", true))
+
+    expect(paged.state).toMatchObject({ status: "pending", ownsHash: true })
+    expect(paged.state).not.toHaveProperty("echo")
+    expect(paged.effects).toEqual([{ type: "follow.detach" }, { type: "hash.set", messageID: "msg_0010" }])
+    expectIgnored(paged.state, changed("#message-msg_0010"))
+  })
+
+  test("a cancelled reveal stops paging or seeking", () => {
+    const paged = transitionTimelineCursor(idle(), reveal("msg_0010")).state
+    const cleared = transitionTimelineCursor(paged, { type: "message.select", messageID: undefined, following: false })
+
+    expect(cleared.state).toEqual({ status: "none", attempt: paged.attempt + 1 })
+    expect(cleared.effects).toEqual([])
+
+    const seeking = transitionTimelineCursor(paged, synced(paged, { loaded: true })).state
+
+    const cancelled = transitionTimelineCursor(seeking, {
+      type: "message.select",
+      messageID: undefined,
+      following: false,
+    })
+
+    expect(cancelled.state.status).toBe("none")
+    expect(cancelled.effects).toEqual([{ type: "seek.cancel" }])
+  })
+
+  test("a reveal reports landing only for its own prompt and only when a seek landed", () => {
+    const paged = transitionTimelineCursor(idle(), reveal("msg_0010")).state
+
+    expect(revealOutcome(paged, "msg_0010", false)).toBe("running")
+    expect(revealOutcome(paged, "msg_0011", false)).toBe("ended")
+
+    const seeking = transitionTimelineCursor(paged, synced(paged, { loaded: true })).state
+    expect(revealOutcome(seeking, "msg_0010", false)).toBe("running")
+
+    // A seek that lands settles as landed; one the retry limit ends settles as ended.
+    expect(revealOutcome(landed(seeking), "msg_0010", true)).toBe("landed")
+    expect(revealOutcome(landed(seeking), "msg_0010", false)).toBe("ended")
+
+    // Another prompt taking the cursor ends the reveal that asked for this one.
+    expect(revealOutcome(landed(replay([jump("msg_0011")], idle())), "msg_0010", true)).toBe("ended")
+    expect(revealOutcome(idle(), "msg_0010", false)).toBe("ended")
+    expect(revealOutcome(createTimelineCursorState(), "msg_0010", false)).toBe("ended")
   })
 
   test("hiding the timeline pauses a seek, and showing it again starts the seek over", () => {

@@ -767,6 +767,25 @@ export interface Screen {
   current(): SessionScreen | undefined
 }
 
+/** What `Sessions.reveal` scrolls to: a user prompt of the routed session's timeline. */
+export interface RevealInput {
+  /** The routed session's id. */
+  readonly sessionID: string
+  /** The user prompt's message id, the one its timeline row carries as `#message-<id>`. */
+  readonly messageID: string
+  /** The session's server id, when the same session id exists on more than one server. */
+  readonly server?: string
+  /**
+   * `smooth` glides to a prompt already on screen; a prompt the timeline has to page in always lands instantly.
+   * Defaults to `auto`.
+   */
+  readonly behavior?: "auto" | "smooth"
+  /** Write `#message-<id>` to the URL. Defaults to false, leaving it alone. */
+  readonly hash?: boolean
+  /** Aborts the reveal; its promise then resolves false. */
+  readonly signal?: AbortSignal
+}
+
 /** The sessions of open shell tabs. */
 export interface Sessions {
   /** Sessions owned by open shell tabs. Empty until the app interface mounts. Reactive. */
@@ -778,6 +797,19 @@ export interface Sessions {
    * Reactive.
    */
   current(): MountedSession | undefined
+  /**
+   * Scrolls the routed session's timeline to a user prompt, paging older history in until the prompt is there. Only
+   * the routed, mounted session of this window, while its conversation is on screen, can be revealed: Home, a draft,
+   * a background tab and another window resolve false.
+   *
+   * Resolves true once the prompt's row is mounted and its scroll has been placed; a `smooth` glide may still be
+   * running. Resolves false when the reveal is aborted, takes longer than 60 seconds, names a prompt that is missing,
+   * reverted or still loading, or when the session is no longer mounted. A newer call ends the one before it. Like any
+   * jump, a reveal stops the timeline following new output.
+   *
+   * @param input - The prompt to reveal, and how.
+   */
+  reveal(input: RevealInput): Promise<boolean>
 }
 
 /**

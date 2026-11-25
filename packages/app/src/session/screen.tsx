@@ -131,6 +131,8 @@ function SessionScreenContent(props: {
 
   const timeline = createSessionTimelineInteraction(session, conversationVisible)
 
+  onCleanup(attachment.reveal(timeline.actions.reveal))
+
   const timelineSearch = createTimelineSearchController({
     sessionID: session.identity.sessionID,
     scrollRef: timeline.scroller,

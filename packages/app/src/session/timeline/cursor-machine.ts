@@ -27,12 +27,14 @@ export type TimelineCursorState =
   | { readonly status: "none"; readonly attempt: number; readonly echo?: boolean }
   /**
    * A `#message-<id>` target that is not loaded yet; history pages toward it while it can still load. `endOnMiss`: a
-   * target that never loads returns the view to the end, because the hash opened the session.
+   * target that never loads returns the view to the end, because the hash opened the session. `ownsHash`: this target
+   * owns the route's `#message-<id>`, so a target that cannot load clears it; a plugin reveal owns none.
    */
   | {
       readonly status: "pending"
       readonly messageID: string
       readonly endOnMiss: boolean
+      readonly ownsHash: boolean
       readonly attempt: number
     }
   /**
@@ -71,13 +73,21 @@ export type TimelineCursorEvent =
       readonly history: HistorySeekStatus
       readonly hash: string
     }
-  /** Previous or next message. `hash` is the route hash before the jump. */
+  /**
+   * Previous or next message, or a plugin reveal. `hash` is the route hash before the jump, and `write` says whether
+   * the caller wants the target written to it. A target the transcript does not hold yet pages in through the pending
+   * path, and lands instantly: `behavior` only applies to a prompt that is already loaded.
+   */
   | {
       readonly type: "message.jump"
       readonly messageID: string
       readonly behavior: ScrollBehavior
       readonly hash: string
       readonly viewReady: boolean
+      /** The transcript holds the prompt, so the seek can start now. */
+      readonly loaded: boolean
+      /** Write `#message-<id>`; jumping back onto the prompt the route already names writes nothing. */
+      readonly write: boolean
     }
   /** Undo, redo and rewind name the prompt navigation continues from. */
   | { readonly type: "message.select"; readonly messageID: string | undefined; readonly following: boolean }
@@ -211,8 +221,19 @@ export function transitionTimelineCursor(
 
   if (event.type === "message.jump") {
     // Jumping back onto the prompt the route already names writes nothing, so nothing echoes.
-    const write = messageIdFromHash(event.hash) !== event.messageID
+    const write = event.write && messageIdFromHash(event.hash) !== event.messageID
     const attempt = state.attempt + 1
+
+    // Paging toward a target the transcript does not hold yet, then seeking once it loads.
+    if (!event.loaded)
+      return changed(
+        { status: "pending", messageID: event.messageID, endOnMiss: false, ownsHash: write, attempt },
+        [
+          ...cancelWork(state),
+          FOLLOW_DETACH,
+          ...(write ? [{ type: "hash.set", messageID: event.messageID } as const] : NO_EFFECTS),
+        ],
+      )
     const seek = { type: "seek.start", attempt, messageID: event.messageID, behavior: event.behavior } as const
 
     return changed(
@@ -307,6 +328,25 @@ export function hasFreshCursorOrSeek(state: TimelineCursorState) {
   return state.status === "selected" && (state.fresh || (!!state.seek && !state.seek.paused))
 }
 
+/**
+ * Where a reveal of `messageID` stands. `landed` says the dispatch being settled reported a seek landing, so the frame
+ * limit ending a seek that never landed settles as `ended` rather than a false success.
+ */
+export function revealOutcome(
+  state: TimelineCursorState,
+  messageID: string,
+  landed: boolean,
+): "running" | "landed" | "ended" {
+  if (state.status === "pending") return state.messageID === messageID ? "running" : "ended"
+
+  if (state.status !== "selected" || state.messageID !== messageID) return "ended"
+
+  // A seek is still under way, and a paused one resumes when the timeline is on screen again.
+  if (state.seek) return "running"
+
+  return landed ? "landed" : "ended"
+}
+
 function hashChanged(
   state: TimelineCursorState,
   event: Extract<TimelineCursorEvent, { type: "hash.changed" }>,
@@ -337,9 +377,10 @@ function hashApplied(
   const messageID = messageIdFromHash(event.hash)
 
   if (messageID)
-    return changed({ status: "pending", messageID, endOnMiss: state.initial && !event.reveal, attempt }, [
-      FOLLOW_DETACH,
-    ])
+    return changed(
+      { status: "pending", messageID, endOnMiss: state.initial && !event.reveal, ownsHash: true, attempt },
+      [FOLLOW_DETACH],
+    )
 
   if (event.hash) return changed({ status: "none", attempt }, [{ type: "anchor.scroll", id: event.hash }])
 
@@ -389,7 +430,7 @@ function targetSynced(
 
 // A target that cannot load: the hash that still names it is cleared, and the router's repeat ignored once.
 function missing(state: Pending, hash: string): TimelineCursorTransition {
-  const clear = messageIdFromHash(hash) === state.messageID
+  const clear = state.ownsHash && messageIdFromHash(hash) === state.messageID
   const effects = [...(state.endOnMiss ? [FOLLOW_END] : NO_EFFECTS), ...(clear ? [HASH_CLEAR] : NO_EFFECTS)]
 
   if (clear) return changed({ status: "none", attempt: state.attempt + 1, echo: true }, effects)

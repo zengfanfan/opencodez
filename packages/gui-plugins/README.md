@@ -298,7 +298,7 @@ inside the composer's form, so a contribution must not submit that form.
 | Property                     | Type ([window](../plugin/src/gui/host-apis.ts), [main](../plugin/src/gui/main.ts)) | What it does                                                     |
 | ---------------------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | `ctx.layout`                 | `Layout`                                                                           | Side panel tabs, scroll offsets, settings, open project          |
-| `ctx.sessions`               | `Sessions`                                                                         | Sessions of open tabs, and the mounted `MountedSession`          |
+| `ctx.sessions`               | `Sessions`                                                                         | Open-tab sessions, the mounted one, and `reveal`                 |
 | `ctx.screen`                 | `Screen`                                                                           | Session screen files, comments, composer text, parts and model   |
 | `ctx.storage`                | `Storage`                                                                          | Stores for keys known only at runtime, and window memory         |
 | `ctx.system`                 | `System`                                                                           | Clipboard, saving files, `openExternal`                          |

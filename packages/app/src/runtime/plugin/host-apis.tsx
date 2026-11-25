@@ -28,6 +28,7 @@ import {
   type OpenOptions,
   type PanelSidebar,
   type PanelState,
+  type RevealInput,
   type ServerRef,
   type SessionRef,
   type SessionScreen,
@@ -101,6 +102,8 @@ type Attached = {
   current: Accessor<MountedSession | undefined>
   tabs: Tabs
   screen: Accessor<SessionScreen | undefined>
+  /** Scrolls the routed session's timeline to a prompt, as `Sessions.reveal` asks. */
+  reveal: (input: RevealInput) => Promise<boolean>
   scope: (server: string) => ServerScope
   /** Records a session-scoped store so layout pruning drops it with the session. */
   scoped: (name: string) => void
@@ -124,6 +127,14 @@ type Attached = {
   servers: Accessor<readonly string[]>
   server: (id: string) => ServerRef | undefined
 }
+
+/**
+ * The attached session screen's timeline reveal: what `Sessions.reveal` asks once it has matched the routed session.
+ */
+type RevealHandler = (
+  messageID: string,
+  options: { behavior: ScrollBehavior; hash: boolean; signal?: AbortSignal },
+) => Promise<boolean>
 
 /**
  * HostApis the host owns. Session and layout attach once the app interface mounts; until then their reads return
@@ -391,6 +402,7 @@ export function createHostApis() {
     sessions: () => ({
       list: () => current()?.sessions() ?? [],
       current: () => current()?.current(),
+      reveal: (input) => current()?.reveal(input) ?? Promise.resolve(false),
     }),
     // Before the interface mounts, no tabs are listed and writes wait for it.
     tabs: () => ({
@@ -531,6 +543,7 @@ export function createPluginAttachment(apis: HostApis) {
   // The mounted session screen, from its first render, and its object for the session it routes once it has mounted;
   // one screen is mounted at a time.
   const [screen, setScreen] = createSignal<SessionScreen>()
+  const [revealHandler, setRevealHandler] = createSignal<RevealHandler>()
   const [routedView, setRoutedView] = createSignal<Accessor<MountedSession>>()
   const refs = new Map<string, SessionRef>()
 
@@ -1160,6 +1173,27 @@ export function createPluginAttachment(apis: HostApis) {
     notify,
     mode: theme.mode,
     screen,
+    // Only the routed, mounted session has a timeline: Home, a draft, a background tab and another window all read
+    // undefined here and resolve false.
+    reveal: async (input) => {
+      const session = current()
+      const handler = revealHandler()
+
+      if (
+        !session ||
+        !handler ||
+        session.id !== input.sessionID ||
+        (input.server !== undefined && input.server !== session.server.id)
+      )
+        return false
+
+      return handler(input.messageID, {
+        // A plugin bundle may hand anything over; only a prompt already on screen can glide.
+        behavior: input.behavior === "smooth" ? "smooth" : "auto",
+        hash: input.hash === true,
+        signal: input.signal,
+      })
+    },
     scope,
     scoped: layout.sessionState.track,
     project: (server, title) =>
@@ -1261,6 +1295,14 @@ export function createPluginAttachment(apis: HostApis) {
 
       return () => {
         if (screen() === value) setScreen(undefined)
+      }
+    },
+    /** The routed screen's timeline, from its first render: `Sessions.reveal` asks it to scroll to a prompt. */
+    reveal(handler: RevealHandler) {
+      setRevealHandler(() => handler)
+
+      return () => {
+        if (revealHandler() === handler) setRevealHandler(undefined)
       }
     },
     /** A session screen mounted: `Sessions.current` reads its object for the routed session. */
