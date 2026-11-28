@@ -25,8 +25,8 @@ export function RecentlyClosedTabsMenu(props: {
   onNewTab: () => void
   tooltip?: JSX.Element
   vertical?: boolean
-  /** An icon-only vertical trigger, for a row shared with other sidebar actions. */
-  iconOnly?: boolean
+  /** Marks the icon trigger, for callers and tests that address it by action. */
+  action?: string
   keybind?: string[]
 }) {
   const language = useLanguage()
@@ -102,6 +102,7 @@ export function RecentlyClosedTabsMenu(props: {
               variant="ghost-muted"
               size="large"
               class="shrink-0"
+              data-action={props.action}
               icon={<Icon name="plus" />}
               onClick={props.onNewTab}
               aria-label={language.t("command.session.new")}
@@ -109,50 +110,21 @@ export function RecentlyClosedTabsMenu(props: {
           </Tooltip>
         }
       >
-        <Show
-          when={!props.iconOnly}
-          fallback={
-            <Tooltip
-              placement="bottom"
-              class="shrink-0"
-              value={
-                <>
-                  {language.t("command.session.new")}
-                  <Keybind keys={props.keybind ?? []} variant="neutral" dir="ltr" />
-                </>
-              }
-            >
-              <Menu.Context.Trigger
-                as={IconButton}
-                type="button"
-                variant="ghost-muted"
-                size="large"
-                class="!w-auto shrink-0 ps-2 pe-2"
-                data-titlebar-tab-action
-                data-action="vertical-tabs-new-session"
-                icon={<Icon name="edit" />}
-                onClick={props.onNewTab}
-                aria-label={language.t("command.session.new")}
-              />
-            </Tooltip>
-          }
+        <Menu.Context.Trigger
+          as="button"
+          type="button"
+          data-titlebar-tab-action
+          data-action="vertical-tabs-new-session"
+          class="group flex h-7 w-full shrink-0 items-center gap-2 rounded-[6px] px-2 text-[13px] leading-4 text-v2-text-text-faint hover:text-v2-text-text-base"
+          onClick={props.onNewTab}
+          aria-label={language.t("command.session.new")}
         >
-          <Menu.Context.Trigger
-            as="button"
-            type="button"
-            data-titlebar-tab-action
-            data-action="vertical-tabs-new-session"
-            class="group flex h-7 w-full shrink-0 items-center gap-2 rounded-[6px] px-2 text-[13px] leading-4 text-v2-text-text-faint hover:text-v2-text-text-base"
-            onClick={props.onNewTab}
-            aria-label={language.t("command.session.new")}
-          >
-            <Icon name="edit" class="shrink-0" />
-            <span class="min-w-0 truncate">{language.t("command.session.new")}</span>
-            <div class="ms-auto hidden shrink-0 group-hover:block group-focus-visible:block" aria-hidden="true">
-              <Keybind keys={props.keybind ?? []} variant="neutral" dir="ltr" />
-            </div>
-          </Menu.Context.Trigger>
-        </Show>
+          <Icon name="edit" class="shrink-0" />
+          <span class="min-w-0 truncate">{language.t("command.session.new")}</span>
+          <div class="ms-auto hidden shrink-0 group-hover:block group-focus-visible:block" aria-hidden="true">
+            <Keybind keys={props.keybind ?? []} variant="neutral" dir="ltr" />
+          </div>
+        </Menu.Context.Trigger>
       </Show>
       <Menu.Context.Portal>
         <Menu.Context.Content

@@ -62,14 +62,17 @@ test("choosing Customize replaces Home with Settings in desktop side tabs", asyn
   })
   await page.goto(`/e2e/utils/windows-menu.html?${new URLSearchParams({ server: SERVER })}`)
   const sidebar = page.locator("#vertical-tabs-sidebar")
+  const titlebarHome = page.locator('[data-slot="titlebar-v2"]').getByRole("button", { name: "Home", exact: true })
 
   const main = page.getByRole("main")
 
-  await expect(sidebar.getByRole("button", { name: "Home", exact: true })).toBeVisible()
+  // Home lives in the titlebar strip; Customize swaps it for the project browser's Settings row.
+  await expect(titlebarHome).toBeVisible()
   await main.getByRole("button", { name: "Settings", exact: true }).click()
   await main.getByRole("tab", { name: "Experimental", exact: true }).click()
   await main.locator('[data-action="settings-sidebar-organize"]').click()
   await page.getByRole("option", { name: "Customize", exact: true }).click()
+  await expect(titlebarHome).toHaveCount(0)
   await expect(sidebar.getByRole("button", { name: "Home", exact: true })).toHaveCount(0)
   await main.getByRole("button", { name: "Back to app", exact: true }).click()
   await expect(main.getByRole("button", { name: "New session", exact: true })).toBeVisible()
