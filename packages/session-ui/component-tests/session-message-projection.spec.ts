@@ -112,6 +112,8 @@ story.describe("response footer", () => {
 
     await completed.hover()
     await expect(timeTip).toBeVisible()
+    // The time reads like the footer's other tips instead of a special surface of its own.
+    await expect(timeTip).toHaveAttribute("data-appearance", "compact")
     await expect(timeTip).toContainText("Wednesday")
     await expect(timeTip).toContainText("January 1, 2025")
     await expect(timeTip).toContainText("12:05:05")
@@ -218,6 +220,7 @@ story.describe("user message footer", () => {
     await time.hover()
     const timeTip = page.getByRole("tooltip").filter({ hasText: "Wednesday" })
     await expect(timeTip).toBeVisible()
+    await expect(timeTip).toHaveAttribute("data-appearance", "compact")
     await expect(timeTip).toContainText("January 1, 2025")
     await expect(timeTip).toContainText("12:00:00")
 

@@ -145,7 +145,6 @@ function MessageTime(props: {
   return (
     <Tooltip
       value={props.detail}
-      appearance="standard"
       placement="top"
       inactive={hoverNone()}
       forceOpen={focus() ? true : undefined}

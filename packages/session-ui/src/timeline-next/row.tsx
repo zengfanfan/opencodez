@@ -1557,7 +1557,7 @@ function GoalFooter(props: { at: number; text: string }) {
 
   return (
     <div data-slot="user-message-footer">
-      <Tooltip value={detail()} appearance="standard" placement="top">
+      <Tooltip value={detail()} placement="top">
         <time
           data-slot="user-message-time"
           dateTime={new Date(props.at).toISOString()}

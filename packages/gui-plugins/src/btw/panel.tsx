@@ -367,7 +367,7 @@ function Timestamp(props: {
   slot: "user-message-time" | "text-part-completed-at"
 }) {
   return (
-    <Tooltip value={props.detail} appearance="standard" placement="top">
+    <Tooltip value={props.detail} placement="top">
       <time
         data-slot={props.slot}
         dateTime={new Date(props.at).toISOString()}
