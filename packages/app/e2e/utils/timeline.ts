@@ -1129,5 +1129,12 @@ export async function chooseUserMessageAction(page: Page, row: Locator, name: st
   if ((await bubble.count()) > 0) await bubble.hover()
   else await message.hover()
   await expect(footer).toHaveCSS("opacity", "1")
-  await footer.getByRole("button", { name, exact: true }).click()
+
+  const button = footer.getByRole("button", { name, exact: true })
+
+  // Fork and revert moved into the footer's trailing menu; the other actions stay on the footer itself.
+  if ((await button.count()) > 0) return button.click()
+
+  await footer.getByRole("button", { name: "More actions", exact: true }).click()
+  await page.getByRole("menuitem", { name, exact: true }).click()
 }

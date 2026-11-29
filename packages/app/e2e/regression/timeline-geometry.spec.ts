@@ -891,7 +891,11 @@ test("reveals a footer on every sent prompt in a run on hover", async ({ page })
   await page.mouse.move(0, 0)
   await expect(footer(first)).toHaveCSS("opacity", "0")
   await expect(footer(last)).toHaveCSS("opacity", "0")
-  await expect(first.getByRole("button", { name: "More actions" })).toHaveCount(0)
+  // Fork and revert live behind the footer's trailing menu, not as bare footer buttons.
+  await expect(footer(first).getByRole("button", { name: "More actions", exact: true })).toHaveCount(1)
+  await expect(
+    footer(first).getByRole("button", { name: /^(Fork from here|Revert to here|Undo)$/ }),
+  ).toHaveCount(0)
 })
 
 test("keeps the footer under a message reachable in the New timeline", async ({ page }) => {

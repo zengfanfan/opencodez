@@ -38,6 +38,7 @@ import { TimelineSeparator } from "../components/timeline-separator"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { IconButton } from "@opencode/ui/icon-button"
 import { Icon } from "@opencode/ui/icon"
+import { Menu } from "@opencode/ui/menu"
 import { Button } from "@opencode/ui/button"
 import { TextReveal } from "@opencode/ui/text-reveal"
 import { TextShimmer } from "@opencode/ui/text-shimmer"
@@ -259,6 +260,49 @@ function MessageIconButton(props: {
   )
 }
 
+/**
+ * The footer's own menu for the actions used less often: fork and revert. It sits at the footer's end so the frequent
+ * actions stay visible, and it appears only when the message can take one of them.
+ */
+function MessageMoreMenu(props: {
+  fork: { disabled: boolean; onSelect: () => void } | undefined
+  revert: { disabled: boolean; label: string; onSelect: () => void } | undefined
+}) {
+  const i18n = useI18n()
+
+  return (
+    <Menu placement="bottom-end" gutter={4} modal={false}>
+      <Menu.Trigger
+        as={IconButton}
+        icon={<Icon name="outline-dots" />}
+        size="small"
+        variant="ghost-muted"
+        aria-label={i18n.t("ui.message.moreActions")}
+      />
+      <Menu.Portal>
+        <Menu.Content>
+          <Show when={props.fork}>
+            {(fork) => (
+              <Menu.Item disabled={fork().disabled} onSelect={() => fork().onSelect()}>
+                <Icon name="fork" class="text-v2-icon-icon-muted" />
+                {i18n.t("ui.message.forkMessage")}
+              </Menu.Item>
+            )}
+          </Show>
+          <Show when={props.revert}>
+            {(revert) => (
+              <Menu.Item disabled={revert().disabled} onSelect={() => revert().onSelect()}>
+                <Icon name="reset" class="text-v2-icon-icon-muted" />
+                {revert().label}
+              </Menu.Item>
+            )}
+          </Show>
+        </Menu.Content>
+      </Menu.Portal>
+    </Menu>
+  )
+}
+
 // Token streaming dispatches here on every delta: the driver reuses one sync and one tick event, and the machine
 // returns the same state when a delta changes nothing.
 function createPacedValue(getValue: () => string, live?: () => boolean) {
@@ -446,6 +490,16 @@ export function CurrentUserMessageDisplay(props: {
   }))
 
   const actionView = createMemo(() => viewMessageActions(action(), capabilities()))
+
+  // Fork and revert move into the footer's trailing menu, which appears only when the message can take one of them.
+  const moreMenu = createMemo(() => {
+    if (pending() || sending()) return undefined
+
+    const fork = !!props.actions?.fork
+    const revert = !!props.actions?.revert
+
+    return fork || revert ? { fork, revert } : undefined
+  })
 
   const runAction = (kind: MessageAction) => {
     const input = { sessionID: props.sessionID, messageID: props.message.id }
@@ -692,14 +746,6 @@ export function CurrentUserMessageDisplay(props: {
               onClick={() => request("queue")}
             />
           </Show>
-          <Show when={!pending() && !sending() && props.actions?.fork}>
-            <MessageIconButton
-              icon="fork"
-              label={i18n.t("ui.message.forkMessage")}
-              disabled={actionView().disabled.fork}
-              onClick={() => request("fork")}
-            />
-          </Show>
           <MessageActionButton
             copied={copy.copied()}
             size="small"
@@ -721,14 +767,6 @@ export function CurrentUserMessageDisplay(props: {
               }
             />
           </Show>
-          <Show when={!pending() && !sending() && props.actions?.revert}>
-            <MessageIconButton
-              icon="reset"
-              label={props.latest ? i18n.t("ui.message.undoMessage") : i18n.t("ui.message.revertMessage")}
-              disabled={actionView().disabled.revert}
-              onClick={() => request("revert")}
-            />
-          </Show>
           <Show when={pending() && props.actions?.pending}>
             <MessageIconButton
               icon="trash"
@@ -736,6 +774,26 @@ export function CurrentUserMessageDisplay(props: {
               disabled={actionView().disabled.remove}
               onClick={() => request("remove")}
             />
+          </Show>
+          <Show when={moreMenu()}>
+            {(menu) => (
+              <MessageMoreMenu
+                fork={
+                  menu().fork
+                    ? { disabled: actionView().disabled.fork, onSelect: () => request("fork") }
+                    : undefined
+                }
+                revert={
+                  menu().revert
+                    ? {
+                        disabled: actionView().disabled.revert,
+                        label: props.latest ? i18n.t("ui.message.undoMessage") : i18n.t("ui.message.revertMessage"),
+                        onSelect: () => request("revert"),
+                      }
+                    : undefined
+                }
+              />
+            )}
           </Show>
         </div>
       </Show>

@@ -297,7 +297,9 @@
 
   @media (hover: hover) {
     &:hover [data-slot="user-message-footer"],
-    &:has(:focus-visible) [data-slot="user-message-footer"] {
+    &:has(:focus-visible) [data-slot="user-message-footer"],
+    /* The trailing menu is portaled outside the message, so the pointer and focus both leave while it is open. */
+    &:has([data-slot="user-message-footer"] [aria-expanded="true"]) [data-slot="user-message-footer"] {
       opacity: 1;
       pointer-events: auto;
     }

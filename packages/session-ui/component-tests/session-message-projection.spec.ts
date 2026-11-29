@@ -1,9 +1,20 @@
 import { expect, story } from "../../stories/playwright/story"
+import type { Page } from "@playwright/test"
 
 declare global {
   interface Window {
     __growPointer?: Promise<string>
   }
+}
+
+/** Opens a user message footer's trailing actions menu, where fork and revert live. */
+async function openMoreMenu(message: ReturnType<Page["locator"]>) {
+  const footer = message.locator('[data-slot="user-message-footer"]')
+  await message.locator('[data-slot="user-message-text"]').hover()
+  await expect(footer).toHaveCSS("opacity", "1")
+  await footer.getByRole("button", { name: "More actions", exact: true }).click()
+
+  return footer.page().getByRole("menu")
 }
 
 story("reveals turn details from the agent icon", async ({ mount, page }) => {
@@ -153,9 +164,8 @@ story.describe("user message footer", () => {
     const footer = message.locator('[data-slot="user-message-footer"]')
     const time = footer.locator('[data-slot="user-message-time"]')
     const agent = footer.locator('[data-slot="user-message-agent"]')
-    const fork = footer.getByRole("button", { name: "Fork from here", exact: true })
     const copy = footer.getByRole("button", { name: "Copy message", exact: true })
-    const revert = footer.getByRole("button", { name: "Revert to here", exact: true })
+    const more = footer.getByRole("button", { name: "More actions", exact: true })
 
     await expect(footer).toHaveCSS("opacity", "0")
     await expect(footer).toHaveCSS("pointer-events", "none")
@@ -163,19 +173,40 @@ story.describe("user message footer", () => {
     await expect(footer).toHaveCSS("opacity", "1")
     await expect(footer).toHaveCSS("pointer-events", "auto")
     await expect(timeline.locator('[data-slot="user-message-menu"]')).toHaveCount(0)
-    await expect(timeline.getByRole("button", { name: "More actions", exact: true })).toHaveCount(0)
+    // Fork and revert live behind the footer's trailing menu, not as bare footer buttons.
+    await expect(footer.getByRole("button", { name: /^(Fork from here|Revert to here|Undo)$/ })).toHaveCount(0)
     await expect(time).toHaveText("Jan 1, 2025 12:00 AM")
     await expect(time).toHaveAttribute("datetime", "2025-01-01T00:00:00.000Z")
 
-    const boxes = await Promise.all(
-      [time, agent, fork, copy, revert].map((item) => item.boundingBox()),
-    )
+    const boxes = await Promise.all([time, agent, copy, more].map((item) => item.boundingBox()))
 
     if (boxes.some((box) => !box)) throw new Error("Footer geometry is unavailable")
 
     for (let index = 1; index < boxes.length; index += 1) {
       expect(boxes[index]!.x).toBeGreaterThan(boxes[index - 1]!.x)
     }
+
+    await page.mouse.move(0, 0)
+    await more.focus()
+    await page.keyboard.press("Enter")
+    const menu = page.getByRole("menu")
+    const forkItem = menu.getByRole("menuitem", { name: "Fork from here", exact: true })
+    await expect(forkItem).toBeVisible()
+    // The menu opens down from the footer's last row, not over the message above it.
+    const [triggerBox, menuBox] = await Promise.all([more.boundingBox(), menu.boundingBox()])
+
+    if (!triggerBox || !menuBox) throw new Error("Menu geometry is unavailable")
+    expect(menuBox.y).toBeGreaterThan(triggerBox.y)
+    // Each menu item leads with the same icon its footer button used to show.
+    await expect(forkItem.locator("[data-slot='icon-svg']")).toHaveCount(1)
+    // The menu is portaled outside the message, so neither the pointer nor focus is on it; the footer must stay open.
+    await expect(footer).toHaveCSS("opacity", "1")
+    const revertItem = menu.getByRole("menuitem", { name: "Revert to here", exact: true })
+    await expect(revertItem).toBeVisible()
+    await expect(revertItem.locator("[data-slot='icon-svg']")).toHaveCount(1)
+    await page.keyboard.press("Escape")
+    await expect(menu).toHaveCount(0)
+    await message.hover()
 
     const [agentColor, copyColor] = await Promise.all([
       agent.evaluate((element) => getComputedStyle(element).color),
@@ -204,7 +235,7 @@ story.describe("user message footer", () => {
     await expect(copy).toBeVisible()
   })
 
-  story("names the newest prompt's revert Undo and earlier ones Revert to here", async ({ mount }) => {
+  story("names the newest prompt's revert Undo and earlier ones Revert to here", async ({ mount, page }) => {
     const timeline = await mount("current-session-timeline-rows--prompt-runs")
     await timeline.getByRole("button", { name: "Send next", exact: true }).click()
     const messages = timeline.locator('[data-component="user-message"]')
@@ -213,14 +244,19 @@ story.describe("user message footer", () => {
     const first = messages.nth(0)
     const second = messages.nth(1)
 
-    await expect(first.getByRole("button", { name: "Revert to here", exact: true })).toBeVisible()
-    await expect(second.getByRole("button", { name: "Undo", exact: true })).toBeVisible()
-    await expect(first.getByRole("button", { name: "Undo", exact: true })).toHaveCount(0)
-    await expect(second.getByRole("button", { name: "Revert to here", exact: true })).toHaveCount(0)
+    const firstMenu = await openMoreMenu(first)
+    await expect(firstMenu.getByRole("menuitem", { name: "Revert to here", exact: true })).toBeVisible()
+    await expect(firstMenu.getByRole("menuitem", { name: "Undo", exact: true })).toHaveCount(0)
+    await page.keyboard.press("Escape")
+
+    const secondMenu = await openMoreMenu(second)
+    await expect(secondMenu.getByRole("menuitem", { name: "Undo", exact: true })).toBeVisible()
+    await expect(secondMenu.getByRole("menuitem", { name: "Revert to here", exact: true })).toHaveCount(0)
+    await page.keyboard.press("Escape")
   })
 })
 
-story("shows only the actions each delivery state allows", async ({ mount }) => {
+story("shows only the actions each delivery state allows", async ({ mount, page }) => {
   const timeline = await mount("current-prompt-message--pending")
   const message = timeline.locator('[data-component="user-message"]')
   const bubble = message.locator('[data-slot="user-message-text"]')
@@ -228,42 +264,45 @@ story("shows only the actions each delivery state allows", async ({ mount }) => 
   const button = (name: string) => footer.getByRole("button", { name, exact: true })
   const pending = footer.locator('[data-slot="user-message-pending"]')
 
+  // `menu` lists what the trailing actions menu offers; the footer itself never holds fork or revert.
   const cases = [
     {
       status: "starting",
       waiting: false,
       present: ["Move to queue", "Copy message", "Delete"],
-      absent: ["Fork from here", "Revert to here", "Undo"],
+      absent: ["Fork from here", "Revert to here", "Undo", "More actions"],
     },
     {
       status: "steering",
       waiting: true,
       present: ["Move to queue", "Copy message", "Delete"],
-      absent: ["Fork from here", "Revert to here", "Undo"],
+      absent: ["Fork from here", "Revert to here", "Undo", "More actions"],
     },
     {
       status: "stranded",
       waiting: true,
       present: ["Move to queue", "Copy message", "Delete"],
-      absent: ["Fork from here", "Revert to here", "Undo"],
+      absent: ["Fork from here", "Revert to here", "Undo", "More actions"],
     },
     {
       status: "sending",
       waiting: true,
       present: ["Copy message"],
-      absent: ["Move to queue", "Delete", "Fork from here", "Revert to here", "Undo"],
+      absent: ["Move to queue", "Delete", "Fork from here", "Revert to here", "Undo", "More actions"],
     },
     {
       status: "queued",
       waiting: false,
-      present: ["Fork from here", "Copy message", "Revert to here"],
-      absent: ["Move to queue", "Delete", "Undo"],
+      present: ["Copy message"],
+      absent: ["Move to queue", "Delete", "Fork from here", "Revert to here", "Undo"],
+      menu: ["Fork from here", "Revert to here"],
     },
     {
       status: "delivered",
       waiting: false,
-      present: ["Fork from here", "Copy message", "Revert to here"],
-      absent: ["Move to queue", "Delete", "Undo"],
+      present: ["Copy message"],
+      absent: ["Move to queue", "Delete", "Fork from here", "Revert to here", "Undo"],
+      menu: ["Fork from here", "Revert to here"],
     },
   ] as const
 
@@ -276,6 +315,14 @@ story("shows only the actions each delivery state allows", async ({ mount }) => 
     for (const name of item.present) await expect(button(name)).toBeVisible()
 
     for (const name of item.absent) await expect(button(name)).toHaveCount(0)
+
+    if (!("menu" in item)) continue
+
+    await button("More actions").click()
+    const menu = page.getByRole("menu")
+    expect(await menu.getByRole("menuitem").allInnerTexts()).toEqual([...item.menu])
+    await page.keyboard.press("Escape")
+    await expect(menu).toHaveCount(0)
   }
 })
 
@@ -290,7 +337,7 @@ story("shows a Pending footer for an attachment-only sending message", async ({ 
   await expect(footer.locator('[data-slot="user-message-pending"]')).toHaveText("Pending")
   await expect(footer.getByRole("button", { name: "Copy message", exact: true })).toBeDisabled()
   await expect(
-    footer.getByRole("button", { name: /^(Move to queue|Delete|Fork from here|Revert to here|Undo)$/ }),
+    footer.getByRole("button", { name: /^(Move to queue|Delete|Fork from here|Revert to here|Undo|More actions)$/ }),
   ).toHaveCount(0)
 })
 
@@ -332,7 +379,7 @@ story("reveals each run bubble's footer on its own hover", async ({ mount, page 
   }
 })
 
-story("names the newest prompt's revert Undo and earlier ones Revert to here", async ({ mount }) => {
+story("names the newest prompt's revert Undo and earlier ones Revert to here", async ({ mount, page }) => {
   const timeline = await mount("current-session-timeline-rows--prompt-runs")
   await timeline.getByRole("button", { name: "Send next", exact: true }).click()
   const messages = timeline.locator('[data-component="user-message"]')
@@ -341,14 +388,15 @@ story("names the newest prompt's revert Undo and earlier ones Revert to here", a
   const first = messages.nth(0)
   const second = messages.nth(1)
 
-  await first.locator('[data-slot="user-message-text"]').hover()
-  await expect(first.locator('[data-slot="user-message-footer"]')).toHaveCSS("opacity", "1")
-  await expect(first.getByRole("button", { name: "Revert to here", exact: true })).toBeVisible()
-  await second.locator('[data-slot="user-message-text"]').hover()
-  await expect(second.locator('[data-slot="user-message-footer"]')).toHaveCSS("opacity", "1")
-  await expect(second.getByRole("button", { name: "Undo", exact: true })).toBeVisible()
-  await expect(first.getByRole("button", { name: "Undo", exact: true })).toHaveCount(0)
-  await expect(second.getByRole("button", { name: "Revert to here", exact: true })).toHaveCount(0)
+  const firstMenu = await openMoreMenu(first)
+  await expect(firstMenu.getByRole("menuitem", { name: "Revert to here", exact: true })).toBeVisible()
+  await expect(firstMenu.getByRole("menuitem", { name: "Undo", exact: true })).toHaveCount(0)
+  await page.keyboard.press("Escape")
+
+  const secondMenu = await openMoreMenu(second)
+  await expect(secondMenu.getByRole("menuitem", { name: "Undo", exact: true })).toBeVisible()
+  await expect(secondMenu.getByRole("menuitem", { name: "Revert to here", exact: true })).toHaveCount(0)
+  await page.keyboard.press("Escape")
 })
 
 story("drops a pending footer at once on delivery with and without hover", async ({ mount, page }) => {

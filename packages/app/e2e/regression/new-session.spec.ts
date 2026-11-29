@@ -1643,6 +1643,7 @@ async function submitPending(page: Page, mock: Awaited<ReturnType<typeof openWor
   await expect(footer.getByRole("button", { name: /^(Revert to here|Undo)$/ })).toHaveCount(0)
   await expect(footer.getByRole("button", { name: "Move to queue", exact: true })).toHaveCount(0)
   await expect(footer.getByRole("button", { name: "Delete", exact: true })).toHaveCount(0)
+  await expect(footer.getByRole("button", { name: "More actions", exact: true })).toHaveCount(0)
   await expect(message).toHaveAttribute("data-timeline-part-id", /^.+:text:0$/)
   const messageID = (await message.getAttribute("data-timeline-part-id"))!.replace(/:text:0$/, "")
   await expect(shimmer).toContainText("Creating worktree")

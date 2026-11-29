@@ -877,6 +877,8 @@ test.describe("revert", () => {
     await expect(footer.getByRole("button", { name: "Copy message", exact: true })).toBeVisible()
     await expect(footer.getByRole("button", { name: /^(Revert to here|Undo)$/ })).toHaveCount(0)
     await expect(footer.getByRole("button", { name: "Fork from here", exact: true })).toHaveCount(0)
+    // A child session offers neither fork nor revert, so the trailing actions menu is absent too.
+    await expect(footer.getByRole("button", { name: "More actions", exact: true })).toHaveCount(0)
     // The child session's bottom bar already names the agent and model, so the message footer omits its agent icon.
     await expect(page.locator('[data-component="subagent-bar"]')).toBeVisible()
     await expect(footer.locator('[data-slot="user-message-agent"]')).toHaveCount(0)

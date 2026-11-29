@@ -1284,6 +1284,7 @@ for (const [action, status] of [
     const footer = pending.locator('[data-slot="user-message-footer"]')
     await expect(footer).toHaveCSS("opacity", "1")
     await expect(footer.getByRole("button", { name: /^(Revert to here|Undo)$/ })).toHaveCount(0)
+    await expect(footer.getByRole("button", { name: "More actions", exact: true })).toHaveCount(0)
     await footer.getByRole("button", { name: action, exact: true }).click()
 
     await expect(pending).toHaveCount(0)
