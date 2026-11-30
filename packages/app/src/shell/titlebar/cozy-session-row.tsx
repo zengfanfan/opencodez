@@ -20,6 +20,9 @@ export function CozySessionRow(props: {
   showAvatar?: boolean
   onPin: () => void
   onUnpin: () => void
+  /** An archived row: inert (no open, no pin), struck through, and offering delete on hover. */
+  archived?: boolean
+  onDelete?: () => void
 }) {
   const language = useLanguage()
   const servers = useServers()
@@ -29,7 +32,9 @@ export function CozySessionRow(props: {
   const project = () => entry().ctx.projects.forSession(entry().session)
   const title = () => sessionTabTitle(entry().session.title, language.t("session.tab.session"))
   const branch = () => props.inbox.branch(entry())
-  const hasTrailing = () => !!servers.tag(entry().conn) || props.inbox.inWorktree(entry()) || !!branch()
+
+  const hasTrailing = () =>
+    !props.archived && (!!servers.tag(entry().conn) || props.inbox.inWorktree(entry()) || !!branch())
 
   const statusLabel = () =>
     entry().status === "ready" ? undefined : language.t(`sidebar.inbox.status.${entry().status}`)
@@ -78,8 +83,13 @@ export function CozySessionRow(props: {
             aria-current={props.inbox.selected(entry()) ? "page" : undefined}
             data-slot="sidebar-cozy-item"
             data-status={entry().status}
+            data-archived={props.archived ? "" : undefined}
             class="flex h-full w-full min-w-0 items-center gap-1.5 rounded-[6px] bg-transparent ps-1.5 pe-0.5 text-start text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-base focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none"
-            onClick={() => props.inbox.open(entry())}
+            onClick={() => {
+              // Archived sessions stay closed: they hold no live work to resume.
+              if (props.archived) return
+              props.inbox.open(entry())
+            }}
           >
             <Show when={props.showAvatar ?? true}>
               <span class="flex size-4 shrink-0 items-center justify-center">
@@ -93,7 +103,11 @@ export function CozySessionRow(props: {
             <span
               dir="auto"
               class="min-w-0 flex-1 truncate font-medium tracking-[-0.04px]"
-              classList={{ "pe-4": entry().status !== "ready" && !hasTrailing() }}
+              classList={{
+                "pe-4": entry().status !== "ready" && !hasTrailing(),
+                // A strike reads as "no longer live"; the muted color keeps it calmer than a live title.
+                "text-v2-text-text-muted line-through": !!props.archived,
+              }}
             >
               {title()}
             </span>
@@ -123,7 +137,7 @@ export function CozySessionRow(props: {
             </span>
           </Menu.Context.Trigger>
         </Tooltip>
-        <Show when={entry().status !== "ready"}>
+        <Show when={!props.archived && entry().status !== "ready"}>
           <span
             data-cozy-status
             aria-hidden="true"
@@ -146,24 +160,46 @@ export function CozySessionRow(props: {
             </Show>
           </span>
         </Show>
-        <span
-          data-cozy-pin
-          class="pointer-events-none absolute end-0 top-0 z-10 flex h-7 w-6 items-center justify-center group-hover/session:pointer-events-auto focus-within:pointer-events-auto"
-        >
-          <IconButton
-            icon={<Icon name={props.session.pinned ? "pin-off" : "pin"} />}
-            variant="ghost-muted"
-            size="small"
-            aria-label={language.t(props.session.pinned ? "sidebar.recent.unpin" : "sidebar.recent.pin")}
-            class="opacity-0 transition-opacity group-hover/session:opacity-100 focus-visible:opacity-100"
-            onClick={(event) => {
-              event.stopPropagation()
+        <Show
+          when={props.archived}
+          fallback={
+            <span
+              data-cozy-pin
+              class="pointer-events-none absolute end-0 top-0 z-10 flex h-7 w-6 items-center justify-center group-hover/session:pointer-events-auto focus-within:pointer-events-auto"
+            >
+              <IconButton
+                icon={<Icon name={props.session.pinned ? "pin-off" : "pin"} />}
+                variant="ghost-muted"
+                size="small"
+                aria-label={language.t(props.session.pinned ? "sidebar.recent.unpin" : "sidebar.recent.pin")}
+                class="opacity-0 transition-opacity group-hover/session:opacity-100 focus-visible:opacity-100"
+                onClick={(event) => {
+                  event.stopPropagation()
 
-              if (props.session.pinned) props.onUnpin()
-              else props.onPin()
-            }}
-          />
-        </span>
+                  if (props.session.pinned) props.onUnpin()
+                  else props.onPin()
+                }}
+              />
+            </span>
+          }
+        >
+          <span
+            data-cozy-archived-delete
+            class="pointer-events-none absolute end-0 top-0 z-10 flex h-7 w-6 items-center justify-center group-hover/session:pointer-events-auto focus-within:pointer-events-auto"
+          >
+            <IconButton
+              icon={<Icon name="trash" />}
+              variant="ghost-muted"
+              size="small"
+              aria-label={language.t("common.delete")}
+              class="opacity-0 transition-opacity group-hover/session:opacity-100 focus-visible:opacity-100"
+              onClick={(event) => {
+                event.stopPropagation()
+                props.onDelete?.()
+              }}
+            />
+          </span>
+        </Show>
       </div>
       <Menu.Context.Portal>
         <Menu.Context.Content>
@@ -173,6 +209,7 @@ export function CozySessionRow(props: {
             pinned={props.session.pinned}
             onPin={props.onPin}
             onUnpin={props.onUnpin}
+            archivedOnly={props.archived}
           />
         </Menu.Context.Content>
       </Menu.Context.Portal>

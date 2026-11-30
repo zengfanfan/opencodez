@@ -2452,7 +2452,8 @@ test("the Cozy sidebar pins a session and a project and pages recent sessions", 
 
   const first = sidebar.locator('[data-slot="sidebar-cozy-row"][data-kind="session"]').filter({ hasText: "Cozy session 0" })
   await first.hover()
-  await expect(page.getByRole("tooltip")).toContainText("Cozy session 0")
+  // The previous row's tooltip can still be fading, so match the visible one for this title.
+  await expect(page.getByRole("tooltip").filter({ hasText: "Cozy session 0" })).toBeVisible()
   await first.getByRole("button", { name: "Pin", exact: true }).click()
   await expect(sidebar.getByText("Pinned", { exact: true })).toBeVisible()
   await expect(
@@ -3993,4 +3994,58 @@ test("closing other tabs keeps a running session tab", async ({ page }) => {
 
   await expect(runningTab).toBeVisible()
   await expect(idleTab).toBeVisible()
+})
+
+test("the Cozy sidebar lists archived sessions in its own collapsed group", async ({ page }) => {
+  await mockWorkspace(page, {
+    name: "CozyArchivedGroup",
+    project: { vcs: undefined },
+    sessions: [
+      { id: "ses_cozy_archive_live", title: "Cozy live session", time: { created: T0, updated: T0 + 500 } },
+      ...["Alpha", "Beta", "Gamma"].map((name, index) => ({
+        id: `ses_cozy_archive_${index}`,
+        title: `Cozy gone ${name}`,
+        time: { created: T0, updated: T0 + index * 10, archived: T0 + 900 },
+      })),
+    ],
+    seed: { settings: { appearance: { tabLayout: "cozy" } } },
+  })
+  await page.goto("/")
+
+  const sidebar = page.locator('[data-slot="sidebar-cozy"]')
+  const archived = sidebar.locator('[role="group"][aria-labelledby="sidebar-cozy-archived"]')
+  const header = sidebar.getByRole("button", { name: "Archived", exact: true })
+  const rows = archived.locator('[data-slot="sidebar-cozy-row"]')
+
+  // Archived starts collapsed, like the other groups.
+  await expect(header).toBeVisible()
+  await expect(rows).toHaveCount(0)
+  await header.click()
+  await expect(rows).toHaveText([/Cozy gone Gamma/, /Cozy gone Beta/, /Cozy gone Alpha/])
+
+  const row = rows.filter({ hasText: "Cozy gone Beta" })
+  const item = row.locator('[data-slot="sidebar-cozy-item"]')
+
+  // The title is struck through, and the row offers delete on hover instead of a pin.
+  await expect(item.locator("[dir=auto]")).toHaveCSS("text-decoration-line", "line-through")
+  await row.hover()
+  await expect(row.getByRole("button", { name: "Delete", exact: true })).toBeVisible()
+  await expect(row.getByRole("button", { name: "Pin", exact: true })).toHaveCount(0)
+
+  // Clicking an archived row never opens it.
+  await item.click()
+  await expect(page.locator("[data-titlebar-tab]")).toHaveCount(0)
+  await expect(item).not.toHaveAttribute("data-state", "active")
+
+  // Its context menu keeps only rename, export, unarchive and delete.
+  await row.click({ button: "right" })
+  const menu = page.getByRole("menu")
+  await expect(menu.getByRole("menuitem")).toHaveText([/Rename/, /Export/, /Unarchive/, /Delete/])
+
+  // Unarchiving one row leaves the rest in the group and returns it to Recent.
+  await menu.getByRole("menuitem", { name: "Unarchive", exact: true }).click()
+  await expect(rows).toHaveText([/Cozy gone Gamma/, /Cozy gone Alpha/])
+  await expect(
+    sidebar.locator('[role="group"][aria-labelledby="sidebar-cozy-recent"] [data-slot="sidebar-cozy-row"]'),
+  ).toHaveText([/Cozy gone Beta/, /Cozy live session/])
 })

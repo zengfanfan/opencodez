@@ -192,7 +192,7 @@ export function createSessionInbox(options: { archived?: boolean; index?: Sessio
   const archivedQueries = useQueries(() => ({
     queries: connections().map((item) => ({
       queryKey: archivedSessionQueryKey(item.conn),
-      enabled: !!options.archived && mode === "inbox" && item.ctx.sdk.connection.status() === "connected",
+      enabled: !!options.archived && item.ctx.sdk.connection.status() === "connected",
       queryFn: ({ signal }: { signal: AbortSignal }) =>
         item.ctx.sdk.api.session
           .list({ limit: ARCHIVED_LIMIT, order: "desc", parentID: null, archived: true }, { signal })

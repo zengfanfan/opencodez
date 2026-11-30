@@ -11,7 +11,6 @@ import { RestrictToVerticalAxis } from "@dnd-kit/abstract/modifiers"
 import type { Draggable } from "@dnd-kit/abstract"
 import { DragDropProvider, PointerSensor, useDroppable } from "@dnd-kit/solid"
 import { isSortable, useSortable } from "@dnd-kit/solid/sortable"
-import { Button } from "@opencode/ui/button"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Loader } from "@opencode/ui/loader"
 import { createProjectActions } from "@/home/projects/actions"
@@ -48,6 +47,7 @@ import { CozyPager, CozySectionHeader } from "./cozy-group"
 import { CozyProjectRow } from "./cozy-project-row"
 import { CozySessionRow } from "./cozy-session-row"
 import { createCozyState } from "./cozy-state"
+import { DeleteDialog } from "./inbox"
 import { createSessionInbox, inboxArchived, type InboxEntry } from "./inbox-model"
 import { useSessionPins } from "./session-pins"
 import { normalizeCozyOrder, appendKey, unpinProjectAt } from "./session-pins-state"
@@ -61,7 +61,7 @@ const PAGE = 10
 
 const RECENT_PAGE = 20
 
-const pageSize = (key: string) => (key === "recent" ? RECENT_PAGE : PAGE)
+const pageSize = (key: string) => (key === "recent" || key === "archived" ? RECENT_PAGE : PAGE)
 
 type CozyTailData = { group: string; edge: "tail" }
 
@@ -172,9 +172,10 @@ export function SidebarCozy() {
     pinned: boolean
     projects: boolean
     recent: boolean
+    archived: boolean
     projectsById: Record<string, boolean>
     limits: Record<string, number>
-  }>({ pinned: true, projects: false, recent: true, projectsById: {}, limits: {} })
+  }>({ pinned: true, projects: false, recent: true, archived: false, projectsById: {}, limits: {} })
 
   const [drag, setDrag] = createStore<{ active: boolean; kind?: "session" | "project"; server?: string }>({
     active: false,
@@ -225,6 +226,7 @@ export function SidebarCozy() {
   }
 
   const entries = createMemo(() => inbox.entries().filter((entry) => !inboxArchived(entry)))
+  const archivedEntries = createMemo(() => inbox.entries().filter(inboxArchived))
   const recentProjectKeys = createMemo(() => new Set(entries().flatMap((entry) => resolveProject(entry) ?? [])))
   const sessionKey = (entry: InboxEntry) => sessionPins.identity(entry.server, entry.session.id)
 
@@ -380,6 +382,9 @@ export function SidebarCozy() {
 
   const recentKeys = createMemo(() => page("recent", view().recent).items.map((session) => session.key))
   const recentByKey = createMemo(() => new Map(view().recent.map((session) => [session.key, session] as const)))
+
+  // Archived rows are read-only: no drag, no drop target, so they only need their page slice.
+  const archivedRows = createMemo(() => page("archived", archivedEntries()).items)
 
   const accept = (group: string) => (source: Draggable) => {
     const data = dragData(source)
@@ -738,8 +743,6 @@ export function SidebarCozy() {
 
   createEffect(() => inbox.loadBranches(visibleSessions()))
 
-  const archived = createMemo(() => inbox.entries().some(inboxArchived))
-
   const projectRow = (project: CozyProject) => (
     <>
       <CozyProjectRow
@@ -776,12 +779,20 @@ export function SidebarCozy() {
     </>
   )
 
-  const sessionRow = (session: CozySession) => (
+  const sessionRow = (session: CozySession, archived = false) => (
     <CozySessionRow
       session={session}
       inbox={inbox}
+      archived={archived}
       onPin={() => pinSession(session)}
       onUnpin={() => unpinSession(session)}
+      onDelete={() =>
+        void dialog.show(() => {
+          const current = liveEntry(session)
+
+          return <DeleteDialog title={current.session.title} onConfirm={() => void inbox.remove(current)} />
+        })
+      }
     />
   )
 
@@ -838,7 +849,7 @@ export function SidebarCozy() {
           <div
             data-slot="sidebar-cozy-scroll"
             data-scrollable
-            class="relative -me-[var(--sidebar-inset-end,3px)] flex min-h-0 flex-1 flex-col gap-[10px] overflow-y-auto pb-1"
+            class="relative -me-[var(--sidebar-inset-end,3px)] flex min-h-0 flex-1 flex-col gap-[10px] overflow-y-auto pb-1 [scrollbar-gutter:stable]"
           >
             <Show when={view().pinned.length > 0}>
               <div
@@ -1018,20 +1029,29 @@ export function SidebarCozy() {
               </div>
             </Show>
 
-            <Show when={archived()}>
-              <div class="shrink-0 pt-3">
-                <Button
-                  variant="ghost-muted"
-                  size="normal"
-                  class="w-full justify-start px-2"
-                  onClick={async () => {
-                    const { DialogSessionSearch } = await import("@/shell/commands/session-search")
-
-                    void dialog.show(() => <DialogSessionSearch archived />)
-                  }}
-                >
-                  {language.t("sidebar.inbox.section.archived")}
-                </Button>
+            <Show when={archivedEntries().length > 0}>
+              <div
+                role="group"
+                aria-labelledby="sidebar-cozy-archived"
+                class="flex shrink-0 flex-col gap-px pb-0.5"
+              >
+                <CozySectionHeader
+                  id="sidebar-cozy-archived"
+                  label={language.t("sidebar.inbox.section.archived")}
+                  expanded={viewState.archived}
+                  onToggle={() => setViewState("archived", (value: boolean) => !value)}
+                />
+                <Show when={viewState.archived}>
+                  <For each={archivedRows()}>
+                    {(entry: InboxEntry) => sessionRow({ key: sessionKey(entry), entry, pinned: false }, true)}
+                  </For>
+                  <CozyPager
+                    less={page("archived", archivedEntries()).less}
+                    more={page("archived", archivedEntries()).more}
+                    onLess={() => less("archived")}
+                    onMore={() => more("archived", archivedEntries().length)}
+                  />
+                </Show>
               </div>
             </Show>
           </div>
