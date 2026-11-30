@@ -4220,6 +4220,56 @@ test("the Cozy sidebar keeps a session tip open on click and swaps its trailing 
   expect(edge).toBe(0)
 })
 
+test("a Cozy status mark takes the trailing icon's place instead of stacking on it", async ({ page }) => {
+  await mockWorkspace(page, {
+    name: "CozyStatusSlot",
+    project: { vcs: { current: "dev", default: "dev" } },
+    // An idle completion the client has not viewed: the row shows its status dot and the branch it would replace.
+    sessions: [
+      {
+        id: "ses_status_slot",
+        title: "Status slot session",
+        outcome: "failed",
+        time: { created: T0, updated: T0 + 100, recency: T0 + 100, idle: T0 + 100 },
+      },
+    ],
+    seed: { settings: { appearance: { tabLayout: "cozy" } } },
+  })
+  await page.goto("/")
+
+  const row = page
+    .locator('[data-slot="sidebar-cozy-row"][data-kind="session"]')
+    .filter({ hasText: "Status slot session" })
+
+  const item = row.locator('[data-slot="sidebar-cozy-item"]')
+
+  // The branch icon loads for an unopened session, so the row has something for the mark to replace.
+  await expect(row.locator('[data-cozy-trailing] use[href="#opencode-v2-icon-branch"]')).toBeVisible()
+  await expect(item).toHaveAttribute("data-status", "failed")
+  await expect(row.locator("[data-cozy-status] > span")).toBeVisible()
+
+  // The branch glyph leaves the column the moment a status owns it. A selector that misses the item's own
+  // `data-status` leaves both visible and they paint on top of each other.
+  const overlap = await row.evaluate((element) => {
+    const glyph = element.querySelector("[data-cozy-trailing] > :last-child")
+    const mark = element.querySelector("[data-cozy-status]")
+
+    if (!glyph || !mark) return null
+    const box = glyph.getBoundingClientRect()
+    const markBox = mark.getBoundingClientRect()
+
+    return {
+      glyphOpacity: getComputedStyle(glyph).opacity,
+      glyphCenter: Math.round((box.left + box.width / 2) * 10) / 10,
+      markCenter: Math.round((markBox.left + markBox.width / 2) * 10) / 10,
+    }
+  })
+
+  expect(overlap?.glyphOpacity).toBe("0")
+  // Both live in the same column, which is why only one may be visible at a time.
+  expect(overlap?.markCenter).toBe(overlap?.glyphCenter)
+})
+
 // The layout holds across theme, width and sidebar state; the overflow case is the one where the reserved scrollbar
 // gutter and the icon column could drift.
 for (const profile of [
