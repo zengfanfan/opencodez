@@ -4014,7 +4014,7 @@ test("the Cozy sidebar lists archived sessions in its own collapsed group", asyn
 
   const sidebar = page.locator('[data-slot="sidebar-cozy"]')
   const archived = sidebar.locator('[role="group"][aria-labelledby="sidebar-cozy-archived"]')
-  const header = sidebar.getByRole("button", { name: "Archive", exact: true })
+  const header = sidebar.getByRole("button", { name: "Archived", exact: true })
   const rows = archived.locator('[data-slot="sidebar-cozy-row"]')
 
   // Archived starts collapsed, like the other groups.
