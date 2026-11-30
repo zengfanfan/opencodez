@@ -120,14 +120,13 @@ function ActiveTooltip(props: TooltipProps) {
   const [tooltip, setTooltip] = createSignal(createTooltipState(local.forceOpen, !!others.disabled))
 
   const dispatch = (event: TooltipEvent, source?: PointerEvent) => {
-    // A row that opens on click keeps its tip: dismissing is right for an action, not for a navigation row.
-    if (event.type === "trigger.pressed" && local.pressKeepsTip) return
-
     // Kobalte dismisses on the press that opens the row, and the press churns the row's own menu trigger, which the
-    // popup observer reads as a layer opening. Neither happened, so a tip that is open while hovered stays open;
-    // leaving the row still closes it through the leave path.
+    // popup observer reads as a layer opening. Neither happened, so a tip that is already open while hovered stays
+    // open; leaving the row still closes it through the leave path.
     if (local.pressKeepsTip) {
       const current = untrack(tooltip)
+
+      if (event.type === "trigger.pressed" && current.status === "open" && current.hovered) return
 
       if (event.type === "kobalte.changed" && !event.open && current.status === "open" && current.hovered) return
 

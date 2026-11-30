@@ -4074,6 +4074,19 @@ test("the Cozy sidebar keeps a session tip open on click and swaps its trailing 
 
   const item = row.locator('[data-slot="sidebar-cozy-item"]')
 
+  // A press before any tip has opened cancels it, as every other trigger does. Only an already open tip survives.
+  const other = sidebar.locator('[data-slot="sidebar-cozy-row"][data-kind="session"]').filter({ hasText: "Polish beta" })
+  const otherItem = other.locator('[data-slot="sidebar-cozy-item"]')
+  const box = await otherItem.boundingBox()
+
+  if (!box) throw new Error("no row box")
+
+  // Land and press in one gesture, inside the tip's open delay.
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.up()
+  await expect(page.getByRole("tooltip").filter({ hasText: "Polish beta" })).toBeHidden()
+
   // Idle rows keep one muted weight; hover adds background only and selection is what lifts the text.
   const colorOf = (locator: import("@playwright/test").Locator) =>
     locator.evaluate((el) => getComputedStyle(el).color)
@@ -4088,6 +4101,7 @@ test("the Cozy sidebar keeps a session tip open on click and swaps its trailing 
   await expect(tip).toBeVisible()
   await item.click()
   await expect(tip).toBeVisible()
+
   // Selection is what lifts the text, and it lands with the tab the press opens.
   await expect(row).toHaveAttribute("data-state", "active")
   expect(await colorOf(item)).toBe("rgb(22, 22, 22)")
