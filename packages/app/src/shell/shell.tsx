@@ -277,9 +277,10 @@ export default function Layout(props: ParentProps) {
             data-state={preferences.appearance.sidebarOpen() ? "open" : "closed"}
             data-peek={peek.shown() ? "" : undefined}
             style={{
-              "--sidebar-peek-width": peek.shown()
-                ? `calc(${state.tabsWidth}px + var(--shell-inline-inset, 8px))`
-                : `${state.tabsWidth}px`,
+              // A peek shows in the docked sidebar's own box: the panels butt against it, so there is no shell gap
+              // left to cover and the width must not change when a peek is handed over. #30 removed that gap; if the
+              // panels ever regain it, the peek needs the inset back here and in sidebar-peek.css.
+              "--sidebar-peek-width": `${state.tabsWidth}px`,
             }}
             ref={(element) => setState("tabsAside", element)}
             class="relative z-10 h-full min-h-0 shrink-0"

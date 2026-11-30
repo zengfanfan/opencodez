@@ -1256,11 +1256,40 @@ test("the collapsed sidebar peeks from a resting toggle, Escape cancels a pendin
   await page.clock.runFor(600)
   await expect(sidebar).toHaveAttribute("data-peek", "")
 
+  // A peek shows in the docked sidebar's own box: same width, same end edge. Widening it would make docking jump.
+  const peekBox = await page.evaluate(() => {
+    const mount = document.querySelector<HTMLElement>('[data-slot="vertical-tabs-mount"]')
+    const scroll = document.querySelector<HTMLElement>('[data-slot="sidebar-cozy-scroll"], [data-slot="sidebar-inbox-scroll"]')
+    const row = document.querySelector<HTMLElement>('[data-slot="sidebar-cozy-row"], [data-slot="sidebar-inbox-item"]')
+
+    const right = (node: HTMLElement | null) =>
+      node ? Math.round(node.getBoundingClientRect().right * 10) / 10 : null
+
+    return {
+      mountWidth: mount ? Math.round(mount.getBoundingClientRect().width * 10) / 10 : null,
+      padEnd: mount ? getComputedStyle(mount).paddingInlineEnd : null,
+      scrollRight: right(scroll),
+      rowRight: right(row),
+    }
+  })
+
+  expect(peekBox.padEnd).toBe("3px")
+  expect(peekBox.rowRight).toBe(peekBox.scrollRight)
+
   // Docking from the peek hands the sidebar over, and the peek ends once the dock lands.
   await toggle.click()
   await page.clock.runFor(2000)
   await expect(sidebar).toHaveAttribute("data-state", "open")
   await expect(sidebar).not.toHaveAttribute("data-peek")
+
+  // Docking must not resize the panel, or the handover would jump.
+  const dockedWidth = await page.evaluate(
+    () =>
+      Math.round(document.querySelector<HTMLElement>('[data-slot="vertical-tabs-mount"]')!.getBoundingClientRect().width * 10) /
+      10,
+  )
+
+  expect(dockedWidth).toBe(peekBox.mountWidth)
 })
 
 test("vertical tab gaps hover and select the nearest row", async ({ page }) => {

@@ -16,11 +16,9 @@
   display: block;
 }
 
-/* A peek also covers the docked sidebar's gap before the content, as end inset, so its contents sit where they do
-   docked. */
-[data-slot="vertical-tabs-sidebar"][data-peek] [data-slot="vertical-tabs-mount"] {
-  padding-inline-end: calc(var(--sidebar-inset-end) + var(--shell-inline-inset, 8px));
-}
+/* A peek's contents sit where they do docked, so they share the docked layout's end inset and nothing more. The
+   panel used to add the shell's start inset here as well; now that the docked sidebar butts against the panels,
+   that extra 8px was the only thing keeping the peek's rows off the edge. */
 
 /* The collapsed toggle is the one in reach while the sidebar peeks; the docked one's spot stays empty. */
 [data-slot="vertical-tabs-sidebar"][data-peek] [data-slot="sidebar-header"] > :last-child {
