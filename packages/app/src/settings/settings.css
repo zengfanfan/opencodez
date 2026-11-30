@@ -8,10 +8,11 @@
 .settings-screen {
   display: flex;
   flex: 1;
-  width: calc(100% - 2 * var(--shell-inline-inset, 8px));
+  /* A docked sidebar already separates the panels, so the start inset collapses and the card butts against it. */
+  width: calc(100% - var(--shell-inline-inset-start, 8px) - var(--shell-inline-inset, 8px));
   min-width: 0;
   min-height: 0;
-  margin-inline: var(--shell-inline-inset, 8px);
+  margin-inline: var(--shell-inline-inset-start, 8px) var(--shell-inline-inset, 8px);
   margin-block: var(--shell-top-inset, 8px) var(--shell-bottom-inset, 8px);
   justify-content: center;
   overflow: hidden;

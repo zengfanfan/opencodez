@@ -4055,7 +4055,11 @@ test("the Cozy sidebar keeps a session tip open on click and swaps its trailing 
     name: "CozyPolish",
     project: { vcs: undefined },
     sessions: [
-      { id: "ses_polish_a", title: "Polish alpha", time: { created: T0, updated: T0 + 300, recency: T0 + 300 } },
+      {
+        id: "ses_polish_a",
+        title: "DeepSeek v4.1 Flash 1017 three way comparison",
+        time: { created: T0, updated: T0 + 300, recency: T0 + 300 },
+      },
       { id: "ses_polish_b", title: "Polish beta", time: { created: T0, updated: T0 + 100, recency: T0 + 100 } },
     ],
     seed: { settings: { appearance: { tabLayout: "cozy" } } },
@@ -4063,7 +4067,11 @@ test("the Cozy sidebar keeps a session tip open on click and swaps its trailing 
   await page.goto("/")
 
   const sidebar = page.locator('[data-slot="sidebar-cozy"]')
-  const row = sidebar.locator('[data-slot="sidebar-cozy-row"][data-kind="session"]').filter({ hasText: "Polish alpha" })
+
+  const row = sidebar
+    .locator('[data-slot="sidebar-cozy-row"][data-kind="session"]')
+    .filter({ hasText: "DeepSeek v4.1 Flash 1017 three way comparison" })
+
   const item = row.locator('[data-slot="sidebar-cozy-item"]')
 
   // Idle rows keep one muted weight; hover adds background only and selection is what lifts the text.
@@ -4076,7 +4084,7 @@ test("the Cozy sidebar keeps a session tip open on click and swaps its trailing 
   await expect(row).toHaveCSS("background-color", "rgba(0, 0, 0, 0.04)")
 
   // The hover tip survives the press that opens the session.
-  const tip = page.getByRole("tooltip").filter({ hasText: "Polish alpha" })
+  const tip = page.getByRole("tooltip").filter({ hasText: "DeepSeek v4.1 Flash 1017 three way comparison" })
   await expect(tip).toBeVisible()
   await item.click()
   await expect(tip).toBeVisible()
@@ -4094,6 +4102,24 @@ test("the Cozy sidebar keeps a session tip open on click and swaps its trailing 
   )
 
   expect(fading).toBe(false)
+
+  // A title that reaches the row edge stops before the hover pin instead of running under it.
+  const clearance = await row.evaluate((el) => {
+    const title = el.querySelector<HTMLElement>('[data-slot="sidebar-cozy-item"] > span[dir="auto"]')
+    const pin = el.querySelector("[data-cozy-pin]")
+
+    if (!title || !pin) return null
+    const text = title.getBoundingClientRect()
+    const button = pin.getBoundingClientRect()
+
+    return {
+      truncated: title.scrollWidth > title.clientWidth,
+      gap: Math.round(button.left - text.right),
+    }
+  })
+
+  expect(clearance?.truncated).toBe(true)
+  expect(clearance?.gap ?? 0).toBeGreaterThan(0)
 
   // The pin sits on the same centre line as the glyph it replaces.
   const centers = await row.evaluate((el) => {
@@ -4129,4 +4155,17 @@ test("the Cozy sidebar keeps a session tip open on click and swaps its trailing 
   const before = await openTip()
   await project.locator('[data-slot="sidebar-cozy-project"]').click()
   await expect.poll(openTip).toBe(before)
+
+  // Panels butt against a docked sidebar on every route, settings included.
+  await page.goto("/settings")
+  await expect(page.locator(".settings-screen")).toBeVisible()
+
+  const edge = await page.evaluate(() => {
+    const side = document.querySelector('[data-slot="vertical-tabs-sidebar"]')?.getBoundingClientRect()
+    const card = document.querySelector(".settings-screen")?.getBoundingClientRect()
+
+    return side && card ? Math.round(card.left - side.right) : null
+  })
+
+  expect(edge).toBe(0)
 })

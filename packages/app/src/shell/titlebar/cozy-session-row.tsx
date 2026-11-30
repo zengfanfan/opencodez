@@ -109,9 +109,10 @@ export function CozySessionRow(props: {
             </Show>
             <span
               dir="auto"
-              class="min-w-0 flex-1 truncate font-medium tracking-[-0.04px]"
+              class="min-w-0 flex-1 truncate font-medium tracking-[-0.04px] pe-1"
               classList={{
-                "pe-4": entry().status !== "ready" && !hasTrailing(),
+                // Reserve the hover pin's column so a title that reaches the edge never sits under it.
+                "pe-[18px]": !hasTrailing(),
                 // A strike reads as "no longer live"; the muted color keeps it calmer than a live title.
                 "text-v2-text-text-muted line-through": !!props.archived,
               }}
