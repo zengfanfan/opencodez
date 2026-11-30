@@ -131,6 +131,8 @@ export type IconName =
   | "outline-xmark"
   | "pencil-line"
   | "photo"
+  | "pin"
+  | "pin-off"
   | "plus"
   | "plus-small"
   | "post-skill"
