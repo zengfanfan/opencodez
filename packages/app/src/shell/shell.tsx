@@ -238,6 +238,8 @@ export default function Layout(props: ParentProps) {
       style={{
         // Mobile panels only need clearance for their outer border.
         "--shell-inline-inset": mobile() ? "1px" : "8px",
+        // A docked sidebar already separates the panels; the card's start margin would only reopen that gap.
+        "--shell-inline-inset-start": verticalTabs() && preferences.appearance.sidebarOpen() ? "0px" : mobile() ? "1px" : "8px",
         "--session-header-inset-end": verticalTabs() ? "10px" : "12px",
         "--sidebar-inset-start": "11px",
         "--sidebar-inset-end": "3px",
