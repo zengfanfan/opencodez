@@ -155,11 +155,7 @@ export function normalizeProjectInfo(project: Project | CurrentProject): Project
   }
 }
 
+// The update is the whole project, so metadata it omits (a cleared name, icon or commands) must not keep the old value.
 export function updateProjectInfo(project: Project, update: CurrentProject): Project {
-  return {
-    ...project,
-    ...update,
-    worktree: update.canonical,
-    worktrees: project.worktrees,
-  }
+  return { ...normalizeProjectInfo(update), worktrees: project.worktrees }
 }

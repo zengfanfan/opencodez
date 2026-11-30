@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { AgentListOutput, ModelListOutput, Project, ProviderListOutput } from "@opencode/client/promise"
-import { directoryKey, normalizeAgentList, normalizeProjectInfo, normalizeProviderList } from "./utils"
+import { directoryKey, normalizeAgentList, normalizeProjectInfo, normalizeProviderList, updateProjectInfo } from "./utils"
 
 describe("normalizeAgentList", () => {
   test("adapts current agents to the app agent shape", () => {
@@ -139,6 +139,37 @@ describe("normalizeProjectInfo", () => {
     expect(normalizeProjectInfo({ ...project, vcs: "git" }).vcs).toBe("git")
     expect(normalizeProjectInfo({ ...project, vcs: "hg" }).vcs).toBe("hg")
     expect(normalizeProjectInfo(project).vcs).toBeUndefined()
+  })
+})
+
+describe("updateProjectInfo", () => {
+  const metadata: Project = {
+    id: "prj",
+    canonical: "/repo",
+    time: { created: 1, updated: 1, active: 1 },
+    sandboxes: [],
+  }
+
+  test("applies metadata the update reports", () => {
+    const updated = updateProjectInfo(normalizeProjectInfo(metadata), { ...metadata, name: "After" })
+
+    expect(updated).toMatchObject({ id: "prj", worktree: "/repo", name: "After" })
+  })
+
+  test("drops metadata the update no longer reports", () => {
+    const previous = normalizeProjectInfo({
+      ...metadata,
+      name: "test2",
+      icon: { color: "blue" },
+      commands: { start: "bun dev" },
+    })
+
+    const updated = updateProjectInfo(previous, metadata)
+
+    expect(updated).toMatchObject({ id: "prj", worktree: "/repo", worktrees: previous.worktrees })
+    expect(updated.name).toBeUndefined()
+    expect(updated.icon).toBeUndefined()
+    expect(updated.commands).toBeUndefined()
   })
 })
 
