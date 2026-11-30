@@ -24,7 +24,8 @@ export function CozySessionRow(props: {
   const language = useLanguage()
   const servers = useServers()
 
-  const entry = () => props.session.entry
+  // Read the live entry, not the snapshot the row was built with: a status change must not replace the row object.
+  const entry = () => props.inbox.byKey().get(props.session.key) ?? props.session.entry
   const project = () => entry().ctx.projects.forSession(entry().session)
   const title = () => sessionTabTitle(entry().session.title, language.t("session.tab.session"))
   const branch = () => props.inbox.branch(entry())
@@ -77,7 +78,7 @@ export function CozySessionRow(props: {
             aria-current={props.inbox.selected(entry()) ? "page" : undefined}
             data-slot="sidebar-cozy-item"
             data-status={entry().status}
-            class="flex h-full w-full min-w-0 items-center gap-1.5 rounded-[6px] bg-transparent px-1.5 text-start text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-base focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none"
+            class="flex h-full w-full min-w-0 items-center gap-1.5 rounded-[6px] bg-transparent ps-1.5 pe-0.5 text-start text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-base focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none"
             onClick={() => props.inbox.open(entry())}
           >
             <Show when={props.showAvatar ?? true}>
@@ -99,7 +100,6 @@ export function CozySessionRow(props: {
             <span
               data-cozy-trailing
               class="flex items-center gap-1.5 group-hover/session:[&>*:last-child]:opacity-0"
-              classList={{ "[&>*:last-child]:opacity-0": entry().status !== "ready" }}
             >
               <Show when={servers.tag(entry().conn)}>
                 {(name) => (
@@ -127,7 +127,7 @@ export function CozySessionRow(props: {
           <span
             data-cozy-status
             aria-hidden="true"
-            class="pointer-events-none absolute end-1.5 top-1/2 z-10 flex size-4 -translate-y-1/2 items-center justify-center transition-opacity group-hover/session:opacity-0"
+            class="pointer-events-none absolute end-0.5 top-1/2 z-10 flex size-4 -translate-y-1/2 items-center justify-center transition-opacity group-hover/session:opacity-0"
           >
             <Show
               when={entry().status === "working"}
@@ -148,7 +148,7 @@ export function CozySessionRow(props: {
         </Show>
         <span
           data-cozy-pin
-          class="pointer-events-none absolute end-0.5 top-0 z-10 flex h-7 w-6 items-center justify-center group-hover/session:pointer-events-auto focus-within:pointer-events-auto"
+          class="pointer-events-none absolute end-0 top-0 z-10 flex h-7 w-6 items-center justify-center group-hover/session:pointer-events-auto focus-within:pointer-events-auto"
         >
           <IconButton
             icon={<Icon name={props.session.pinned ? "pin-off" : "pin"} />}

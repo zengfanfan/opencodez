@@ -36,11 +36,13 @@ import {
   rememberRecentRecency,
   reorderCozyPins,
   reorderProjectOrder,
+  stableCozyView,
   type CozyDragData,
   type CozyItem,
   type CozyPartition,
   type CozyProject,
   type CozySession,
+  type CozyView,
 } from "./cozy-model"
 import { CozyPager, CozySectionHeader } from "./cozy-group"
 import { CozyProjectRow } from "./cozy-project-row"
@@ -53,6 +55,13 @@ import { splitRecentSessionKey } from "./recent-sessions-model"
 
 const same = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((value, index) => value === b[index])
+
+/** Rows added by Show more, and the group that opens with more than the project lists. */
+const PAGE = 10
+
+const RECENT_PAGE = 20
+
+const pageSize = (key: string) => (key === "recent" ? RECENT_PAGE : PAGE)
 
 type CozyTailData = { group: string; edge: "tail" }
 
@@ -83,7 +92,7 @@ function CozySortable(props: {
   index: number
   group: string
   type: "session" | "project"
-  data: CozyDragData
+  data: () => CozyDragData
   accept: (source: Draggable) => boolean
   children: JSX.Element
 }) {
@@ -100,8 +109,9 @@ function CozySortable(props: {
     get type() {
       return props.type
     },
+    // A keyed row keeps its children, so read the payload at drag time instead of capturing the first render's.
     get data() {
-      return props.data
+      return props.data()
     },
     get accept() {
       return props.accept
@@ -279,17 +289,20 @@ export function SidebarCozy() {
     ),
   )
 
-  const view = createMemo(() =>
-    cozyPlacement({
-      entries: entries(),
-      projects: projects(),
-      resolveProject,
-      sessionKey,
-      pinnedSessions: new Set(pinIdentities()),
-      pinnedProjects: pinnedProjects(),
-      pinnedOrder: pinnedOrder(),
-      recentOrder: sessionPins.recentOrder(),
-    }),
+  const view = createMemo<CozyView>((previous) =>
+    stableCozyView(
+      previous,
+      cozyPlacement({
+        entries: entries(),
+        projects: projects(),
+        resolveProject,
+        sessionKey,
+        pinnedSessions: new Set(pinIdentities()),
+        pinnedProjects: pinnedProjects(),
+        pinnedOrder: pinnedOrder(),
+        recentOrder: sessionPins.recentOrder(),
+      }),
+    ),
   )
 
   const recentEntries = createMemo(() => {
@@ -309,11 +322,14 @@ export function SidebarCozy() {
   })
 
   // A new prompt moves that session to the front; every other row keeps the user's dragged order.
+  // A row just dropped into Recent keeps its drop position even if it gained recency while it was pinned.
   const knownRecent = new Set<string>()
   const seenRecent = new Map<string, number>()
+  const justDropped = new Set<string>()
   let recentSeeded = false
   createEffect(() => {
     const list = recentEntries()
+    const settled = justDropped.size > 0
 
     if (!sessionPins.ready()) return
 
@@ -328,7 +344,13 @@ export function SidebarCozy() {
       return
     }
 
-    const front = bumpedRecent(knownRecent, seenRecent, list)
+    const front = bumpedRecent(
+      knownRecent,
+      seenRecent,
+      settled ? list.filter((item) => !justDropped.has(item.key)) : list,
+    )
+
+    if (settled) justDropped.clear()
 
     for (const item of list) knownRecent.add(item.key)
     rememberRecentRecency(seenRecent, list)
@@ -346,10 +368,10 @@ export function SidebarCozy() {
     if (cleaned && !same(cleaned, sessionPins.cozyOrder())) sessionPins.setCozyOrder(cleaned)
   })
 
-  const limit = (key: string) => viewState.limits[key] ?? 10
-  const page = <T,>(key: string, items: readonly T[]) => pageSlice(items, limit(key))
-  const more = (key: string, total: number) => setViewState("limits", key, Math.min(total, limit(key) + 10))
-  const less = (key: string) => setViewState("limits", key, Math.max(10, limit(key) - 10))
+  const limit = (key: string) => viewState.limits[key] ?? pageSize(key)
+  const page = <T,>(key: string, items: readonly T[]) => pageSlice(items, limit(key), pageSize(key))
+  const more = (key: string, total: number) => setViewState("limits", key, Math.min(total, limit(key) + PAGE))
+  const less = (key: string) => setViewState("limits", key, Math.max(pageSize(key), limit(key) - PAGE))
 
   // Rows are keyed by stable strings: a session update rebuilds the view objects, and keying the lists by
   // those objects would remount every row and reset the drag while the pointer is down.
@@ -421,9 +443,20 @@ export function SidebarCozy() {
   const pinProject = (project: CozyProject) => sessionPins.appendCozy(`p:${project.key}`)
   const unpinProject = (project: CozyProject) => sessionPins.removeCozy(`p:${project.key}`)
 
-  const pinSession = (session: CozySession) => sessionPins.pinWithCozy(session.entry.server, session.entry.session.id)
+  // The row object is reused across updates, so read the live entry instead of the snapshot it was built with.
+  const liveEntry = (session: CozySession) => inbox.byKey().get(session.key) ?? session.entry
 
-  const unpinSession = (session: CozySession) => sessionPins.unpin(session.entry.server, session.entry.session.id)
+  const pinSession = (session: CozySession) => {
+    const entry = liveEntry(session)
+
+    sessionPins.pinWithCozy(entry.server, entry.session.id)
+  }
+
+  const unpinSession = (session: CozySession) => {
+    const entry = liveEntry(session)
+
+    sessionPins.unpin(entry.server, entry.session.id)
+  }
 
   const reorderPinned = (initialIndex: number, index: number) => {
     // Reorder inside the complete mixed order, never by replacing it with a possibly partial view.
@@ -516,8 +549,10 @@ export function SidebarCozy() {
       recentVisible: visible,
     })
 
+    // The pinned row's newer recency reaches the inbox after the drop writes, so skip one bump pass for it.
     knownRecent.add(data.key)
-    rememberRecentRecency(seenRecent, [{ key: data.key, recency: data.recency }])
+    seenRecent.delete(data.key)
+    justDropped.add(data.key)
   }
 
   const dropProjects = (data: Extract<CozyDragData, { kind: "project" }>, index?: number) => {
@@ -668,15 +703,18 @@ export function SidebarCozy() {
 
   const visibleSessions = createMemo(() => {
     const list: InboxEntry[] = []
+    const live = inbox.byKey()
 
     for (const item of view().pinned) {
       if (item.kind === "session") {
-        list.push(item.session.entry)
+        list.push(live.get(item.session.key) ?? item.session.entry)
+
         continue
       }
 
       if (expanded(item.project)) {
-        for (const session of page(`pinned:${item.project.key}`, item.project.sessions).items) list.push(session.entry)
+        for (const session of page(`pinned:${item.project.key}`, item.project.sessions).items)
+          list.push(live.get(session.key) ?? session.entry)
       }
     }
 
@@ -685,13 +723,14 @@ export function SidebarCozy() {
         for (const project of page(`project-group:${partition.server}`, partition.items).items) {
           if (!expanded(project)) continue
 
-          for (const session of page(`project:${project.key}`, project.sessions).items) list.push(session.entry)
+          for (const session of page(`project:${project.key}`, project.sessions).items)
+            list.push(live.get(session.key) ?? session.entry)
         }
       }
     }
 
     if (viewState.recent) {
-      for (const session of page("recent", view().recent).items) list.push(session.entry)
+      for (const session of page("recent", view().recent).items) list.push(live.get(session.key) ?? session.entry)
     }
 
     return list
@@ -749,14 +788,18 @@ export function SidebarCozy() {
   const pinnedRow = (item: CozyItem) =>
     item.kind === "project" ? projectRow(item.project) : sessionRow(item.session)
 
-  const sessionDrag = (session: CozySession): CozyDragData => ({
-    kind: "session",
-    key: session.key,
-    server: session.entry.server,
-    sessionID: session.entry.session.id,
-    projectKey: resolveProject(session.entry),
-    recency: session.entry.session.time.recency,
-  })
+  const sessionDrag = (session: CozySession): CozyDragData => {
+    const entry = liveEntry(session)
+
+    return {
+      kind: "session",
+      key: session.key,
+      server: entry.server,
+      sessionID: entry.session.id,
+      projectKey: resolveProject(entry),
+      recency: entry.session.time.recency,
+    }
+  }
 
   const projectDrag = (project: CozyProject): CozyDragData => ({
     kind: "project",
@@ -795,7 +838,7 @@ export function SidebarCozy() {
           <div
             data-slot="sidebar-cozy-scroll"
             data-scrollable
-            class="relative flex min-h-0 flex-1 flex-col gap-[10px] overflow-y-auto pb-1"
+            class="relative -me-[var(--sidebar-inset-end,3px)] flex min-h-0 flex-1 flex-col gap-[10px] overflow-y-auto pb-1 pe-[var(--sidebar-inset-end,3px)]"
           >
             <Show when={view().pinned.length > 0}>
               <div
@@ -828,7 +871,7 @@ export function SidebarCozy() {
                             index={index()}
                             group="pinned"
                             type={item.kind}
-                            data={item.kind === "project" ? projectDrag(item.project) : sessionDrag(item.session)}
+                            data={() => (item.kind === "project" ? projectDrag(item.project) : sessionDrag(item.session))}
                             accept={accept("pinned")}
                           >
                             {pinnedRow(item)}
@@ -870,7 +913,7 @@ export function SidebarCozy() {
                     const group = `projects:${partition.server}`
 
                     return (
-                      <div class="flex min-w-0 flex-col">
+                      <div class="relative flex min-w-0 flex-col">
                         <Show when={servers.visible.length > 1}>
                           <div class="flex h-6 items-center px-2 text-12-regular text-v2-text-text-muted">
                             {servers.label(servers.list.find((conn) => ServerConnection.key(conn) === partition.server)!)}
@@ -883,7 +926,7 @@ export function SidebarCozy() {
                               index={index()}
                               group={group}
                               type="project"
-                              data={projectDrag(project)}
+                              data={() => projectDrag(project)}
                               accept={accept(group)}
                             >
                               {projectRow(project)}
@@ -897,7 +940,9 @@ export function SidebarCozy() {
                           onMore={() => more(`project-group:${partition.server}`, partition.items.length)}
                         />
                         <Show when={canTail(group)}>
-                          <CozyDropTail group={group} accept={accept(group)} />
+                          <div class="absolute inset-x-0 bottom-0 z-10">
+                            <CozyDropTail group={group} accept={accept(group)} />
+                          </div>
                         </Show>
                       </div>
                     )
@@ -910,7 +955,7 @@ export function SidebarCozy() {
             </div>
 
             <Show when={view().recent.length > 0 || canTail("recent")}>
-              <div role="group" aria-labelledby="sidebar-cozy-recent" class="flex shrink-0 flex-col gap-px pb-0.5">
+              <div role="group" aria-labelledby="sidebar-cozy-recent" class="relative flex shrink-0 flex-col gap-px pb-0.5">
                 <CozySectionHeader
                   id="sidebar-cozy-recent"
                   label={language.t("sidebar.inbox.section.recent")}
@@ -921,7 +966,9 @@ export function SidebarCozy() {
                   when={viewState.recent}
                   fallback={
                     <Show when={canTail("recent")}>
-                      <CozyDropTail group="recent" accept={accept("recent")} />
+                      <div class="absolute inset-x-0 bottom-0 z-10">
+                        <CozyDropTail group="recent" accept={accept("recent")} />
+                      </div>
                     </Show>
                   }
                 >
@@ -934,7 +981,7 @@ export function SidebarCozy() {
                             index={index()}
                             group="recent"
                             type="session"
-                            data={sessionDrag(session())}
+                            data={() => sessionDrag(session())}
                             accept={accept("recent")}
                           >
                             {sessionRow(session())}
@@ -950,7 +997,9 @@ export function SidebarCozy() {
                     onMore={() => more("recent", view().recent.length)}
                   />
                   <Show when={canTail("recent")}>
-                    <CozyDropTail group="recent" accept={accept("recent")} />
+                    <div class="absolute inset-x-0 bottom-0 z-10">
+                      <CozyDropTail group="recent" accept={accept("recent")} />
+                    </div>
                   </Show>
                 </Show>
               </div>

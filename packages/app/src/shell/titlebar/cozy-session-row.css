@@ -1,4 +1,4 @@
-/* Keyboard focus on the pin swaps it in for the status mark and the trailing icon. */
+/* The status mark and the hover pin take the trailing icon's place instead of reserving a column. */
 [data-slot="sidebar-cozy-row"] [data-cozy-trailing] > * {
   transition: opacity 120ms;
 }
@@ -7,7 +7,13 @@
   transition: opacity 120ms;
 }
 
-[data-slot="sidebar-cozy-row"]:has(> [data-cozy-pin] :focus-visible) [data-cozy-status],
-[data-slot="sidebar-cozy-row"]:has(> [data-cozy-pin] :focus-visible) [data-cozy-trailing] > :last-child {
+[data-slot="sidebar-cozy-row"]:has([data-slot="sidebar-cozy-item"][data-status]:not([data-status="ready"]))
+  [data-cozy-trailing]
+  > :last-child,
+[data-slot="sidebar-cozy-row"]:has([data-cozy-pin] :focus-visible) [data-cozy-trailing] > :last-child {
+  opacity: 0;
+}
+
+[data-slot="sidebar-cozy-row"]:has([data-cozy-pin] :focus-visible) [data-cozy-status] {
   opacity: 0;
 }

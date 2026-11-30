@@ -44,7 +44,7 @@ export function CozyProjectRow(props: {
   return (
     <Menu.Context modal={false}>
       <div
-        class="group/project flex h-7 min-w-0 items-center rounded-[6px] pe-1 hover:bg-v2-overlay-simple-overlay-hover has-[:focus-visible]:bg-v2-overlay-simple-overlay-hover"
+        class="group/project relative flex h-7 min-w-0 items-center rounded-[6px] hover:bg-v2-overlay-simple-overlay-hover has-[:focus-visible]:bg-v2-overlay-simple-overlay-hover"
         data-slot="sidebar-cozy-row"
         data-kind="project"
       >
@@ -54,7 +54,7 @@ export function CozyProjectRow(props: {
             type="button"
             aria-expanded={props.expanded}
             data-slot="sidebar-cozy-project"
-            class="flex h-full w-full min-w-0 items-center gap-1.5 rounded-[6px] bg-transparent px-1.5 text-start text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-muted hover:text-v2-text-text-base focus-visible:text-v2-text-text-base focus-visible:outline-none"
+            class="flex h-full w-full min-w-0 items-center gap-1.5 rounded-[6px] bg-transparent ps-1.5 pe-10 text-start text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-muted hover:text-v2-text-text-base focus-visible:text-v2-text-text-base focus-visible:outline-none"
             onClick={props.onToggle}
           >
             <Icon name={props.expanded ? "file-tree-active" : "folder"} class="shrink-0 text-v2-icon-icon-muted" />
@@ -65,7 +65,7 @@ export function CozyProjectRow(props: {
         </Tooltip>
         <span
           data-project-action
-          class="hover-reveal pointer-events-none flex shrink-0 items-center gap-1 opacity-0 group-hover/project:pointer-events-auto group-hover/project:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100"
+          class="hover-reveal pointer-events-none absolute end-0 top-0 z-10 flex h-7 items-center gap-1 opacity-0 group-hover/project:pointer-events-auto group-hover/project:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100"
         >
           <IconButton
             icon={<Icon name={props.project.pinned ? "pin-off" : "pin"} />}

@@ -16,8 +16,11 @@ import {
   rememberRecentRecency,
   reorderCozyPins,
   reorderProjectOrder,
+  stableCozyView,
+  type CozyItem,
   type CozyProjectInfo,
   type CozySession,
+  type CozyView,
 } from "./cozy-model"
 
 const project = (id: string, worktree: string, created: number, vcs: string | "none" = "git") =>
@@ -369,7 +372,7 @@ describe("cozyDropAllowed", () => {
 })
 
 describe("pageSlice", () => {
-  test("reports the 10/20 boundaries", () => {
+  test("reports the group's base boundaries", () => {
     expect(
       pageSlice(
         Array.from({ length: 10 }, (_, index) => index),
@@ -386,13 +389,88 @@ describe("pageSlice", () => {
       pageSlice(
         Array.from({ length: 12 }, (_, index) => index),
         20,
+        20,
       ),
-    ).toMatchObject({ less: true, more: false })
+    ).toMatchObject({ less: false, more: false })
     expect(
       pageSlice(
         Array.from({ length: 21 }, (_, index) => index),
         10,
       ),
     ).toMatchObject({ less: false, more: true })
+  })
+
+  test("measures Show less against the Recent base of 20", () => {
+    expect(
+      pageSlice(
+        Array.from({ length: 20 }, (_, index) => index),
+        20,
+        20,
+      ),
+    ).toMatchObject({ less: false, more: false })
+    expect(
+      pageSlice(
+        Array.from({ length: 30 }, (_, index) => index),
+        30,
+        20,
+      ),
+    ).toMatchObject({ less: true, more: false })
+  })
+})
+
+describe("stableCozyView", () => {
+  const alpha = (status: InboxStatus = "ready") => ({
+    key: "sidecar\u0000a",
+    entry: entry("a", 100, "sidecar", status),
+    pinned: false,
+  })
+
+  const view = (session: CozySession, status?: InboxStatus): CozyView => {
+    const next = status ? { ...session, entry: entry("a", 100, "sidecar", status) } : session
+
+    return {
+      pinned: [],
+      projects: [],
+      recent: [next],
+      projectsByKey: new Map(),
+    }
+  }
+
+  test("keeps the previous session object while only its live entry changes", () => {
+    const first = stableCozyView(undefined, view(alpha()))
+    const second = stableCozyView(first, view(first.recent[0]!, "working"))
+
+    expect(second.recent[0]).toBe(first.recent[0])
+  })
+
+  test("replaces the session object when its pin flag changes", () => {
+    const first = stableCozyView(undefined, view(alpha()))
+    const pinned = { ...first.recent[0]!, pinned: true }
+    const second = stableCozyView(first, view(pinned))
+
+    expect(second.recent[0]).not.toBe(first.recent[0])
+    expect(second.recent[0]!.pinned).toBe(true)
+  })
+
+  test("keeps the previous project and item objects when nothing visible changed", () => {
+    const projectValue = project("p", "/p", 1)
+    const infoValue = info(projectValue)
+
+    const build = () => {
+      const value = { ...infoValue, pinned: true, sessions: [alpha()] }
+
+      return {
+        pinned: [{ kind: "project", project: value, count: 1 }] as CozyItem[],
+        projects: [],
+        recent: [],
+        projectsByKey: new Map([[infoValue.key, value]]),
+      } satisfies CozyView
+    }
+
+    const first = stableCozyView(undefined, build())
+    const second = stableCozyView(first, build())
+
+    expect(second.pinned[0]).toBe(first.pinned[0])
+    expect(second.projectsByKey.get(infoValue.key)).toBe(first.projectsByKey.get(infoValue.key))
   })
 })

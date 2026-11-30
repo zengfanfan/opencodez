@@ -2430,7 +2430,7 @@ test("the Cozy sidebar pins a session and a project and pages recent sessions", 
   await mockWorkspace(page, {
     name: "CozyPins",
     project: { vcs: undefined },
-    sessions: Array.from({ length: 12 }, (_, index) => ({
+    sessions: Array.from({ length: 22 }, (_, index) => ({
       id: `ses_cozy_${index}`,
       title: `Cozy session ${index}`,
     })),
@@ -2445,9 +2445,10 @@ test("the Cozy sidebar pins a session and a project and pages recent sessions", 
   await expect(sidebar.getByRole("button", { name: "Add project", exact: true })).toBeVisible()
 
   const rows = sidebar.locator('[data-slot="sidebar-cozy-row"][data-kind="session"]')
-  await expect(rows).toHaveCount(10)
+  // Recent opens with 20 rows; Show more adds 10 at a time.
+  await expect(rows).toHaveCount(20)
   await sidebar.getByRole("button", { name: "Show more", exact: true }).click()
-  await expect(rows).toHaveCount(12)
+  await expect(rows).toHaveCount(22)
 
   const first = sidebar.locator('[data-slot="sidebar-cozy-row"][data-kind="session"]').filter({ hasText: "Cozy session 0" })
   await first.hover()

@@ -354,12 +354,112 @@ export function reorderProjectOrder(
   return order.map((key) => (shown.has(key) ? nextVisible[index++] : key))
 }
 
-export function pageSlice<T>(items: readonly T[], limit: number) {
+export function pageSlice<T>(items: readonly T[], limit: number, base = 10) {
   const rendered = Math.min(limit, items.length)
 
   return {
     items: items.slice(0, rendered),
-    less: rendered > 10,
+    less: rendered > base,
     more: items.length > rendered,
+  }
+}
+
+/**
+ * Reuses every Cozy object a row can show unchanged. Solid rebuilds a keyed child when its object identity changes,
+ * which remounts the row, restarts its hover transition and drops its tooltip; a rebuilt view without visible changes
+ * must therefore keep the previous objects.
+ */
+export function stableCozyView(previous: CozyView | undefined, next: CozyView): CozyView {
+  if (!previous) return next
+
+  const previousSessions = new Map<string, CozySession>()
+  const previousProjects = new Map<string, CozyProject>()
+
+  const index = (project: CozyProject) => {
+    previousProjects.set(project.key, project)
+
+    for (const session of project.sessions) previousSessions.set(session.key, session)
+  }
+
+  for (const project of previous.projectsByKey.values()) index(project)
+
+  for (const session of previous.recent) previousSessions.set(session.key, session)
+
+  for (const item of previous.pinned) {
+    if (item.kind === "session") previousSessions.set(item.session.key, item.session)
+    else index(item.project)
+  }
+
+  const sessions = new Map<string, CozySession>()
+
+  const keepSession = (session: CozySession) => {
+    const cached = sessions.get(session.key)
+
+    if (cached) return cached
+    const before = previousSessions.get(session.key)
+    // Only the pin flag is rendered from this object. The row reads its live entry from the inbox, so a status or
+    // title change does not replace the object and remount the row mid-hover.
+    const kept = before && before.pinned === session.pinned ? before : session
+
+    sessions.set(session.key, kept)
+
+    return kept
+  }
+
+  const projects = new Map<string, CozyProject>()
+
+  const keepProject = (project: CozyProject) => {
+    const cached = projects.get(project.key)
+
+    if (cached) return cached
+    const before = previousProjects.get(project.key)
+    const projectSessions = project.sessions.map(keepSession)
+
+    const kept =
+      before &&
+      before.pinned === project.pinned &&
+      before.project === project.project &&
+      before.sessions.length === projectSessions.length &&
+      projectSessions.every((session, index) => session === before.sessions[index])
+        ? before
+        : { ...project, sessions: projectSessions }
+
+    projects.set(project.key, kept)
+
+    return kept
+  }
+
+  const previousItems = new Map<string, CozyItem>()
+  const itemKey = (item: CozyItem) => (item.kind === "project" ? `p:${item.project.key}` : `s:${item.session.key}`)
+
+  for (const item of previous.pinned) previousItems.set(itemKey(item), item)
+
+  const pinned = next.pinned.map((item): CozyItem => {
+    const before = previousItems.get(itemKey(item))
+
+    if (item.kind === "session") {
+      const session = keepSession(item.session)
+      const kept = before?.kind === "session" && before.session === session ? before : undefined
+
+      return kept ?? (session === item.session ? item : { ...item, session })
+    }
+
+    const project = keepProject(item.project)
+
+    const same =
+      before?.kind === "project" && before.project === project && before.count === project.sessions.length
+
+    return same ? before : { ...item, project, count: project.sessions.length }
+  })
+
+  const projectsByKey = new Map<string, CozyProject>()
+
+  for (const project of next.projectsByKey.values()) projectsByKey.set(project.key, keepProject(project))
+
+  return {
+    pinned,
+    projects: next.projects.map((partition) => ({ ...partition, items: partition.items.map(keepProject) })),
+    recent: next.recent.map(keepSession),
+    projectsByKey,
   }
 }
