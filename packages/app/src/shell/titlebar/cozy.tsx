@@ -1037,7 +1037,7 @@ export function SidebarCozy() {
               >
                 <CozySectionHeader
                   id="sidebar-cozy-archived"
-                  label={language.t("sidebar.inbox.section.archived")}
+                  label={language.t("common.archive")}
                   expanded={viewState.archived}
                   onToggle={() => setViewState("archived", (value: boolean) => !value)}
                 />
