@@ -4190,3 +4190,61 @@ test("the Cozy sidebar keeps a session tip open on click and swaps its trailing 
 
   expect(edge).toBe(0)
 })
+
+// The layout holds across theme, width and sidebar state; the overflow case is the one where the reserved scrollbar
+// gutter and the icon column could drift.
+for (const profile of [
+  { scheme: "light", width: 1280, height: 420 },
+  { scheme: "dark", width: 1280, height: 420 },
+  { scheme: "light", width: 900, height: 360 },
+] as const) {
+  test(`the Cozy sidebar keeps its geometry at ${profile.scheme} ${profile.width}x${profile.height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: profile.width, height: profile.height })
+    await mockWorkspace(page, {
+      name: "CozyGeometry",
+      project: { vcs: undefined },
+      sessions: Array.from({ length: 40 }, (_, index) => ({
+        id: `ses_geo_${String(index).padStart(2, "0")}`,
+        title: `Overflow session ${index}`,
+        time: { created: T0, updated: T0 + index * 100, recency: T0 + index * 100 },
+      })),
+      seed: {
+        theme: { id: "oc-2", scheme: profile.scheme },
+        settings: { appearance: { tabLayout: "cozy" } },
+      },
+    })
+    await page.goto("/")
+
+    const row = page.locator('[data-slot="sidebar-cozy-row"][data-kind="session"]').first()
+
+    const read = () =>
+      row.evaluate((el) => {
+        const scroll = document.querySelector<HTMLElement>('[data-slot="sidebar-cozy-scroll"]')
+
+        const middle = (node: Element | null) => {
+          if (!node) return null
+          const box = node.getBoundingClientRect()
+
+          return Math.round((box.left + box.width / 2) * 10) / 10
+        }
+
+        return {
+          gutter: scroll ? scroll.offsetWidth - scroll.clientWidth : null,
+          overflowed: scroll ? scroll.scrollHeight > scroll.clientHeight : null,
+          glyph: middle(el.querySelector("[data-cozy-trailing] > :last-child")),
+          pin: middle(el.querySelector("[data-cozy-pin]")),
+        }
+      })
+
+    // The list overflows here, so the reserved gutter is what keeps the column from shifting on hover.
+    const idle = await read()
+    expect(idle.overflowed).toBe(true)
+    expect(idle.gutter).toBe(8)
+
+    await row.hover()
+    await expect.poll(async () => (await read()).pin).toBe(idle.glyph)
+    expect(await read()).toMatchObject({ glyph: idle.glyph, gutter: 8 })
+  })
+}
