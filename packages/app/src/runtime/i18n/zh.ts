@@ -1212,6 +1212,9 @@ export const dict = {
   "sidebar.inbox.section.working": "工作中",
   "sidebar.inbox.section.recent": "最近",
   "sidebar.inbox.section.archived": "已归档",
+  // Cozy 的分组标题用名词短语，与“置顶/项目/最近”一致；共用 key 保留 Inbox 的“已归档/已置顶”措辞。
+  "sidebar.cozy.section.pinned": "置顶",
+  "sidebar.cozy.section.archived": "归档",
   "sidebar.inbox.archived.title": "已归档的会话",
   "sidebar.inbox.unarchive": "取消归档",
   "sidebar.inbox.status.approval": "待批准",
@@ -1229,7 +1232,7 @@ export const dict = {
   "sidebar.inbox.elapsed.days.one": "{{count}}天前",
   "sidebar.inbox.elapsed.days.other": "{{count}}天前",
   "sidebar.inbox.time.now": "刚刚",
-  "sidebar.recent.pinned": "置顶",
+  "sidebar.recent.pinned": "已置顶",
   "sidebar.recent.section.recent": "最近",
   "sidebar.recent.empty": "没有最近会话",
   "sidebar.recent.pin": "置顶",

@@ -824,6 +824,9 @@ export const dict = {
   "sidebar.inbox.empty": "Sessions you work on will appear here",
   "sidebar.cozy.sessions.one": "{{count}} session",
   "sidebar.cozy.sessions.other": "{{count}} sessions",
+  // Cozy's own group titles read as bare nouns; the shared keys keep the inbox's "Archived"/"已归档" wording.
+  "sidebar.cozy.section.pinned": "Pinned",
+  "sidebar.cozy.section.archived": "Archived",
   "sidebar.inbox.section.needsAttention": "Needs attention",
   "sidebar.inbox.section.unread": "Unread",
   "sidebar.inbox.showMore": "Show more",

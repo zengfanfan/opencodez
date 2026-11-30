@@ -859,7 +859,7 @@ export function SidebarCozy() {
               >
                 <CozySectionHeader
                   id="sidebar-cozy-pinned"
-                  label={language.t("sidebar.recent.pinned")}
+                  label={language.t("sidebar.cozy.section.pinned")}
                   expanded={viewState.pinned}
                   onToggle={() => setViewState("pinned", (value: boolean) => !value)}
                 />
@@ -903,7 +903,7 @@ export function SidebarCozy() {
             <Show when={view().pinned.length === 0 && canTail("pinned")}>
               <div class="absolute inset-x-0 top-0 z-20 flex flex-col gap-px rounded-md bg-v2-background-bg-base p-1 shadow-[var(--v2-elevation-floating)]">
                 <div class="px-2 text-12-regular text-v2-text-text-muted">
-                  {language.t("sidebar.recent.pinned")}
+                  {language.t("sidebar.cozy.section.pinned")}
                 </div>
                 <CozyDropTail group="pinned" accept={accept("pinned")} />
               </div>
@@ -1037,7 +1037,7 @@ export function SidebarCozy() {
               >
                 <CozySectionHeader
                   id="sidebar-cozy-archived"
-                  label={language.t("sidebar.inbox.section.archived")}
+                  label={language.t("sidebar.cozy.section.archived")}
                   expanded={viewState.archived}
                   onToggle={() => setViewState("archived", (value: boolean) => !value)}
                 />
