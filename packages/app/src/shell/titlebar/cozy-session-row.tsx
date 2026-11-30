@@ -71,14 +71,14 @@ export function CozySessionRow(props: {
   return (
     <Menu.Context modal={false}>
       <div
-        class="group/session relative flex h-7 min-w-0 items-center rounded-[6px] hover:bg-v2-overlay-simple-overlay-hover data-[state=active]:bg-v2-overlay-simple-overlay-pressed"
+        class="group/session relative flex h-7 min-w-0 items-center rounded-[6px] text-v2-text-text-muted hover:bg-v2-overlay-simple-overlay-hover data-[state=active]:bg-v2-overlay-simple-overlay-pressed data-[state=active]:text-v2-text-text-base"
         data-slot="sidebar-cozy-row"
         data-kind="session"
         data-state={props.inbox.selected(entry()) ? "active" : undefined}
       >
         <Tooltip
           placement="right-start"
-          gutter={28}
+          gutter={12}
           class="flex h-7 min-w-0 flex-1"
           value={info()}
           appearance="large"
@@ -91,7 +91,7 @@ export function CozySessionRow(props: {
             data-slot="sidebar-cozy-item"
             data-status={entry().status}
             data-archived={props.archived ? "" : undefined}
-            class="flex h-full w-full min-w-0 items-center gap-1.5 rounded-[6px] bg-transparent ps-1.5 pe-0.5 text-start text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-muted hover:text-v2-text-text-base focus-visible:text-v2-text-text-base focus-visible:outline-none data-[state=active]:text-v2-text-text-base"
+            class="flex h-full w-full min-w-0 items-center gap-1.5 rounded-[6px] bg-transparent ps-1.5 pe-0.5 text-start text-[13px] leading-[var(--line-height-compact)] focus-visible:outline-none"
             onClick={() => {
               // Archived sessions stay closed: they hold no live work to resume.
               if (props.archived) return
@@ -172,7 +172,7 @@ export function CozySessionRow(props: {
           fallback={
             <span
               data-cozy-pin
-              class="pointer-events-none absolute end-0 top-0 z-10 flex h-7 w-6 items-center justify-center group-hover/session:pointer-events-auto focus-within:pointer-events-auto"
+              class="pointer-events-none absolute end-0 top-0 z-10 flex h-7 w-7 items-center justify-center group-hover/session:pointer-events-auto focus-within:pointer-events-auto"
             >
               <IconButton
                 icon={<Icon name={props.session.pinned ? "pin-off" : "pin"} />}
@@ -192,7 +192,7 @@ export function CozySessionRow(props: {
         >
           <span
             data-cozy-archived-delete
-            class="pointer-events-none absolute end-0 top-0 z-10 flex h-7 w-6 items-center justify-center group-hover/session:pointer-events-auto focus-within:pointer-events-auto"
+            class="pointer-events-none absolute end-0 top-0 z-10 flex h-7 w-7 items-center justify-center group-hover/session:pointer-events-auto focus-within:pointer-events-auto"
           >
             <IconButton
               icon={<Icon name="trash" />}

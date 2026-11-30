@@ -48,13 +48,13 @@ export function CozyProjectRow(props: {
         data-slot="sidebar-cozy-row"
         data-kind="project"
       >
-        <Tooltip placement="right-start" gutter={56} class="flex h-7 min-w-0 flex-1" value={info()} appearance="large">
+        <Tooltip placement="right-start" gutter={12} class="flex h-7 min-w-0 flex-1" value={info()} appearance="large">
           <Menu.Context.Trigger
             as="button"
             type="button"
             aria-expanded={props.expanded}
             data-slot="sidebar-cozy-project"
-            class="flex h-full w-full min-w-0 items-center gap-1.5 rounded-[6px] bg-transparent ps-1.5 pe-10 text-start text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-muted hover:text-v2-text-text-base focus-visible:text-v2-text-text-base focus-visible:outline-none"
+            class="flex h-full w-full min-w-0 items-center gap-1.5 rounded-[6px] bg-transparent ps-1.5 pe-10 text-start text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-muted focus-visible:outline-none"
             onClick={props.onToggle}
           >
             <Icon name={props.expanded ? "file-tree-active" : "folder"} class="shrink-0 text-v2-icon-icon-muted" />

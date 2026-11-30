@@ -4066,18 +4066,23 @@ test("the Cozy sidebar keeps a session tip open on click and swaps its trailing 
   const row = sidebar.locator('[data-slot="sidebar-cozy-row"][data-kind="session"]').filter({ hasText: "Polish alpha" })
   const item = row.locator('[data-slot="sidebar-cozy-item"]')
 
-  // An idle row sits at the project rows' muted level and lifts on hover.
-  await expect(row).not.toHaveCSS("color", "rgb(22, 22, 22)")
-  const idle = await item.evaluate((el) => getComputedStyle(el).color)
+  // Idle rows keep one muted weight; hover adds background only and selection is what lifts the text.
+  const colorOf = (locator: import("@playwright/test").Locator) =>
+    locator.evaluate((el) => getComputedStyle(el).color)
+
+  expect(await colorOf(item)).toBe("rgb(92, 92, 92)")
   await row.hover()
-  await expect(item).toHaveCSS("color", "rgb(22, 22, 22)")
-  expect(idle).not.toBe("rgb(22, 22, 22)")
+  expect(await colorOf(item)).toBe("rgb(92, 92, 92)")
+  await expect(row).toHaveCSS("background-color", "rgba(0, 0, 0, 0.04)")
 
   // The hover tip survives the press that opens the session.
   const tip = page.getByRole("tooltip").filter({ hasText: "Polish alpha" })
   await expect(tip).toBeVisible()
   await item.click()
   await expect(tip).toBeVisible()
+  // Selection is what lifts the text, and it lands with the tab the press opens.
+  await expect(row).toHaveAttribute("data-state", "active")
+  expect(await colorOf(item)).toBe("rgb(22, 22, 22)")
 
   // Swapping the trailing glyph for the pin is instant, not a cross-fade.
   const fading = await row.evaluate((el) =>
