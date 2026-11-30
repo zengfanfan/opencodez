@@ -38,7 +38,10 @@ export interface TooltipProps extends ComponentProps<typeof Root> {
   inactive?: boolean
   forceOpen?: boolean
   triggerTabIndex?: number
-  /** Keep the tooltip hoverable after a press. Most triggers dismiss it, which is right for an action. */
+  /**
+   * A press on the trigger leaves the tooltip exactly as it was: a waiting tip still opens, an open one stays.
+   * Most triggers dismiss on press, which is right for an action; a row that opens something stays hoverable.
+   */
   pressKeepsTip?: boolean
 }
 
@@ -120,13 +123,14 @@ function ActiveTooltip(props: TooltipProps) {
   const [tooltip, setTooltip] = createSignal(createTooltipState(local.forceOpen, !!others.disabled))
 
   const dispatch = (event: TooltipEvent, source?: PointerEvent) => {
-    // Kobalte dismisses on the press that opens the row, and the press churns the row's own menu trigger, which the
-    // popup observer reads as a layer opening. Neither happened, so a tip that is already open while hovered stays
-    // open; leaving the row still closes it through the leave path.
+    // A row that opens on press keeps its tip untouched: the press neither cancels a waiting tip nor hides an open
+    // one, so the row behaves exactly as if nothing were pressed. Kobalte still dismisses on that press and the
+    // press churns the row's own menu trigger, which the popup observer reads as a layer opening, so both are
+    // ignored while the pointer stays on the row. Leaving still closes it through the leave path.
     if (local.pressKeepsTip) {
       const current = untrack(tooltip)
 
-      if (event.type === "trigger.pressed" && current.status === "open" && current.hovered) return
+      if (event.type === "trigger.pressed") return
 
       if (event.type === "kobalte.changed" && !event.open && current.status === "open" && current.hovered) return
 

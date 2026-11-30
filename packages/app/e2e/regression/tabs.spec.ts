@@ -4074,7 +4074,8 @@ test("the Cozy sidebar keeps a session tip open on click and swaps its trailing 
 
   const item = row.locator('[data-slot="sidebar-cozy-item"]')
 
-  // A press before any tip has opened cancels it, as every other trigger does. Only an already open tip survives.
+  // A press leaves the tip alone: one that was still waiting for its open delay still arrives, exactly as if the
+  // row had only been hovered. This is the Cozy rows' deliberate difference from an action button.
   const other = sidebar.locator('[data-slot="sidebar-cozy-row"][data-kind="session"]').filter({ hasText: "Polish beta" })
   const otherItem = other.locator('[data-slot="sidebar-cozy-item"]')
   const box = await otherItem.boundingBox()
@@ -4085,7 +4086,7 @@ test("the Cozy sidebar keeps a session tip open on click and swaps its trailing 
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   await page.mouse.down()
   await page.mouse.up()
-  await expect(page.getByRole("tooltip").filter({ hasText: "Polish beta" })).toBeHidden()
+  await expect(page.getByRole("tooltip").filter({ hasText: "Polish beta" })).toBeVisible()
 
   // Idle rows keep one muted weight; hover adds background only and selection is what lifts the text.
   const colorOf = (locator: import("@playwright/test").Locator) =>
