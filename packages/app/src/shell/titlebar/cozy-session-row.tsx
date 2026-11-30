@@ -180,7 +180,7 @@ export function CozySessionRow(props: {
                 variant="ghost-muted"
                 size="small"
                 aria-label={language.t(props.session.pinned ? "sidebar.recent.unpin" : "sidebar.recent.pin")}
-                class="opacity-0 transition-opacity group-hover/session:opacity-100 focus-visible:opacity-100"
+                class="opacity-0 group-hover/session:opacity-100 focus-visible:opacity-100"
                 onClick={(event) => {
                   event.stopPropagation()
 
@@ -200,7 +200,7 @@ export function CozySessionRow(props: {
               variant="ghost-muted"
               size="small"
               aria-label={language.t("common.delete")}
-              class="opacity-0 transition-opacity group-hover/session:opacity-100 focus-visible:opacity-100"
+              class="opacity-0 group-hover/session:opacity-100 focus-visible:opacity-100"
               onClick={(event) => {
                 event.stopPropagation()
                 props.onDelete?.()

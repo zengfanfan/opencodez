@@ -4092,14 +4092,20 @@ test("the Cozy sidebar keeps a session tip open on click and swaps its trailing 
   await expect(row).toHaveAttribute("data-state", "active")
   expect(await colorOf(item)).toBe("rgb(22, 22, 22)")
 
-  // Swapping the trailing glyph for the pin is instant, not a cross-fade.
-  const fading = await row.evaluate((el) =>
-    Array.from(el.querySelectorAll('[data-cozy-trailing] > *')).some((glyph) => {
-      const style = getComputedStyle(glyph)
+  // Swapping the trailing glyph for the pin is instant on both halves: the glyph leaves and the pin arrives with
+  // no fade at all.
+  const fading = await row.evaluate((el) => {
+    const glyphs = Array.from(el.querySelectorAll("[data-cozy-trailing] > *"))
+    const pin = el.querySelector('[data-cozy-pin] [data-component="icon-button-v2"]')
 
-      return style.transitionProperty === "opacity" && parseFloat(style.transitionDuration) > 0
-    }),
-  )
+    const fadingNode = (node: Element) => {
+      const style = getComputedStyle(node)
+
+      return style.transitionProperty.includes("opacity") && parseFloat(style.transitionDuration) > 0
+    }
+
+    return [...glyphs, ...(pin ? [pin] : [])].some(fadingNode)
+  })
 
   expect(fading).toBe(false)
 
