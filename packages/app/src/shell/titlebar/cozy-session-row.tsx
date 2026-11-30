@@ -76,7 +76,14 @@ export function CozySessionRow(props: {
         data-kind="session"
         data-state={props.inbox.selected(entry()) ? "active" : undefined}
       >
-        <Tooltip placement="right-start" gutter={28} class="flex h-7 min-w-0 flex-1" value={info()} appearance="large">
+        <Tooltip
+          placement="right-start"
+          gutter={28}
+          class="flex h-7 min-w-0 flex-1"
+          value={info()}
+          appearance="large"
+          pressKeepsTip
+        >
           <Menu.Context.Trigger
             as="button"
             type="button"
@@ -84,7 +91,7 @@ export function CozySessionRow(props: {
             data-slot="sidebar-cozy-item"
             data-status={entry().status}
             data-archived={props.archived ? "" : undefined}
-            class="flex h-full w-full min-w-0 items-center gap-1.5 rounded-[6px] bg-transparent ps-1.5 pe-0.5 text-start text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-base focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none"
+            class="flex h-full w-full min-w-0 items-center gap-1.5 rounded-[6px] bg-transparent ps-1.5 pe-0.5 text-start text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-muted hover:text-v2-text-text-base focus-visible:text-v2-text-text-base focus-visible:outline-none data-[state=active]:text-v2-text-text-base"
             onClick={() => {
               // Archived sessions stay closed: they hold no live work to resume.
               if (props.archived) return
@@ -141,7 +148,7 @@ export function CozySessionRow(props: {
           <span
             data-cozy-status
             aria-hidden="true"
-            class="pointer-events-none absolute end-0.5 top-1/2 z-10 flex size-4 -translate-y-1/2 items-center justify-center transition-opacity group-hover/session:opacity-0"
+            class="pointer-events-none absolute end-0.5 top-1/2 z-10 flex size-4 -translate-y-1/2 items-center justify-center group-hover/session:opacity-0"
           >
             <Show
               when={entry().status === "working"}

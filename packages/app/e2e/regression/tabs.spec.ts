@@ -4049,3 +4049,44 @@ test("the Cozy sidebar lists archived sessions in its own collapsed group", asyn
     sidebar.locator('[role="group"][aria-labelledby="sidebar-cozy-recent"] [data-slot="sidebar-cozy-row"]'),
   ).toHaveText([/Cozy gone Beta/, /Cozy live session/])
 })
+
+test("the Cozy sidebar keeps a session tip open on click and swaps its trailing glyph instantly", async ({ page }) => {
+  await mockWorkspace(page, {
+    name: "CozyPolish",
+    project: { vcs: undefined },
+    sessions: [
+      { id: "ses_polish_a", title: "Polish alpha", time: { created: T0, updated: T0 + 300, recency: T0 + 300 } },
+      { id: "ses_polish_b", title: "Polish beta", time: { created: T0, updated: T0 + 100, recency: T0 + 100 } },
+    ],
+    seed: { settings: { appearance: { tabLayout: "cozy" } } },
+  })
+  await page.goto("/")
+
+  const sidebar = page.locator('[data-slot="sidebar-cozy"]')
+  const row = sidebar.locator('[data-slot="sidebar-cozy-row"][data-kind="session"]').filter({ hasText: "Polish alpha" })
+  const item = row.locator('[data-slot="sidebar-cozy-item"]')
+
+  // An idle row sits at the project rows' muted level and lifts on hover.
+  await expect(row).not.toHaveCSS("color", "rgb(22, 22, 22)")
+  const idle = await item.evaluate((el) => getComputedStyle(el).color)
+  await row.hover()
+  await expect(item).toHaveCSS("color", "rgb(22, 22, 22)")
+  expect(idle).not.toBe("rgb(22, 22, 22)")
+
+  // The hover tip survives the press that opens the session.
+  const tip = page.getByRole("tooltip").filter({ hasText: "Polish alpha" })
+  await expect(tip).toBeVisible()
+  await item.click()
+  await expect(tip).toBeVisible()
+
+  // Swapping the trailing glyph for the pin is instant, not a cross-fade.
+  const fading = await row.evaluate((el) =>
+    Array.from(el.querySelectorAll('[data-cozy-trailing] > *')).some((glyph) => {
+      const style = getComputedStyle(glyph)
+
+      return style.transitionProperty === "opacity" && parseFloat(style.transitionDuration) > 0
+    }),
+  )
+
+  expect(fading).toBe(false)
+})

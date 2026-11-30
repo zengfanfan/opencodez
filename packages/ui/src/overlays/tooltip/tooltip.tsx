@@ -38,6 +38,8 @@ export interface TooltipProps extends ComponentProps<typeof Root> {
   inactive?: boolean
   forceOpen?: boolean
   triggerTabIndex?: number
+  /** Keep the tooltip hoverable after a press. Most triggers dismiss it, which is right for an action. */
+  pressKeepsTip?: boolean
 }
 
 type TriggerHandlers = {
@@ -109,6 +111,7 @@ function ActiveTooltip(props: TooltipProps) {
     "triggerTabIndex",
     "ignoreSafeArea",
     "value",
+    "pressKeepsTip",
   ])
 
   // Kobalte's tooltip costs dozens of computations and listeners per trigger, and most triggers (an action on every
@@ -117,6 +120,9 @@ function ActiveTooltip(props: TooltipProps) {
   const [tooltip, setTooltip] = createSignal(createTooltipState(local.forceOpen, !!others.disabled))
 
   const dispatch = (event: TooltipEvent, source?: PointerEvent) => {
+    // A row that opens on click keeps its tip: dismissing is right for an action, not for a navigation row.
+    if (event.type === "trigger.pressed" && local.pressKeepsTip) return
+
     const previous = untrack(tooltip)
     const transition = transitionTooltip(previous, event)
 

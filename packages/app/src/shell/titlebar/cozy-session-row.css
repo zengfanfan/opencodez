@@ -1,13 +1,6 @@
-/* The status mark and the hover pin take the trailing icon's place instead of reserving a column. */
-[data-slot="sidebar-cozy-row"] [data-cozy-trailing] > * {
-  transition: opacity 120ms;
-}
-
-[data-slot="sidebar-cozy-row"] [data-cozy-status] {
-  transition: opacity 120ms;
-}
-
-[data-slot="sidebar-cozy-row"]:has([data-slot="sidebar-cozy-item"][data-status]:not([data-status="ready"]))
+/* The status mark and the hover pin take the trailing icon's place instead of reserving a column, and neither
+   fades: cross-fading two glyphs that sit on top of each other reads as a smear rather than a swap. */
+[data-slot="sidebar-cozy-row"]:has([data-slot="sidebar-cozy-item"] [data-status]:not([data-status="ready"]))
   [data-cozy-trailing]
   > :last-child,
 [data-slot="sidebar-cozy-row"]:has([data-cozy-pin] :focus-visible) [data-cozy-trailing] > :last-child {
