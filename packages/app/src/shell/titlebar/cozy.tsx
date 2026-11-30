@@ -838,7 +838,7 @@ export function SidebarCozy() {
           <div
             data-slot="sidebar-cozy-scroll"
             data-scrollable
-            class="relative -me-[var(--sidebar-inset-end,3px)] flex min-h-0 flex-1 flex-col gap-[10px] overflow-y-auto pb-1 pe-[var(--sidebar-inset-end,3px)]"
+            class="relative -me-[var(--sidebar-inset-end,3px)] flex min-h-0 flex-1 flex-col gap-[10px] overflow-y-auto pb-1"
           >
             <Show when={view().pinned.length > 0}>
               <div
