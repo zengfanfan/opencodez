@@ -172,7 +172,7 @@ export function CozySessionRow(props: {
           fallback={
             <span
               data-cozy-pin
-              class="pointer-events-none absolute end-0 top-0 z-10 flex h-7 w-7 items-center justify-center group-hover/session:pointer-events-auto focus-within:pointer-events-auto"
+              class="pointer-events-none absolute end-0.5 top-0 z-10 flex h-7 w-4 items-center justify-center group-hover/session:pointer-events-auto focus-within:pointer-events-auto"
             >
               <IconButton
                 icon={<Icon name={props.session.pinned ? "pin-off" : "pin"} />}
@@ -192,7 +192,7 @@ export function CozySessionRow(props: {
         >
           <span
             data-cozy-archived-delete
-            class="pointer-events-none absolute end-0 top-0 z-10 flex h-7 w-7 items-center justify-center group-hover/session:pointer-events-auto focus-within:pointer-events-auto"
+            class="pointer-events-none absolute end-0.5 top-0 z-10 flex h-7 w-4 items-center justify-center group-hover/session:pointer-events-auto focus-within:pointer-events-auto"
           >
             <IconButton
               icon={<Icon name="trash" />}

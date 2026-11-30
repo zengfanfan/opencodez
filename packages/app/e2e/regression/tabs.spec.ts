@@ -4094,4 +4094,39 @@ test("the Cozy sidebar keeps a session tip open on click and swaps its trailing 
   )
 
   expect(fading).toBe(false)
+
+  // The pin sits on the same centre line as the glyph it replaces.
+  const centers = await row.evaluate((el) => {
+    const middle = (node: Element | null) => {
+      if (!node) return null
+      const box = node.getBoundingClientRect()
+
+      return Math.round((box.left + box.width / 2) * 10) / 10
+    }
+
+    return {
+      glyph: middle(el.querySelector("[data-cozy-trailing] > :last-child")),
+      pin: middle(el.querySelector("[data-cozy-pin]")),
+    }
+  })
+
+  expect(centers.pin).toBe(centers.glyph)
+
+  // A project row keeps its tip through the press that expands it.
+  const projects = page.getByRole("button", { name: "Projects", exact: true })
+  await projects.click()
+  const project = sidebar.locator('[data-slot="sidebar-cozy-row"][data-kind="project"]').first()
+  await project.hover()
+
+  const openTip = () =>
+    page.evaluate(() => {
+      const tips = Array.from(document.querySelectorAll('[data-component="tooltip-v2"]'))
+
+      return tips.filter((tip) => !tip.hasAttribute("data-closed")).length
+    })
+
+  await expect.poll(openTip).toBeGreaterThan(0)
+  const before = await openTip()
+  await project.locator('[data-slot="sidebar-cozy-project"]').click()
+  await expect.poll(openTip).toBe(before)
 })

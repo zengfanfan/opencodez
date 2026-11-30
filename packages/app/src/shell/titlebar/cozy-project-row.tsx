@@ -48,7 +48,14 @@ export function CozyProjectRow(props: {
         data-slot="sidebar-cozy-row"
         data-kind="project"
       >
-        <Tooltip placement="right-start" gutter={12} class="flex h-7 min-w-0 flex-1" value={info()} appearance="large">
+        <Tooltip
+          placement="right-start"
+          gutter={12}
+          class="flex h-7 min-w-0 flex-1"
+          value={info()}
+          appearance="large"
+          pressKeepsTip
+        >
           <Menu.Context.Trigger
             as="button"
             type="button"
