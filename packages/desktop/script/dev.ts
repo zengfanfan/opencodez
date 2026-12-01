@@ -54,6 +54,8 @@ async function prepareServer(source: ServerSource) {
     return downloadCliToResources(source.version, windowsify("resources/opencode-cli-dev"))
   buildWebUi()
   process.env.OPENCODE_DESKTOP_CLI_DEV = join(import.meta.dirname, "../../cli")
+  // On Windows npm's bun is a .cmd shim, which child_process.spawn cannot run; pass the runtime we already are.
+  process.env.OPENCODE_DESKTOP_BUN = process.execPath
 
   if (process.platform !== "win32") return
   process.env.OPENCODE_DESKTOP_WSL_CLI_BUILD = join(import.meta.dirname, "../../cli/script/build.ts")
