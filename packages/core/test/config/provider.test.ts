@@ -1316,7 +1316,8 @@ describe("ConfigProviderPlugin.Plugin", () => {
           supportsThinkingBlockBinding: false,
         })
         expect(model.capabilities).toEqual({ tools: true, input: ["text"], output: ["text"] })
-        expect(model.enabled).toBe(false)
+        expect(model.enabled).toBe(true)
+        expect(model.disabled).toBe(true)
         expect(model.limit).toEqual({ context: 100, output: 75 })
         expect(model.cost).toEqual([
           {

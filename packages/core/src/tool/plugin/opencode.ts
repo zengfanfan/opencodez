@@ -78,7 +78,6 @@ const ModelEntry = Schema.Struct({
   }),
   variants: Schema.Array(Model.VariantID),
   cost: Model.Info.fields.cost.annotate({ description: "Pricing in USD per million tokens." }),
-  status: Model.Info.fields.status,
 })
 
 const ModelsOutput = Schema.Struct({
@@ -88,7 +87,9 @@ const ModelsOutput = Schema.Struct({
       name: Schema.String,
       models: Schema.Array(ModelEntry).annotate({ description: "Newest first." }),
     }),
-  ).annotate({ description: "Matching models grouped by provider. Your own provider comes first." }),
+  ).annotate({
+    description: "Matching models grouped by provider, yours first. Disabled models and denied providers never appear.",
+  }),
   total: Schema.Int.annotate({ description: "Number of matching models across all pages." }),
   next: Schema.NullOr(Schema.Int).annotate({ description: "Offset of the next page, or null on the last page." }),
 })
@@ -234,7 +235,7 @@ export const Plugin = {
         draft.add({
           name: "models",
           description:
-            "Search the models available to use. Use this to turn a model name the user mentions into an exact reference for a tool that takes a model. Check your own provider first.",
+            "Search the models available to use. Use this to turn a model name the user mentions into an exact reference for a tool that takes a model. Results lead with the user's default provider; a model offered by several providers is not interchangeable, so check the provider ID before using one.",
           input: ModelsInput,
           output: ModelsOutput,
           options: { namespace: "opencode", codemode: true },
@@ -242,10 +243,16 @@ export const Plugin = {
             Effect.gen(function* () {
               const offset = input.offset ?? 0
               const limit = input.limit ?? 20
-              const own = (yield* ctx.session.get({ sessionID: context.sessionID })).model?.providerID
+              const session = yield* ctx.session.get({ sessionID: context.sessionID })
+              const own = session.model?.providerID
+              // The workspace default leads, then the caller's provider: a same-named model in the user's paid
+              // provider must not rank below the free tier only because "opencode" sorts first.
+              const preferred = (yield* ctx.model.default())?.data
               const terms = input.query?.toLowerCase().split(/\s+/).filter(Boolean) ?? []
               const names = new Map((yield* ctx.provider.list()).data.map((provider) => [provider.id, provider.name]))
               const provider = input.provider?.toLowerCase()
+              const rank = (providerID: string) =>
+                providerID === preferred?.providerID ? 0 : providerID === own ? 1 : 2
               const matching = (yield* ctx.model.list({ types: [input.type ?? "chat"] })).data
                 .filter(
                   (model) =>
@@ -259,7 +266,7 @@ export const Plugin = {
                 })
                 .toSorted(
                   (left, right) =>
-                    Number(right.providerID === own) - Number(left.providerID === own) ||
+                    rank(left.providerID) - rank(right.providerID) ||
                     left.providerID.localeCompare(right.providerID) ||
                     right.time.released - left.time.released,
                 )
@@ -283,7 +290,6 @@ export const Plugin = {
                     released: model.time.released,
                     variants: model.variants.map((variant) => variant.id),
                     cost: model.cost,
-                    status: model.status,
                   })),
               }))
               return {

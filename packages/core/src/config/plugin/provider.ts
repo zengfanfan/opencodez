@@ -269,6 +269,6 @@ function overlay(
         },
       }))
     }
-    if (config.disabled !== undefined) model.enabled = !config.disabled
+    if (config.disabled !== undefined) model.disabled = config.disabled
   })
 }

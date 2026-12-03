@@ -15,9 +15,11 @@ import {
 import { Schema } from "effect"
 import { Persistence } from "@/runtime/persistence/schema"
 import { useLanguage } from "@/runtime/i18n/language"
-import { useModels } from "@/providers/models/models"
+import { useManagedModels, type ManagedModel } from "@/providers/models/enablement"
 import { useServerSDK } from "@/runtime/server/client"
 import { popularProviders } from "@/providers/catalog/providers"
+import { showToast } from "@/shell/notifications/toast"
+import { errorMessage } from "@/shell/layout/helpers"
 import { Persist, persisted } from "@/runtime/persistence/storage"
 import { SettingsList } from "@/settings/list"
 import { SettingsRow } from "@/settings/row"
@@ -34,7 +36,7 @@ import {
 
 import "@/settings/settings.css"
 
-type ModelItem = ReturnType<ReturnType<typeof useModels>["list"]>[number]
+type ModelItem = ManagedModel
 
 export const ModelProvidersSchema = Schema.Struct({
   collapsed: Persistence.record(Persistence.fallback(Schema.Boolean, () => false)),
@@ -49,8 +51,9 @@ export const SettingsModels: Component<{
   headerAction?: JSX.Element
 }> = (props) => {
   const language = useLanguage()
-  const models = useModels()
   const serverSdk = useServerSDK()
+  const managedModels = useManagedModels()
+  const items = managedModels.items
 
   const [store, setStore] = persisted(
     Persist.serverGlobal(serverSdk.scope, "settings-v2.models.providers"),
@@ -61,7 +64,7 @@ export const SettingsModels: Component<{
   const sections = new Map<string, HTMLElement>()
 
   const list = useFilteredList<ModelItem>({
-    items: (_filter) => models.list(),
+    items: () => items(),
     key: (x) => `${x.provider.id}:${x.id}`,
     filterKeys: ["provider.name", "name", "id"],
     sortBy: (a, b) => a.name.localeCompare(b.name),
@@ -85,15 +88,29 @@ export const SettingsModels: Component<{
     },
   })
 
-  const managed = createMemo(() => consoleModelGroup(models.list()))
+  const managed = createMemo(() => consoleModelGroup(items()))
   const searching = () => list.filter().length > 0
   const expanded = (key: string) => searching() || !store.collapsed[key]
 
+  // The switch writes the user's choice only; the server decides which models it can use at all.
+  async function write(changes: ReadonlyArray<{ providerID: string; modelID: string; disabled: boolean }>) {
+    try {
+      await managedModels.write(changes)
+    } catch (cause) {
+      showToast({
+        variant: "error",
+        title: language.t("common.requestFailed"),
+        description: errorMessage(cause, ""),
+      })
+    }
+  }
+
   const setProviderVisibility = (providerID: string, visible: boolean) =>
-    models
-      .list()
-      .filter((item) => item.provider.id === providerID)
-      .forEach((item) => models.setVisibility({ providerID, modelID: item.id }, visible))
+    void write(
+      items()
+        .filter((item) => item.provider.id === providerID)
+        .map((item) => ({ providerID, modelID: item.id, disabled: !visible })),
+    )
 
   function ModelRows(props: { items: ModelItem[] }) {
     return (
@@ -102,12 +119,13 @@ export const SettingsModels: Component<{
           {(item) => {
             const key = { providerID: item.provider.id, modelID: item.id }
 
+            // The switch is the user's own choice; a model the server cannot use is never listed here.
             return (
               <SettingsRow title={item.name} description="">
                 <div>
                   <Switch
-                    checked={models.visible(key)}
-                    onChange={(checked) => models.setVisibility(key, checked)}
+                    checked={!item.disabled}
+                    onChange={(value) => void write([{ ...key, disabled: !value }])}
                     hideLabel
                   >
                     {item.name}

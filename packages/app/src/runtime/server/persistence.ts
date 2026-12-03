@@ -57,6 +57,8 @@ export const ModelState = Persistence.struct({
     Persistence.struct({
       providerID: Schema.String,
       modelID: Schema.String,
+      // `show` pins a model in the picker past the "newest of each family" default. `hide` is what older builds
+      // wrote when the switch was local; the server's `disabled` flag owns that now, and startup migrates these.
       visibility: Schema.Literals(["show", "hide"]),
       favorite: Schema.optional(Schema.Boolean),
     }),

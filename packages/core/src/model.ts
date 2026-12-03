@@ -78,8 +78,12 @@ export interface Editor {
 export interface Interface extends State.Transformable<Editor> {
   readonly get: (providerID: Provider.ID, modelID: ID) => Effect.Effect<Info | undefined>
   readonly all: () => Effect.Effect<readonly Info[]>
-  /** Enabled models of the given types, chat when none are given. Only chat models are offered for sessions. */
-  readonly available: (types?: readonly Model.Type[]) => Effect.Effect<readonly Info[]>
+  /**
+   * Enabled models of the given types, chat when none are given. Only chat models are offered for sessions.
+   * `includeDisabled` also returns the user's switched-off chat models, for Settings; a model the server cannot use
+   * never comes back, whatever this is.
+   */
+  readonly available: (types?: readonly Model.Type[], includeDisabled?: boolean) => Effect.Effect<readonly Info[]>
   readonly default: () => Effect.Effect<Info | undefined>
   readonly small: (providerID: Provider.ID) => Effect.Effect<Info | undefined>
 }
@@ -179,6 +183,7 @@ const layer = Layer.effect(
           data: Data
           all: readonly Info[]
           available: readonly Info[]
+          usable: readonly Info[]
           other: ReadonlyMap<Model.Type, readonly Info[]>
           byProvider: ReadonlyMap<Provider.ID, ReadonlyMap<ID, Info>>
         }
@@ -248,7 +253,16 @@ const layer = Layer.effect(
           .sort((left, right) => right.time.released - left.time.released)
         other.forEach((models) => models.sort((left, right) => right.time.released - left.time.released))
         cached = freeze(
-          { data, all, available: preferFree(all.filter((model) => model.enabled)), other, byProvider },
+          {
+            data,
+            all,
+            available: preferFree(all.filter((model) => model.enabled && !model.disabled)),
+            // Models the server can use, whatever the user switched off. Settings lists these so a switch can turn
+            // one back on; a model the server cannot use never appears, because no switch could help.
+            usable: preferFree(all.filter((model) => model.enabled)),
+            other,
+            byProvider,
+          },
           true,
         )
         return cached
@@ -288,22 +302,24 @@ const layer = Layer.effect(
         read().pipe(Effect.map((value) => value.byProvider.get(providerID)?.get(modelID))),
       ),
       all: Effect.fn("Model.all")(() => read().pipe(Effect.map((value) => value.all))),
-      available: Effect.fn("Model.available")((types?: readonly Model.Type[]) =>
+      available: Effect.fn("Model.available")((types?: readonly Model.Type[], includeDisabled = false) =>
         read().pipe(
-          Effect.map((value) =>
-            types === undefined || types.length === 0
-              ? value.available
-              : [...new Set(types)].flatMap((type) =>
-                  type === "chat" ? value.available : (value.other.get(type) ?? []),
-                ),
-          ),
+          Effect.map((value) => {
+            const list = includeDisabled ? value.usable : value.available
+            if (types === undefined || types.length === 0) return list
+            return [...new Set(types)].flatMap((type) =>
+              type === "chat"
+                ? list
+                : (value.other.get(type) ?? []).filter((model) => includeDisabled || !model.disabled),
+            )
+          }),
         ),
       ),
       default: Effect.fn("Model.default")(function* () {
         const value = yield* read()
         const requested = value.data.defaultModel
         const model = requested && value.byProvider.get(requested.providerID)?.get(requested.modelID)
-        return model?.enabled ? model : value.available.find(supportsText)
+        return model?.enabled && !model.disabled ? model : value.available.find(supportsText)
       }),
       small: Effect.fn("Model.small")(function* (providerID) {
         const value = yield* read()

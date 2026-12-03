@@ -2242,4 +2242,85 @@ describe("Config", () => {
       }),
     ),
   )
+
+  it.live("writes model enablement into the global document", () =>
+    Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
+      Effect.flatMap((tmp) => {
+        const global = path.join(tmp.path, "global")
+        const project = path.join(global, "home", "project")
+        return Effect.promise(() => fs.mkdir(project, { recursive: true })).pipe(
+          Effect.andThen(
+            Effect.gen(function* () {
+              const config = yield* Config.Service
+              yield* config.update!({
+                models: [{ providerID: "opencode", modelID: "hy4-flash-free", disabled: true }],
+              })
+              const text = yield* Effect.promise(() => fs.readFile(path.join(global, "opencode.jsonc"), "utf8"))
+              expect(JSON.parse(text)).toEqual({
+                providers: { opencode: { models: { "hy4-flash-free": { disabled: true } } } },
+              })
+            }).pipe(Effect.provide(testLayer(project, global))),
+          ),
+        )
+      }),
+    ),
+  )
+
+  it.live("prunes the empty entries re-enabling a model leaves behind", () =>
+    Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
+      Effect.flatMap((tmp) => {
+        const global = path.join(tmp.path, "global")
+        const project = path.join(global, "home", "project")
+        const file = path.join(global, "opencode.jsonc")
+        return Effect.promise(async () => {
+          await fs.mkdir(global, { recursive: true })
+          await fs.mkdir(project, { recursive: true })
+          // An empty provider entry counts as configured and would re-enable the provider, so it must go too.
+          await fs.writeFile(
+            file,
+            '{ "providers": { "opencode": { "models": { "hy4-flash-free": { "disabled": true } } } } }\n',
+          )
+        }).pipe(
+          Effect.andThen(
+            Effect.gen(function* () {
+              const config = yield* Config.Service
+              yield* config.update!({
+                models: [{ providerID: "opencode", modelID: "hy4-flash-free", disabled: false }],
+              })
+              const text = yield* Effect.promise(() => fs.readFile(file, "utf8"))
+              expect(JSON.parse(text)).toEqual({})
+            }).pipe(Effect.provide(testLayer(project, global))),
+          ),
+        )
+      }),
+    ),
+  )
+
+  it.live("enables a model that was never disabled without failing", () =>
+    Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
+      Effect.flatMap((tmp) => {
+        const global = path.join(tmp.path, "global")
+        const project = path.join(global, "home", "project")
+        const file = path.join(global, "opencode.jsonc")
+        return Effect.promise(async () => {
+          await fs.mkdir(global, { recursive: true })
+          await fs.mkdir(project, { recursive: true })
+          await fs.writeFile(file, '{\n  "compaction": { "buffer": "50%" }\n}\n')
+        }).pipe(
+          Effect.andThen(
+            Effect.gen(function* () {
+              const config = yield* Config.Service
+              // jsonc-parser throws when asked to delete a key that is not there, which is the normal state of a
+              // model the user never disabled; enabling it must be a no-op instead of a 500.
+              yield* config.update!({
+                models: [{ providerID: "opencode", modelID: "hy4-flash-free", disabled: false }],
+              })
+              const text = yield* Effect.promise(() => fs.readFile(file, "utf8"))
+              expect(JSON.parse(text)).toEqual({ compaction: { buffer: "50%" } })
+            }).pipe(Effect.provide(testLayer(project, global))),
+          ),
+        )
+      }),
+    ),
+  )
 })

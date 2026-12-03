@@ -646,7 +646,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
 
           // A session selection owns its variant even when preferences change in another session.
           if (id() && !same) choose(item, durableVariantSelection(model.variant.current()))
-          models.setVisibility(item, true)
+          models.pin(item)
 
           if (!options?.recent) return
           models.recent.push(item)
@@ -656,7 +656,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
         return models.visible(item)
       },
       setVisibility(item: ModelKey, visible: boolean) {
-        models.setVisibility(item, visible)
+        if (visible) models.pin(item)
       },
       variant: {
         configured,

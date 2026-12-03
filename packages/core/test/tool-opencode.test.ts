@@ -14,7 +14,7 @@ import { Tool } from "@opencode/core/tool"
 import { OpenCodeTools } from "@opencode/core/tool/plugin/opencode"
 import { WorktreeTable } from "@opencode/core/worktree/sql"
 import { WorktreeStrategies } from "@opencode/core/worktree/strategies"
-import { Model } from "@opencode/schema/model"
+import { Model } from "@opencode/core/model"
 import { Effect } from "effect"
 import { initRepo } from "./fixture/git"
 import { tmpdirScoped } from "./fixture/tmpdir"
@@ -25,16 +25,15 @@ import { makePluginTestLayer, PluginTestLayer } from "./plugin/fixture"
 
 const it = testEffect(PluginTestLayer)
 
-const alpha = { id: "test/alpha", name: "Alpha", released: 300, variants: ["fast"], cost: [], status: "beta" }
-const beta = { id: "other/beta", name: "Beta", released: 200, variants: [], cost: [], status: "active" }
-const gamma = { id: "other/gamma", name: "Gamma Flash", released: 100, variants: [], cost: [], status: "active" }
+const alpha = { id: "test/alpha", name: "Alpha", released: 300, variants: ["fast"], cost: [] }
+const beta = { id: "other/beta", name: "Beta", released: 200, variants: [], cost: [] }
+const gamma = { id: "other/gamma", name: "Gamma Flash", released: 100, variants: [], cost: [] }
 const gammaOld = {
   id: "other/gamma-old",
   name: "Gamma Flash Old",
   released: 50,
   variants: [],
   cost: [],
-  status: "active",
 }
 
 it.effect("groups available models by provider with paging", () =>
@@ -141,6 +140,12 @@ it.effect("groups available models by provider with paging", () =>
     })
     expect(yield* run({ query: "old" })).toMatchObject({ total: 1, providers: [{ models: [gammaOld] }] })
     expect(yield* run({ provider: "other", query: "alpha" })).toEqual({ providers: [], total: 0, next: null })
+
+    // The workspace default leads even when the session runs on another provider, so a model offered by the
+    // default provider is listed before a same-named free one.
+    const modelService = yield* Model.Service
+    yield* modelService.transform((editor) => editor.default.set(Provider.ID.make("other"), Model.ID.make("beta")))
+    expect((yield* run({})).providers.map((provider: { id: string }) => provider.id)).toEqual(["other", "test"])
   }),
 )
 

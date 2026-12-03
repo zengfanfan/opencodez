@@ -1786,12 +1786,12 @@ export function make(options: ClientOptions) {
           ),
       },
       config: {
-        update: (input: ExperimentalConfigUpdateInput, requestOptions?: RequestOptions) =>
+        update: (input?: ExperimentalConfigUpdateInput, requestOptions?: RequestOptions) =>
           request<ExperimentalConfigUpdateOutput>(
             {
               method: "PATCH",
               path: `/api/experimental/config`,
-              body: { shell: input["shell"] },
+              body: { shell: input?.["shell"], models: input?.["models"] },
               successStatus: 204,
               declaredStatuses: [400, 401, 404],
               empty: true,
@@ -1820,7 +1820,11 @@ export function make(options: ClientOptions) {
           {
             method: "GET",
             path: `/api/model`,
-            query: { location: input?.["location"], types: input?.["types"] },
+            query: {
+              location: input?.["location"],
+              types: input?.["types"],
+              includeDisabled: input?.["includeDisabled"],
+            },
             successStatus: 200,
             declaredStatuses: [400, 401, 404, 503],
             empty: false,

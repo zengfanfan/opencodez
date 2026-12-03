@@ -7,43 +7,53 @@ import { useFilteredList } from "@opencode/ui/hooks"
 import { createMemo, For, Show, type Component } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useLocal } from "@/providers/models/selection"
+import { useManagedModels, type ManagedModel } from "@/providers/models/enablement"
 import { popularProviders } from "@/providers/catalog/providers"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { DialogConnectProvider } from "@/providers/connect/dialog"
+import { showToast } from "@/shell/notifications/toast"
+import { errorMessage } from "@/shell/layout/helpers"
 import { decode64 } from "@/runtime/persistence/base64"
 import { consoleModelGroup, ProviderModelSections } from "@/providers/models/provider-group"
 import "@/settings/settings.css"
 import "@/shell/search-list.css"
 import "./manage.css"
 
-type ModelItem = ReturnType<ReturnType<typeof useLocal>["model"]["list"]>[number]
+type ModelItem = ManagedModel
 
 export const DialogManageModels: Component = () => {
   const local = useLocal()
   const language = useLanguage()
   const dialog = useDialog()
-  const [store, setStore] = createStore<{ collapsed: Record<string, boolean> }>({ collapsed: {} })
   const directory = () => decode64(local.slug())
+  const managedModels = useManagedModels(directory)
+  const [store, setStore] = createStore<{ collapsed: Record<string, boolean> }>({ collapsed: {} })
 
   const handleConnectProvider = () => {
     void dialog.show(() => <DialogConnectProvider directory={directory()} />)
   }
 
-  const providerList = (providerID: string) => local.model.list().filter((x) => x.provider.id === providerID)
+  const providerList = (providerID: string) => managedModels.items().filter((x) => x.provider.id === providerID)
 
-  const setProviderVisibility = (providerID: string, checked: boolean) => {
-    providerList(providerID).forEach((x) => {
-      local.model.setVisibility({ modelID: x.id, providerID: x.provider.id }, checked)
-    })
-  }
+  // Both switches write the user's choice, so every client and the models tool see the same set.
+  const apply = (changes: ReadonlyArray<{ providerID: string; modelID: string; disabled: boolean }>) =>
+    void managedModels.write(changes).catch((cause) =>
+      showToast({
+        variant: "error",
+        title: language.t("common.requestFailed"),
+        description: errorMessage(cause, ""),
+      }),
+    )
 
-  const setModelVisibility = (item: ModelItem, checked: boolean) => {
-    local.model.setVisibility({ modelID: item.id, providerID: item.provider.id }, checked)
-  }
+  const setProviderVisibility = (providerID: string, checked: boolean) =>
+    apply(providerList(providerID).map((x) => ({ providerID: x.provider.id, modelID: x.id, disabled: !checked })))
+
+  const setModelVisibility = (item: ModelItem, checked: boolean) =>
+    apply([{ modelID: item.id, providerID: item.provider.id, disabled: !checked }])
 
   const list = useFilteredList<ModelItem>({
-    items: () => local.model.list(),
+    items: () => managedModels.items(),
     key: (x) => `${x.provider.id}:${x.id}`,
     filterKeys: ["provider.name", "name", "id"],
     sortBy: (a, b) => a.name.localeCompare(b.name),
@@ -64,12 +74,13 @@ export const DialogManageModels: Component = () => {
     },
   })
 
-  const managed = createMemo(() => consoleModelGroup(local.model.list()))
+  const managed = createMemo(() => consoleModelGroup(managedModels.items()))
   const searching = () => list.filter().length > 0
   const expanded = (key: string) => searching() || !store.collapsed[key]
 
   function ModelRows(props: { items: ModelItem[] }) {
-    const visible = (item: ModelItem) => local.model.visible({ modelID: item.id, providerID: item.provider.id })
+    // The switch is the user's own choice; a model the server cannot use is never listed here.
+    const shown = (item: ModelItem) => !item.disabled
 
     return (
       <div class="manage-models-rows">
@@ -78,13 +89,13 @@ export const DialogManageModels: Component = () => {
             <div
               class="search-list-row"
               onMouseDown={(event) => event.preventDefault()}
-              onClick={() => setModelVisibility(item, !visible(item))}
+              onClick={() => setModelVisibility(item, !shown(item))}
             >
               <div class="search-list-row-text">
                 <span class="search-list-title">{item.name}</span>
               </div>
               <div class="search-list-trailing" onClick={(event) => event.stopPropagation()}>
-                <Switch checked={visible(item)} onChange={(checked) => setModelVisibility(item, checked)} hideLabel>
+                <Switch checked={shown(item)} onChange={(checked) => setModelVisibility(item, checked)} hideLabel>
                   {item.name}
                 </Switch>
               </div>

@@ -3,7 +3,7 @@ export * as Config from "./config.js"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
 import path from "path"
 import { isDeepStrictEqual } from "node:util"
-import { applyEdits, modify, type ParseError, parse } from "jsonc-parser"
+import { applyEdits, findNodeAtLocation, getNodeValue, modify, parse, parseTree, type ParseError } from "jsonc-parser"
 import { Context, Effect, FiberMap, Layer, Option, PubSub, Ref, Schema, Semaphore, Stream } from "effect"
 import { Directory, Document, Info, type Patch, type Entry, Event } from "@opencode/schema/config"
 import { Credential } from "./credential.js"
@@ -474,13 +474,25 @@ export const layer = (options?: Options) =>
             (yield* Effect.filter(candidates, fs.isFile)).at(-1) ?? path.join(directory, "opencode.jsonc")
           const text = (yield* fs.readFileStringSafe(filepath)) ?? "{}\n"
           const updated = yield* Effect.try({
-            try: () =>
-              applyEdits(
-                text,
-                modify(text, ["shell"], patch.shell ?? undefined, {
-                  formattingOptions: { tabSize: 2, insertSpaces: true },
-                }),
-              ),
+            try: () => {
+              const options = { formattingOptions: { tabSize: 2, insertSpaces: true } }
+              let result = patch.shell === undefined
+                ? text
+                : applyEdits(text, modify(text, ["shell"], patch.shell ?? undefined, options))
+              for (const model of patch.models ?? []) {
+                const path = ["providers", model.providerID, "models", model.modelID]
+                // `undefined` removes the key, so an enabled model falls back to the catalog default again. jsonc-parser
+                // throws when the path does not exist, which is the normal case for a model that was never disabled.
+                const removes = !model.disabled && hasKey(result, [...path, "disabled"])
+                if (model.disabled || removes)
+                  result = applyEdits(result, modify(result, [...path, "disabled"], model.disabled ? true : undefined, options))
+                if (model.disabled) continue
+                // Removing the last key leaves `{}` behind, and an empty provider entry would re-enable a provider
+                // that was only present to hold a disabled model. Prune the empty containers it leaves.
+                result = pruneEmpty(result, path, options)
+              }
+              return result
+            },
             catch: (cause) => new FSUtil.FileSystemError({ method: "config.update", cause }),
           })
           yield* fs.writeWithDirs(filepath, updated.endsWith("\n") ? updated : `${updated}\n`)
@@ -531,3 +543,27 @@ export function configured(options?: Options) {
 }
 
 export const node = configured()
+
+/**
+ * Removes the empty `model`, `models` and provider entries that removing a model's `disabled` flag leaves behind,
+ * keeping the user's comments and layout. An empty provider entry still counts as configured and would enable a
+ * provider the user only added to hold a disabled model.
+ */
+function pruneEmpty(text: string, path: readonly string[], options: Parameters<typeof modify>[3]) {
+  let result = text
+  // Deepest first: the model, then its `models` map, then the provider entry and the map that held it.
+  for (let depth = path.length; depth >= 1; depth--) {
+    const entry = path.slice(0, depth)
+    const node = findNodeAtLocation(parseTree(result)!, [...entry])
+    if (!node) continue
+    const value = getNodeValue(node)
+    if (typeof value !== "object" || value === null || Object.keys(value).length > 0) continue
+    result = applyEdits(result, modify(result, [...entry], undefined, options))
+  }
+  return result
+}
+
+/** Whether a key exists. `modify` throws when asked to delete a path the document does not have. */
+function hasKey(text: string, path: readonly string[]) {
+  return findNodeAtLocation(parseTree(text)!, [...path]) !== undefined
+}

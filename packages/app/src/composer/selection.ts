@@ -228,13 +228,15 @@ export function createComposerModelSelection(input: {
         )
 
         if (!item) return
-        models.setVisibility(item, true)
+        models.pin(item)
 
         if (options?.recent) models.recent.push(item)
       })
     },
     visible: models.visible,
-    setVisibility: models.setVisibility,
+    setVisibility(item: ModelKey, visible: boolean) {
+      if (visible) models.pin(item)
+    },
     variant: {
       configured(model = current()) {
         const item = input.agent()

@@ -117,7 +117,18 @@ export class Info extends Schema.Class<Info>("Config.Info")({
 }) {}
 
 export const Patch = Schema.Struct({
-  shell: Schema.NullOr(Schema.String),
+  shell: Schema.optional(Schema.NullOr(Schema.String)),
+  models: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        providerID: Schema.String,
+        modelID: Schema.String,
+        disabled: Schema.Boolean,
+      }),
+    ),
+  ).annotate({
+    description: "Enable or disable models; writes providers.<providerID>.models.<modelID>.disabled",
+  }),
 }).annotate({ identifier: "Config.Patch" })
 export interface Patch extends Schema.Schema.Type<typeof Patch> {}
 

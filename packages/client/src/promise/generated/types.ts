@@ -2388,6 +2388,7 @@ export type ModelInfo = {
   cost: Array<ModelCost>
   status: "alpha" | "beta" | "deprecated" | "active"
   enabled: boolean
+  disabled?: boolean
   limit: { context: number; input?: number; output: number }
 }
 
@@ -4045,6 +4046,7 @@ export type MessageListOutput = SessionMessagesResponse
 export type ModelListInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
   readonly types?: ReadonlyArray<"chat" | "decision" | "image" | "video" | (string & {})> | undefined
+  readonly includeDisabled?: boolean | undefined
 }
 
 export type ModelListOutput = { location: LocationPublicRef; data: Array<ModelInfo> }
@@ -4964,7 +4966,12 @@ export type ConfigGetOutput = Array<ConfigEntry>
 
 export type ConfigShellsOutput = Array<ConfigShellOption>
 
-export type ExperimentalConfigUpdateInput = { readonly shell: string | null }
+export type ExperimentalConfigUpdateInput = {
+  readonly shell?: string | null | undefined
+  readonly models?:
+    | ReadonlyArray<{ readonly providerID: string; readonly modelID: string; readonly disabled: boolean }>
+    | undefined
+}
 
 export type ExperimentalConfigUpdateOutput = void
 

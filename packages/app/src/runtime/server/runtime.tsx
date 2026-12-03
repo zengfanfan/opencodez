@@ -82,6 +82,7 @@ export const { use: useGlobal, provider: GlobalProvider } = createSimpleContext(
                 server.projects.forServer(effect.key),
                 notificationCoordinator,
                 sessionPreferences,
+                models,
               ),
               dispose,
             }),
@@ -172,6 +173,25 @@ function createGlobalModels() {
 
       return store.favorite
     },
+    /**
+     * Models older builds hid only in this client's picker, until the server's `disabled` flag takes them over.
+     * Nothing writes `hide` any more, so every entry here is a leftover to migrate. Reads the store directly so
+     * startup code can call it without suspending on the hydration resource.
+     */
+    hides() {
+      return store.user.flatMap((item) =>
+        item.visibility === "hide" ? [{ providerID: item.providerID, modelID: item.modelID }] : [],
+      )
+    },
+    /** Drops handed-over hides. Other entries keep their `show` pin and favorite. */
+    forget(models: ReadonlyArray<{ providerID: string; modelID: string }>) {
+      if (!models.length) return
+      const keys = new Set(models.map((model) => `${model.providerID}:${model.modelID}`))
+
+      setStore("user", (user) =>
+        user.filter((item) => !(item.visibility === "hide" && keys.has(`${item.providerID}:${item.modelID}`))),
+      )
+    },
     // Marks models visible in the picker regardless of the "latest per family" default.
     show(models: ReadonlyArray<{ providerID: string; modelID: string }>) {
       const seen = new Map(store.user.map((item, index) => [`${item.providerID}:${item.modelID}`, index]))
@@ -203,6 +223,7 @@ function createServerController(
   projects: ReturnType<typeof createServerProjects>,
   notificationCoordinator: ReturnType<typeof createNotificationCoordinator>,
   sessionPreferences: ReturnType<typeof createSessionPreferences>,
+  models: ReturnType<typeof createGlobalModels>,
 ) {
   const language = useLanguage()
   const settings = useSettings()
@@ -325,6 +346,33 @@ function createServerController(
 
     if (!legacy || !sync.project.ready()) return
     untrack(() => projects.migrate(legacy.flatMap((directory) => forDirectory(directory)?.id ?? [])))
+  })
+
+  // Older builds hid a model only in this client's picker. That switch belongs to the server now, so hand each hide
+  // over as `disabled` and drop the local entry. The catalog arrives from the app's own sync; a model this server
+  // does not list keeps its hide, because writing `disabled` for an unknown model would add config noise.
+  let migratingHides = false
+  createEffect(() => {
+    if (migratingHides) return
+    const hides = models.hides()
+    const catalog = data.location.model.list()
+
+    if (hides.length === 0 || !catalog) return
+    const known = new Set(catalog.map((model) => `${model.providerID}:${model.id}`))
+    const handover = hides.filter((item) => known.has(`${item.providerID}:${item.modelID}`))
+
+    if (handover.length === 0) return
+    migratingHides = true
+    untrack(() => {
+      void sdk.api.experimental.config
+        .update({
+          models: handover.map((item) => ({ providerID: item.providerID, modelID: item.modelID, disabled: true })),
+        })
+        // A server that cannot write config keeps the local entries; nothing here may break startup.
+        .then(() => models.forget(handover))
+        .catch(() => undefined)
+        .finally(() => (migratingHides = false))
+    })
   })
 
   // Resolving a directory registers its project on the server; the list then reloads to include it, and the

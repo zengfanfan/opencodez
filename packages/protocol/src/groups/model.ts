@@ -10,6 +10,10 @@ const ListQuery = Schema.Struct({
   types: Schema.optional(Schema.ArrayEnsure(Model.Type)).annotate({
     description: "Only list models of these types. Defaults to chat, the only type offered for sessions.",
   }),
+  includeDisabled: Schema.optional(Schema.Boolean).annotate({
+    description:
+      "Also list models the user switched off in settings. Models the server cannot use at all are never listed, whatever this says.",
+  }),
 })
 
 export const ModelGroup = HttpApiGroup.make("server.model")

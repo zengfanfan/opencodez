@@ -5,19 +5,17 @@ import { useGlobal } from "@/runtime/server/runtime"
 
 type ModelKey = { providerID: string; modelID: string }
 
-type Visibility = "show" | "hide"
-
 const RECENT_LIMIT = 5
 
 // luxon's diffNow().as("months") used an average month; keep the same window.
 const sixMonths = 6 * 30.436875 * 24 * 60 * 60 * 1000
 
+export const isFreeModel = (model: { provider: { id: string }; cost?: { input: number } }) =>
+  model.provider.id === "opencode" && (!model.cost || model.cost.input === 0)
+
 function modelKey(model: ModelKey) {
   return `${model.providerID}:${model.modelID}`
 }
-
-export const isFreeModel = (model: { provider: { id: string }; cost?: { input: number } }) =>
-  model.provider.id === "opencode" && (!model.cost || model.cost.input === 0)
 
 // The newest release of each family per provider. A free model shares its family and release date with its paid twin,
 // so the two are grouped apart. A tie keeps the first model listed.
@@ -95,12 +93,14 @@ const createModelsController = (directory: Accessor<string | undefined>) => {
       ),
   )
 
-  const visibility = createMemo(() => {
-    const map = new Map<string, Visibility>()
+  // Only `show` pins remain meaningful: the server's `disabled` flag owns hiding now, so an old `hide` entry must
+  // never keep a model out of the picker. Startup migrates and removes those entries.
+  const pinned = createMemo(() => {
+    const set = new Set<string>()
 
-    for (const item of store.user) map.set(`${item.providerID}:${item.modelID}`, item.visibility)
+    for (const item of store.user) if (item.visibility === "show") set.add(`${item.providerID}:${item.modelID}`)
 
-    return map
+    return set
   })
 
   const list = createMemo(() =>
@@ -113,34 +113,28 @@ const createModelsController = (directory: Accessor<string | undefined>) => {
 
   const find = (key: ModelKey) => list().find((m) => m.id === key.modelID && m.provider.id === key.providerID)
 
-  function update(model: ModelKey, state: Visibility) {
+  function pin(model: ModelKey) {
     const index = store.user.findIndex((x) => x.modelID === model.modelID && x.providerID === model.providerID)
 
     if (index >= 0) {
-      setStore("user", index, (current) => ({ ...current, visibility: state }))
+      if (store.user[index]?.visibility === "show") return
+      setStore("user", index, "visibility", "show")
 
       return
     }
 
-    setStore("user", store.user.length, { ...model, visibility: state })
+    setStore("user", store.user.length, { ...model, visibility: "show" })
   }
 
   const visible = (model: ModelKey) => {
     const key = modelKey(model)
-    const state = visibility().get(key)
 
-    if (state === "hide") return false
-
-    if (state === "show") return true
+    if (pinned().has(key)) return true
 
     if (latestSet().has(key) || freeSet().has(key)) return true
 
     // Models without a parseable release date stay visible.
     return !Number.isFinite(release().get(key) ?? NaN)
-  }
-
-  const setVisibility = (model: ModelKey, state: boolean) => {
-    update(model, state ? "show" : "hide")
   }
 
   const push = (model: ModelKey) => {
@@ -183,7 +177,7 @@ const createModelsController = (directory: Accessor<string | undefined>) => {
     list,
     find,
     visible,
-    setVisibility,
+    pin,
     recent: {
       list: models.recent,
       push,

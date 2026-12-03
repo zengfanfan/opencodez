@@ -12,7 +12,7 @@ export const ModelHandler = HttpApiBuilder.group(Api, "server.model", (handlers)
         Effect.fn(function* (ctx) {
           yield* awaitPlugins
           const models = yield* Model.Service
-          return yield* response(models.available(ctx.query.types))
+          return yield* response(models.available(ctx.query.types, ctx.query.includeDisabled ?? false))
         }),
       )
       .handle(

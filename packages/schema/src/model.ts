@@ -132,7 +132,10 @@ export const Info = Schema.Struct({
   }),
   cost: Schema.Array(Cost),
   status: Schema.Literals(["alpha", "beta", "deprecated", "active"]),
+  /** Whether the server can use this model at all: catalog, credentials and policy. Never changed by a user switch. */
   enabled: Schema.Boolean,
+  /** The user switched this model off in settings. Only meaningful while `enabled` is true; absent means not disabled. */
+  disabled: Schema.Boolean.pipe(optional),
   limit: Schema.Struct({
     context: Schema.Int,
     input: Schema.Int.pipe(optional),
