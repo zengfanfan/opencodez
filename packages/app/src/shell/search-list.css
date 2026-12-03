@@ -258,7 +258,7 @@
 }
 
 .fork-dialog [data-slot="search-list-row"] {
-  height: 32px;
+  height: 28px;
   gap: 12px;
   padding-inline: 8px 6px;
 }

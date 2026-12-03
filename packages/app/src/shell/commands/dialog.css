@@ -203,10 +203,10 @@
     letter-spacing: 0.05px;
   }
 
-  /* Outranks the list's compact row height. */
+  /* Outranks the list's base row height. */
   &.command-palette [data-slot="search-list-row"],
   &.command-palette [data-slot="search-list-row"][data-size="compact"] {
-    height: 32px;
+    height: 28px;
     padding-inline: 8px 6px;
 
     &:is([data-active], :focus-visible) {

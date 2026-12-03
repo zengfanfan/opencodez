@@ -1354,8 +1354,8 @@ test("the location dialog separates added projects from server projects and tags
   // It opens on the first row, not on the draft's current project (the second row).
   await expect(options.nth(0)).toHaveAttribute("aria-selected", "true")
 
-  // The picker shares the palette's full-width search, 32px rows, and single-line titles.
-  await expect(options.nth(0)).toHaveCSS("height", "32px")
+  // The picker shares the palette's full-width search, 28px rows, and single-line titles.
+  await expect(options.nth(0)).toHaveCSS("height", "28px")
   await expect(dialog.locator(".palette-menu-search [data-component='text-input-v2']")).toHaveCSS("height", "28px")
   await expect(dialog.locator(".new-session-location-hints")).toHaveCount(0)
   await expect(dialog.locator("..")).toHaveCSS("width", "720px")
