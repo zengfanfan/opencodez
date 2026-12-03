@@ -283,9 +283,9 @@ test("answers /btw in the side panel without admitting a prompt", async ({ page 
   const userTime = btwUser.locator('[data-slot="user-message-time"]')
   await btwUser.hover()
   await userTime.hover()
-  await expect(page.getByRole("tooltip").filter({ hasText: /\d{4}/ })).toBeVisible()
+  await expect(page.getByRole("tooltip").and(page.locator("[data-expanded]")).filter({ hasText: /\d{4}/ })).toBeVisible()
   await answerTime.hover()
-  await expect(page.getByRole("tooltip").filter({ hasText: /\d{4}/ })).toBeVisible()
+  await expect(page.getByRole("tooltip").and(page.locator("[data-expanded]")).filter({ hasText: /\d{4}/ })).toBeVisible()
   await panel.getByRole("button", { name: "Copy response", exact: true }).hover()
   await expect(page.getByRole("tooltip", { name: "Copy response", exact: true })).toBeVisible()
   const feedback = page.getByRole("tooltip", { name: "Copied", exact: true })
@@ -470,11 +470,11 @@ test("localizes the /btw footer controls", async ({ page }) => {
   const user = panel.locator('[data-component="user-message"]')
   await user.hover()
   await panel.locator('[data-slot="user-message-time"]').hover()
-  await expect(page.getByRole("tooltip").filter({ hasText: /\d{4}/ })).toBeVisible()
+  await expect(page.getByRole("tooltip").and(page.locator("[data-expanded]")).filter({ hasText: /\d{4}/ })).toBeVisible()
 
   const answerTime = panel.locator('[data-slot="text-part-completed-at"]')
   await answerTime.hover()
-  await expect(page.getByRole("tooltip").filter({ hasText: /\d{4}/ })).toBeVisible()
+  await expect(page.getByRole("tooltip").and(page.locator("[data-expanded]")).filter({ hasText: /\d{4}/ })).toBeVisible()
   await panel.getByRole("button", { name: "复制回复", exact: true }).hover()
   await expect(page.getByRole("tooltip", { name: "复制回复", exact: true })).toBeVisible()
 
@@ -490,4 +490,6 @@ test("localizes the /btw footer controls", async ({ page }) => {
   await page.getByRole("button", { name: "添加标签页", exact: true }).click()
   await page.getByRole("button", { name: "侧边聊天", exact: true }).click()
   await expect(panel.getByRole("textbox")).toHaveAttribute("placeholder", "继续追问")
+  // An empty side chat is titled after the feature, not after its slash command.
+  await expect(page.getByRole("tab", { name: "侧边聊天", exact: true })).toHaveAttribute("data-selected", "")
 })

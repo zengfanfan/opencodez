@@ -1,7 +1,7 @@
 export default {
   "command.title": "詢問側邊問題",
   "command.description": "不加入對話，直接取得回答",
-  "tab.title": "/btw",
+  "tab.title": "側邊聊天",
   "question.required": "請在 /btw 後輸入問題",
   "follow.placeholder": "繼續追問",
   "follow.send": "傳送",

@@ -1,7 +1,7 @@
 export default {
   "command.title": "Ask a side question",
   "command.description": "Get an answer without adding to the conversation",
-  "tab.title": "/btw",
+  "tab.title": "Side chat",
   "question.required": "Add a question after /btw",
   "follow.placeholder": "Ask a follow-up",
   "follow.send": "Send",
