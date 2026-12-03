@@ -16,7 +16,7 @@
 .connected-model-row {
   display: flex;
   width: 100%;
-  height: 40px;
+  height: 28px;
   align-items: center;
   padding-inline: 12px;
   padding-block: 0;
@@ -42,6 +42,13 @@
 
 [data-component="first-provider-models"] .provider-model-groups--dialog .provider-model-group {
   background-color: var(--v2-background-bg-layer-02);
+}
+
+/* The Console branch groups models under a provider header; keep it at the dialog's row height. */
+[data-component="first-provider-models"] .provider-model-groups--dialog .provider-model-group-trigger {
+  min-height: 28px;
+  padding-block: 0;
+  border-radius: 6px;
 }
 
 [data-component="first-provider-models"] .provider-model-groups--dialog .provider-model-group-models {

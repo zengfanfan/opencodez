@@ -2000,6 +2000,7 @@ test("providers: the connect dialog lists connected providers and manages their 
   await settings.getByRole("button", { name: "Show more providers", exact: true }).click()
   const dialog = page.getByRole("dialog")
   const openai = dialog.locator('[data-provider-id="openai"]')
+  await expect(openai).toHaveCSS("height", "28px")
   await expect(openai.locator('[data-slot="provider-connected"]')).toHaveText("Work")
   await expect(
     dialog.locator('[data-provider-id="anthropic"]').locator('[data-slot="provider-connected"]'),
@@ -2019,6 +2020,7 @@ test("providers: the connect dialog lists connected providers and manages their 
   expect((await container.boundingBox())?.y).toBe(picker!.y)
   const list = dialog.getByRole("radiogroup", { name: "Connected accounts", exact: true })
   await expect(list.getByRole("radio", { name: "Work", exact: true })).toHaveAttribute("aria-checked", "true")
+  await expect(list.getByRole("radio", { name: "Work", exact: true })).toHaveCSS("height", "28px")
   // Rows keep their order when the active account changes.
   await expect(list.getByRole("radio")).toHaveText(["Personal", "Work"])
   await list.getByRole("radio", { name: "Personal", exact: true }).click()

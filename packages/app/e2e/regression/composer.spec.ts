@@ -263,6 +263,7 @@ test("the free usage limit opens the Go dialog once, swaps the composer for the 
   await connect.getByRole("button", { name: "Continue", exact: true }).click()
   const connected = page.getByRole("dialog", { name: "Connected to OpenCode Go" })
   await expect(connected.getByRole("radio", { name: "GLM-5 Go", exact: true })).toHaveAttribute("aria-checked", "true")
+  await expect(connected.getByRole("radio", { name: "GLM-5 Go", exact: true })).toHaveCSS("height", "28px")
   await connected.getByRole("button", { name: "Continue", exact: true }).click()
   await expect(page.getByRole("dialog")).toHaveCount(0)
   await expectPath(page, sessionHref(sessionID))
