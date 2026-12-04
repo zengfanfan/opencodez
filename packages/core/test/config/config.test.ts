@@ -2462,8 +2462,9 @@ describe("Config", () => {
               // The value is live even though the write cannot land, and it stays that way.
               expect(Config.latest(yield* config.entries(), "shell")).toBe("/bin/zsh")
               expect(yield* eventually(() => Ref.get(failures), (count) => count === 1)).toBe(1)
-              // Waiting past every retry proves the failure is reported once, not once per attempt.
-              yield* Effect.sleep("2 seconds")
+              // Waiting past every retry proves the failure is reported once, not once per attempt. The retries back
+              // off for 200ms, 1s and 3s, so this observation needs more time than the default test timeout allows.
+              yield* Effect.sleep("5 seconds")
               expect(yield* Ref.get(failures)).toBe(1)
               expect(Config.latest(yield* config.entries(), "shell")).toBe("/bin/zsh")
             }).pipe(Effect.provide(testLayer(project, global))),
@@ -2471,5 +2472,6 @@ describe("Config", () => {
         )
       }),
     ),
+    { timeout: 20_000 },
   )
 })

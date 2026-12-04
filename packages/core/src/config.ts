@@ -525,7 +525,7 @@ export const layer = (options?: Options) =>
           if (outcome === "done") return
           if (outcome === "failed") return yield* report(file)
           if (outcome === "again") continue
-          yield* Effect.sleep(`${[100, 200, 400][attempt] ?? 400} millis`)
+          yield* Effect.sleep(`${[200, 1_000, 3_000][attempt] ?? 3_000} millis`)
         }
       })
 
