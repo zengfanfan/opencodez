@@ -58,7 +58,7 @@ describe("public event manifest", () => {
     expect(Agent.Event.Definitions).toEqual([Agent.Event.Updated])
     expect(Credential.Event.Definitions).toEqual([Credential.Event.Updated, Credential.Event.Switched])
     expect(Project.Event.Definitions).toEqual([Project.Event.Updated])
-    expect(Config.Event.Definitions).toEqual([Config.Event.Updated])
+    expect(Config.Event.Definitions).toEqual([Config.Event.Updated, Config.Event.PersistFailed])
     expect(FileSystem.Event.Definitions).toEqual([FileSystem.Event.Changed])
     expect(FileSystemV1.Event.Definitions).toEqual([FileSystemV1.Event.Edited])
     expect(Integration.Event.Definitions).toEqual([Integration.Event.Updated])

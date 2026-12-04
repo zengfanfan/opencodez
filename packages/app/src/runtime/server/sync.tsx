@@ -2,6 +2,7 @@ import type { Config, Project } from "@/runtime/server/types"
 import { getOwner, onCleanup } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useLanguage } from "@/runtime/i18n/language"
+import { showToast } from "@/shell/notifications/toast"
 import { type ServerSDK } from "./client"
 import {
   bootstrapGlobal,
@@ -157,6 +158,17 @@ function createServerSyncContextInner(serverSDK: ServerSDK, data: Data) {
       void worktrees.list(event.data.projectID)
       void bootstrap.refetch()
 
+      return
+    }
+
+    // A config write can fail after the update already returned, so the value stays in effect and the user is told the
+    // file did not take it. This event carries no location, which is why it is handled here instead of in `data`.
+    if (event.type === "config.persist.failed") {
+      showToast({
+        variant: "error",
+        title: language.t("toast.config.persistFailed.title"),
+        description: language.t("toast.config.persistFailed.description", { path: event.data.path }),
+      })
       return
     }
 

@@ -1942,6 +1942,15 @@ export type ConfigUpdated = {
   data: {}
 }
 
+export type ConfigPersistFailed = {
+  id: EventID
+  created: number
+  metadata?: { [x: string]: any }
+  type: "config.persist.failed"
+  location?: LocationRef
+  data: { path: string; message: string }
+}
+
 export type SkillUpdated = {
   id: EventID
   created: number
@@ -3021,6 +3030,7 @@ export type V2Event =
   | WorktreeResolved
   | CommandUpdated
   | ConfigUpdated
+  | ConfigPersistFailed
   | SkillUpdated
   | PtyCreated
   | PtyUpdated
@@ -4558,6 +4568,7 @@ export type EventSubscribeInput = {
         | "worktree.resolved"
         | "command.updated"
         | "config.updated"
+        | "config.persist.failed"
         | "skill.updated"
         | "pty.created"
         | "pty.updated"

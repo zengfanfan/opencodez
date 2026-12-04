@@ -3,8 +3,8 @@ export * as Config from "./config.js"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
 import path from "path"
 import { isDeepStrictEqual } from "node:util"
-import { applyEdits, findNodeAtLocation, getNodeValue, modify, parse, parseTree, type ParseError } from "jsonc-parser"
-import { Context, Effect, FiberMap, Layer, Option, PubSub, Ref, Schema, Semaphore, Stream } from "effect"
+import { parse, type ParseError } from "jsonc-parser"
+import { Context, Deferred, Effect, Exit, FiberMap, Layer, Option, PubSub, Ref, Schema, Semaphore, Stream } from "effect"
 import { Directory, Document, Info, type Patch, type Entry, Event } from "@opencode/schema/config"
 import { Credential } from "./credential.js"
 import { Bus } from "./bus.js"
@@ -16,6 +16,7 @@ import { AbsolutePath } from "./schema.js"
 import { ConfigVariable } from "./config/variable.js"
 import { ConfigNormalize } from "./config/normalize.js"
 import { ConfigDiscovery } from "./config/discovery.js"
+import { ConfigDraft } from "./config/draft.js"
 import { ConfigWatch } from "./config/watch.js"
 import { ConfigIntegration } from "./config/integration.js"
 import { ConfigManaged } from "./config/managed.js"
@@ -132,7 +133,6 @@ export const layer = (options?: Options) =>
       // Integrations set their documents from outside this layer, so their reloads run with its services.
       const context = yield* Effect.context<FSUtil.Service | Global.Service | Location.Service>()
       const reloadLock = Semaphore.makeUnsafe(1)
-      const updateLock = Semaphore.makeUnsafe(1)
       const decodeOptions = { errors: "all", onExcessProperty: "ignore" } as const
       const decodeInfo = Schema.decodeUnknownOption(Info, decodeOptions)
       const parseInfo = Effect.fn("Config.parseInfo")(function* (text: string, source: string) {
@@ -170,13 +170,25 @@ export const layer = (options?: Options) =>
         })
       })
 
-      const loadFile = Effect.fnUntraced(function* (filepath: string) {
-        const text = yield* fs.readFileStringSafe(filepath)
-        if (text === undefined) return
-        const substituted = yield* ConfigVariable.substitute({ type: "path", path: filepath, text })
+      const loadFile = Effect.fnUntraced(function* (
+        filepath: string,
+        files: Map<string, ConfigDraft.Loaded>,
+        seen: Set<string>,
+      ) {
+        seen.add(filepath)
+        const result = yield* fs.readFileStringResult(filepath)
+        if (result.type === "missing") return
+        // A file we cannot read tells us nothing, and writing over it could destroy what it holds.
+        if (result.type !== "ok") {
+          files.set(filepath, { unreadable: true })
+          return
+        }
+        const raw = ConfigDraft.normalize(result.text)
+        const substituted = yield* ConfigVariable.substitute({ type: "path", path: filepath, text: raw })
         const info = yield* parseInfo(substituted, filepath)
-        if (!info) return
-        return new Document({ type: "document", path: AbsolutePath.make(filepath), info })
+        const document = info ? new Document({ type: "document", path: AbsolutePath.make(filepath), info }) : undefined
+        files.set(filepath, { raw, parsed: substituted, document })
+        return document
       })
 
       const loadWellknownEntry = Effect.fnUntraced(function* (entry: WellKnown.Entry) {
@@ -267,23 +279,29 @@ export const layer = (options?: Options) =>
         return info ? [new Document({ type: "document", path: plist, info })] : []
       })
 
-      const loadDirectory = Effect.fnUntraced(function* (directory: AbsolutePath) {
+      const loadDirectory = Effect.fnUntraced(function* (
+        directory: AbsolutePath,
+        files: Map<string, ConfigDraft.Loaded>,
+        seen: Set<string>,
+      ) {
         return [
-          ...(yield* Effect.forEach(ConfigDiscovery.names, (file) => loadFile(path.join(directory, file))).pipe(
-            Effect.map((configs) => configs.filter((config): config is Document => config !== undefined)),
-          )),
+          ...(yield* Effect.forEach(ConfigDiscovery.names, (file) =>
+            loadFile(path.join(directory, file), files, seen),
+          ).pipe(Effect.map((configs) => configs.filter((config): config is Document => config !== undefined)))),
           new Directory({ type: "directory", path: directory }),
         ]
       })
 
       const load = Effect.fn("Config.load")(function* (sources: ConfigDiscovery.Sources) {
-        const direct = yield* Effect.forEach(sources.direct, (filepath) => loadFile(filepath)).pipe(
+        const files = new Map<string, ConfigDraft.Loaded>()
+        const seen = new Set<string>()
+        const direct = yield* Effect.forEach(sources.direct, (filepath) => loadFile(filepath, files, seen)).pipe(
           Effect.orDie,
           Effect.map((entries) => entries.filter((entry): entry is Document => entry !== undefined)),
         )
 
         const explicit = sources.explicit
-          ? yield* loadFile(sources.explicit).pipe(
+          ? yield* loadFile(sources.explicit, files, seen).pipe(
               Effect.map((config) => (config ? [config] : [])),
               Effect.orDie,
             )
@@ -307,7 +325,7 @@ export const layer = (options?: Options) =>
         // in reverse load order, so managed policies split off and load first
         // to keep final file-based authority.
         const managed = [
-          ...(sources.system?.present ? yield* loadDirectory(sources.system.path).pipe(Effect.orDie) : []),
+          ...(sources.system?.present ? yield* loadDirectory(sources.system.path, files, seen).pipe(Effect.orDie) : []),
           ...(sources.preferences ? yield* loadPreferences(sources.preferences).pipe(Effect.orDie) : []),
         ]
         const managedPolicies = managed
@@ -331,10 +349,12 @@ export const layer = (options?: Options) =>
         // Integration documents load right after managed policies: every remote, user, and project layer overrides
         // their settings, and since policies evaluate earliest-loaded first, only managed policies outrank theirs.
         // Global entries sit below explicit and direct files; project directories rank above them.
-        const globalSupplementary = sources.global ? yield* loadDirectory(sources.global).pipe(Effect.orDie) : []
+        const globalSupplementary = sources.global
+          ? yield* loadDirectory(sources.global, files, seen).pipe(Effect.orDie)
+          : []
         const projectSupplementary = yield* Effect.forEach(
           sources.project.filter((root) => root.present),
-          (root) => loadDirectory(root.path),
+          (root) => loadDirectory(root.path, files, seen),
         ).pipe(
           Effect.orDie,
           Effect.map((entries) => entries.flat()),
@@ -364,27 +384,85 @@ export const layer = (options?: Options) =>
             ),
           ),
         )
-        return [
-          ...managedPolicies,
-          ...integrated,
-          ...wellknownDocuments.flat(),
-          ...globalSupplementary,
-          ...explicit,
-          ...direct,
-          ...projectSupplementary,
-          ...content,
-          ...managedSettings,
-        ]
+        return {
+          entries: [
+            ...managedPolicies,
+            ...integrated,
+            ...wellknownDocuments.flat(),
+            ...globalSupplementary,
+            ...explicit,
+            ...direct,
+            ...projectSupplementary,
+            ...content,
+            ...managedSettings,
+          ],
+          files,
+          seen,
+        }
       })
 
       const initial = yield* ConfigDiscovery.discover(options)
       let sources = initial
-      let configs = yield* load(initial)
+      const first = yield* load(initial)
+      const directory = initial.global ?? AbsolutePath.make(globalService.config)
+
+      // Everything below is this process's view of the global files. A read is authoritative only until the process
+      // writes; after that the memory value is, and the file follows asynchronously.
+      const raw = new Map<string, string>()
+      const parsed = new Map<string, string>()
+      const present = new Set<string>()
+      const unreadable = new Set<string>()
+      const pending = new Map<string, ConfigDraft.Pending>()
+      const generations = new Map<string, number>()
+      const writes = new Map<string, Deferred.Deferred<void>>()
+      const stateLock = Semaphore.makeUnsafe(1)
+      /**
+       * Bumped by every commit that changes what this process knows, so a load that started earlier can tell its disk
+       * snapshot is stale and reschedule instead of writing old values back over a newer local one.
+       */
+      let stateVersion = 0
+
+      /**
+       * Adopts a load result as the new local view. Paths this process still owns keep their value: a read that raced a
+       * write would otherwise put a partial file back in front of the user's change.
+       */
+      const remember = (input: { readonly files: Map<string, ConfigDraft.Loaded>; readonly seen: Set<string> }) => {
+        for (const file of Array.from(raw.keys())) {
+          if (!pending.has(file)) raw.delete(file)
+        }
+        for (const file of Array.from(parsed.keys())) {
+          if (!pending.has(file)) parsed.delete(file)
+        }
+        for (const file of Array.from(present)) {
+          if (!pending.has(file)) present.delete(file)
+        }
+        for (const file of Array.from(unreadable)) {
+          if (!pending.has(file)) unreadable.delete(file)
+        }
+        for (const [file, loaded] of input.files) {
+          if (pending.has(file)) continue
+          if (loaded.raw !== undefined) raw.set(file, loaded.raw)
+          if (loaded.parsed !== undefined) parsed.set(file, loaded.parsed)
+          if (loaded.unreadable) unreadable.add(file)
+        }
+        for (const file of input.seen) {
+          if (pending.has(file)) continue
+          if (raw.has(file) || unreadable.has(file)) present.add(file)
+        }
+      }
+      remember(first)
+      let configs = first.entries
+
       const updates = yield* PubSub.unbounded<Watcher.Update>()
       const reloads = yield* PubSub.sliding<void>(1)
       // Readiness rescans recover writes made before a watch attached.
       const requestReload = PubSub.publish(reloads, undefined).pipe(Effect.asVoid)
       const watched = yield* FiberMap.make<string>()
+      /**
+       * Files the watcher reported since the last pass, plus whether an internal caller wants a plain rescan. Batching
+       * keeps the existing debounce: one editor save is several events, and each must not cost a full discovery.
+       */
+      const changed = yield* Ref.make({ files: new Set<string>(), rescan: false })
       const reconcile = Effect.fn("Config.reconcileWatches")(function* (sources: ConfigDiscovery.Sources) {
         const plan = ConfigWatch.plan(sources)
         for (const key of Array.from(watched, ([key]) => key)) {
@@ -395,35 +473,213 @@ export const layer = (options?: Options) =>
             .subscribe(target, requestReload)
             .pipe(
               Effect.flatMap(
-                Stream.runForEach((update) => PubSub.publish(updates, update).pipe(Effect.andThen(requestReload))),
+                Stream.runForEach((update) =>
+                  PubSub.publish(updates, update).pipe(
+                    Effect.andThen(Ref.update(changed, (state) => ({ ...state, files: state.files.add(update.path) }))),
+                    Effect.andThen(requestReload),
+                  ),
+                ),
               ),
               FiberMap.run(watched, key, { onlyIfMissing: true, startImmediately: true }),
             )
         }
       })
 
+      /**
+       * Writes the current local value of one path, retrying with backoff. Each attempt reads what to write under the
+       * lock, so a value replaced mid-write is written once on the next pass instead of twice.
+       */
+      const flush = Effect.fn("Config.flush")(function* (file: string) {
+        for (let attempt = 0; ; attempt++) {
+          const job = yield* stateLock.withPermit(
+            Effect.sync(() => {
+              const current = pending.get(file)
+              return current?.status === "writing" ? current : undefined
+            }),
+          )
+          if (!job) return
+          const written = yield* fs
+            .writeWithDirs(file, job.raw)
+            .pipe(Effect.as(true), Effect.catch(() => Effect.succeed(false)))
+          const outcome = yield* stateLock.withPermit(
+            Effect.sync(() => {
+              const current = pending.get(file)
+              if (written) {
+                // The file now holds this value. If a newer one replaced it while the write ran, leave it pending so the
+                // loop writes it too; only the bookkeeping for the value that landed is settled here.
+                if (current?.generation === job.generation) {
+                  pending.delete(file)
+                  unreadable.delete(file)
+                  stateVersion += 1
+                }
+                return pending.has(file) ? ("again" as const) : ("done" as const)
+              }
+              // A newer local value superseded this one, so its failure is not worth reporting or retrying.
+              if (current?.generation !== job.generation) return "done" as const
+              if (attempt < 2) return "retry" as const
+              pending.set(file, { ...job, status: "failed" })
+              stateVersion += 1
+              return "failed" as const
+            }),
+          )
+          if (outcome === "done") return
+          if (outcome === "failed") return yield* report(file)
+          if (outcome === "again") continue
+          yield* Effect.sleep(`${[100, 200, 400][attempt] ?? 400} millis`)
+        }
+      })
+
+      const writer = Effect.fn("Config.writer")(function* (file: string) {
+        while (true) {
+          yield* flush(file).pipe(Effect.catchCause(() => Effect.void))
+          const waiter = yield* stateLock.withPermit(
+            Effect.sync(() => {
+              const current = pending.get(file)
+              if (current?.status === "writing") return { deferred: undefined }
+              const existing = writes.get(file)
+              if (existing) return { deferred: existing }
+              const deferred = Deferred.makeUnsafe<void>()
+              writes.set(file, deferred)
+              return { deferred }
+            }),
+          )
+          if (!waiter.deferred) continue
+          yield* Deferred.await(waiter.deferred).pipe(Effect.catchCause(() => Effect.void))
+        }
+      })
+
+      const workers = yield* FiberMap.make<string>()
+      const wake = (file: string) =>
+        stateLock.withPermit(
+          Effect.sync(() => {
+            const deferred = writes.get(file)
+            writes.delete(file)
+            if (deferred) Deferred.doneUnsafe(deferred, Exit.void)
+          }),
+        ).pipe(Effect.andThen(FiberMap.run(workers, file, writer(file), { onlyIfMissing: true, startImmediately: true })))
+
+      /** Publishes the failure once, after the lock, so a listener calling back into config cannot deadlock it. */
+      const report = (file: string) =>
+        bus
+          .publish(Event.PersistFailed, { path: file, message: "Could not save the configuration file" }, { global: true })
+          .pipe(
+            Effect.catchCause((cause) =>
+              Effect.logError("failed to publish config persistence failure", { path: file, cause }),
+            ),
+          )
+
+      /**
+       * Re-reads the files the watcher reported and returns whether anything this process does not own changed. Paths
+       * it still owns are left alone: a read that raced a write would put a partial file back over the user's change.
+       */
+      const adopt = Effect.fn("Config.adopt")(function* (files: ReadonlySet<string>) {
+        const expected = yield* stateLock.withPermit(Effect.sync(() => stateVersion))
+        const results = new Map<string, FSUtil.ReadResult>()
+        for (const file of files) {
+          results.set(
+            file,
+            yield* fs.readFileStringResult(file).pipe(
+              Effect.catch((error): Effect.Effect<FSUtil.ReadResult> => Effect.succeed({ type: "error", error })),
+            ),
+          )
+        }
+        const outcome = yield* stateLock.withPermit(
+          Effect.sync(() => {
+            // A local write or another commit landed while the reads ran, so they describe a state that is already
+            // gone. Rescheduling is cheaper than deciding which half of a mixed snapshot to trust.
+            if (stateVersion !== expected) return "stale" as const
+            let changed = false
+            for (const [file, result] of results) {
+              if (pending.has(file)) continue
+              if (result.type === "missing") {
+                if (!present.has(file)) continue
+                raw.delete(file)
+                parsed.delete(file)
+                present.delete(file)
+                unreadable.delete(file)
+                changed = true
+                continue
+              }
+              if (result.type !== "ok") {
+                // A file that exists but cannot be read tells us nothing about its contents, so writing over it could
+                // destroy what it holds.
+                if (unreadable.has(file)) continue
+                unreadable.add(file)
+                present.add(file)
+                changed = true
+                continue
+              }
+              if (unreadable.delete(file)) changed = true
+              if (ConfigDraft.normalize(result.text) !== raw.get(file)) changed = true
+            }
+            if (!changed) return "unchanged" as const
+            configs = ConfigDraft.merge({ entries: configs, previous: configs, pending, unreadable, directory })
+            stateVersion += 1
+            return "adopted" as const
+          }),
+        )
+        return outcome
+      })
+
       const reload = Effect.fn("Config.reload")(
         function* () {
           const discovered = yield* ConfigDiscovery.discover(options)
+          const expected = yield* stateLock.withPermit(Effect.sync(() => stateVersion))
           const next = yield* load(discovered)
           yield* reconcile(discovered)
-          const compatibilityChanged =
-            !isDeepStrictEqual(sources.claude, discovered.claude) ||
-            !isDeepStrictEqual(sources.agents, discovered.agents)
-          if (isDeepStrictEqual(configs, next) && !compatibilityChanged) return
-          sources = discovered
-          configs = next
+          const committed = yield* stateLock.withPermit(
+            Effect.sync(() => {
+              // A local write or another commit landed while this load was running, so its disk contents are already
+              // stale. Dropping it and scheduling another read is cheaper than deciding which half to keep.
+              if (stateVersion !== expected) return false
+              remember(next)
+              const merged = ConfigDraft.merge({
+                entries: next.entries,
+                previous: configs,
+                pending,
+                unreadable,
+                directory,
+              })
+              const compatibilityChanged =
+                !isDeepStrictEqual(sources.claude, discovered.claude) ||
+                !isDeepStrictEqual(sources.agents, discovered.agents)
+              if (isDeepStrictEqual(configs, merged) && !compatibilityChanged) {
+                sources = discovered
+                return true
+              }
+              sources = discovered
+              configs = merged
+              stateVersion += 1
+              return true
+            }),
+          )
+          if (!committed) return yield* requestReload
           yield* bus.publish(Event.Updated, {})
         },
         (effect) => reloadLock.withPermit(effect),
       )
+
+      /**
+       * Handles one debounced batch of watcher events. Files this process does not own are read fresh first, so an
+       * external edit is adopted before the reload rebuilds everything from the same disk state.
+       */
+      const refresh = Effect.fn("Config.refresh")(function* () {
+        const batch = yield* Ref.getAndSet(changed, { files: new Set<string>(), rescan: false })
+        if (batch.files.size) {
+          const outcome = yield* adopt(batch.files)
+          // Own values blocked every file, so there is nothing new to load.
+          if (outcome === "unchanged") return
+          if (outcome === "stale") return yield* Ref.update(changed, (state) => ({ ...state, files: new Set([...state.files, ...batch.files]) })).pipe(Effect.andThen(requestReload))
+        }
+        yield* reload()
+      })
 
       // Subscribe eagerly so synchronous watch readiness isn't dropped.
       const pendingReloads = yield* PubSub.subscribe(reloads)
       yield* Stream.fromSubscription(pendingReloads).pipe(
         Stream.debounce("100 millis"),
         Stream.runForEach(() =>
-          reload().pipe(Effect.catchCause((cause) => Effect.logError("failed to reload config", { cause }))),
+          refresh().pipe(Effect.catchCause((cause) => Effect.logError("failed to reload config", { cause }))),
         ),
         Effect.forkScoped({ startImmediately: true }),
       )
@@ -466,40 +722,46 @@ export const layer = (options?: Options) =>
       )
       yield* reloadLock.withPermit(reconcile(initial))
 
-      const update = Effect.fn("Config.update")(
-        function* (patch: Patch) {
-          const directory = initial.global ?? AbsolutePath.make(globalService.config)
-          const candidates = ConfigDiscovery.names.map((name) => path.join(directory, name))
-          const filepath =
-            (yield* Effect.filter(candidates, fs.isFile)).at(-1) ?? path.join(directory, "opencode.jsonc")
-          const text = (yield* fs.readFileStringSafe(filepath)) ?? "{}\n"
-          const updated = yield* Effect.try({
-            try: () => {
-              const options = { formattingOptions: { tabSize: 2, insertSpaces: true } }
-              let result = patch.shell === undefined
-                ? text
-                : applyEdits(text, modify(text, ["shell"], patch.shell ?? undefined, options))
-              for (const model of patch.models ?? []) {
-                const path = ["providers", model.providerID, "models", model.modelID]
-                // `undefined` removes the key, so an enabled model falls back to the catalog default again. jsonc-parser
-                // throws when the path does not exist, which is the normal case for a model that was never disabled.
-                const removes = !model.disabled && hasKey(result, [...path, "disabled"])
-                if (model.disabled || removes)
-                  result = applyEdits(result, modify(result, [...path, "disabled"], model.disabled ? true : undefined, options))
-                if (model.disabled) continue
-                // Removing the last key leaves `{}` behind, and an empty provider entry would re-enable a provider
-                // that was only present to hold a disabled model. Prune the empty containers it leaves.
-                result = pruneEmpty(result, path, options)
-              }
-              return result
-            },
-            catch: (cause) => new FSUtil.FileSystemError({ method: "config.update", cause }),
-          })
-          yield* fs.writeWithDirs(filepath, updated.endsWith("\n") ? updated : `${updated}\n`)
-          yield* requestReload
-        },
-        (effect) => updateLock.withPermit(effect),
-      )
+      /**
+       * Applies a patch to the in-memory document and schedules the write. Nothing here reads or waits for the disk:
+       * the returned value is already what every reader sees, and the file catches up on its own.
+       */
+      const update = Effect.fn("Config.update")(function* (input: Patch) {
+        const file = yield* stateLock.withPermit(
+          Effect.gen(function* () {
+            const target = ConfigDraft.target({ present, pending, directory })
+            // Without the current contents there is nothing safe to patch: writing would replace everything the file
+            // holds with just this change.
+            if (unreadable.has(target) || (present.has(target) && !raw.has(target) && !pending.has(target)))
+              return yield* Effect.die(new FSUtil.FileSystemError({ method: "config.update" }))
+            const current = pending.get(target)
+            const baseRaw = current?.raw ?? raw.get(target) ?? "{}\n"
+            const baseParsed = current?.parsed ?? parsed.get(target) ?? "{}\n"
+            const nextRaw = ConfigDraft.normalize(ConfigDraft.patch(baseRaw, input))
+            const nextParsed = ConfigDraft.normalize(ConfigDraft.patch(baseParsed, input))
+            if (!current && nextRaw === ConfigDraft.normalize(baseRaw)) return undefined
+            if (current?.status === "writing" && nextRaw === current.raw) return undefined
+            const info = yield* parseInfo(nextParsed, target).pipe(
+              Effect.mapError((cause) => new FSUtil.FileSystemError({ method: "config.update", cause })),
+            )
+            if (!info) return yield* Effect.die(new FSUtil.FileSystemError({ method: "config.update" }))
+            const generation = (generations.get(target) ?? 0) + 1
+            generations.set(target, generation)
+            raw.set(target, nextRaw)
+            parsed.set(target, nextParsed)
+            present.add(target)
+            unreadable.delete(target)
+            const document = new Document({ type: "document", path: AbsolutePath.make(target), info })
+            pending.set(target, { raw: nextRaw, parsed: nextParsed, document, generation, status: "writing" })
+            configs = ConfigDraft.merge({ entries: configs, previous: configs, pending, unreadable, directory })
+            stateVersion += 1
+            return target
+          }),
+        )
+        if (file === undefined) return
+        yield* bus.publish(Event.Updated, {})
+        yield* wake(file).pipe(Effect.catchCause(() => Effect.void))
+      })
 
       return Service.of({
         entries: Effect.fnUntraced(function* () {
@@ -543,27 +805,3 @@ export function configured(options?: Options) {
 }
 
 export const node = configured()
-
-/**
- * Removes the empty `model`, `models` and provider entries that removing a model's `disabled` flag leaves behind,
- * keeping the user's comments and layout. An empty provider entry still counts as configured and would enable a
- * provider the user only added to hold a disabled model.
- */
-function pruneEmpty(text: string, path: readonly string[], options: Parameters<typeof modify>[3]) {
-  let result = text
-  // Deepest first: the model, then its `models` map, then the provider entry and the map that held it.
-  for (let depth = path.length; depth >= 1; depth--) {
-    const entry = path.slice(0, depth)
-    const node = findNodeAtLocation(parseTree(result)!, [...entry])
-    if (!node) continue
-    const value = getNodeValue(node)
-    if (typeof value !== "object" || value === null || Object.keys(value).length > 0) continue
-    result = applyEdits(result, modify(result, [...entry], undefined, options))
-  }
-  return result
-}
-
-/** Whether a key exists. `modify` throws when asked to delete a path the document does not have. */
-function hasKey(text: string, path: readonly string[]) {
-  return findNodeAtLocation(parseTree(text)!, [...path]) !== undefined
-}

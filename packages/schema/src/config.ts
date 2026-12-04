@@ -153,4 +153,16 @@ const Updated = ephemeral({
   schema: {},
 })
 
-export const Event = { Updated, Definitions: inventory(Updated) }
+/**
+ * A config write has given up after its retries. The in-memory value stays current, so clients only warn; the file on
+ * disk still holds the value from before the change.
+ */
+const PersistFailed = ephemeral({
+  type: "config.persist.failed",
+  schema: {
+    path: Schema.String,
+    message: Schema.String,
+  },
+})
+
+export const Event = { Updated, PersistFailed, Definitions: inventory(Updated, PersistFailed) }

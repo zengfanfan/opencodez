@@ -1,7 +1,7 @@
 import path from "path"
 import fs from "fs/promises"
 import { describe, expect, test } from "bun:test"
-import { Arbitrary, Effect, Fiber, Layer, Logger, Schema, Stream } from "effect"
+import { Arbitrary, Effect, Fiber, Layer, Logger, Ref, Schema, Stream } from "effect"
 import { Config } from "@opencode/core/config"
 import { ConfigDiscovery } from "@opencode/core/config/discovery"
 import { ConfigIntegration } from "@opencode/core/config/integration"
@@ -50,6 +50,35 @@ function migrateV1(input: unknown) {
 function inFixture(root: string, target: string) {
   const relative = path.relative(root, target)
   return relative === "" || (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))
+}
+
+/**
+ * Reads a config file once its asynchronous write lands. `update` returns before the file is written, so a test that
+ * needs the disk contents waits a bounded time instead of assuming the write already happened.
+ */
+function persisted(file: string, matches: (text: string) => boolean = () => true, timeout = 5_000) {
+  return Effect.gen(function* () {
+    const deadline = Date.now() + timeout
+    while (true) {
+      const text = yield* Effect.promise(() => fs.readFile(file, "utf8").catch(() => undefined))
+      if (text !== undefined && matches(text)) return text
+      if (Date.now() > deadline) return yield* Effect.die(new Error(`config file never settled: ${file}`))
+      yield* Effect.sleep("10 millis")
+    }
+  })
+}
+
+/** Waits for a polled value, so a test asserts an outcome instead of sleeping for a guessed duration. */
+function eventually<A>(read: () => Effect.Effect<A>, done: (value: A) => boolean, timeout = 5_000) {
+  return Effect.gen(function* () {
+    const deadline = Date.now() + timeout
+    while (true) {
+      const value = yield* read()
+      if (done(value)) return value
+      if (Date.now() > deadline) return yield* Effect.die(new Error("condition never held"))
+      yield* Effect.sleep("10 millis")
+    }
+  })
 }
 
 function testLayer(
@@ -2255,7 +2284,7 @@ describe("Config", () => {
               yield* config.update!({
                 models: [{ providerID: "opencode", modelID: "hy4-flash-free", disabled: true }],
               })
-              const text = yield* Effect.promise(() => fs.readFile(path.join(global, "opencode.jsonc"), "utf8"))
+              const text = yield* persisted(path.join(global, "opencode.jsonc"))
               expect(JSON.parse(text)).toEqual({
                 providers: { opencode: { models: { "hy4-flash-free": { disabled: true } } } },
               })
@@ -2287,7 +2316,7 @@ describe("Config", () => {
               yield* config.update!({
                 models: [{ providerID: "opencode", modelID: "hy4-flash-free", disabled: false }],
               })
-              const text = yield* Effect.promise(() => fs.readFile(file, "utf8"))
+              const text = yield* persisted(file, (text) => !text.includes("disabled"))
               expect(JSON.parse(text)).toEqual({})
             }).pipe(Effect.provide(testLayer(project, global))),
           ),
@@ -2315,8 +2344,128 @@ describe("Config", () => {
               yield* config.update!({
                 models: [{ providerID: "opencode", modelID: "hy4-flash-free", disabled: false }],
               })
-              const text = yield* Effect.promise(() => fs.readFile(file, "utf8"))
+              const text = yield* persisted(file)
               expect(JSON.parse(text)).toEqual({ compaction: { buffer: "50%" } })
+            }).pipe(Effect.provide(testLayer(project, global))),
+          ),
+        )
+      }),
+    ),
+  )
+
+  it.live("serves an update from memory before the file is written", () =>
+    Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
+      Effect.flatMap((tmp) => {
+        const global = path.join(tmp.path, "global")
+        const project = path.join(global, "home", "project")
+        const file = path.join(global, "opencode.jsonc")
+        return Effect.promise(async () => {
+          await fs.mkdir(global, { recursive: true })
+          await fs.mkdir(project, { recursive: true })
+          await fs.writeFile(file, '{ "shell": "bash" }\n')
+        }).pipe(
+          Effect.andThen(
+            Effect.gen(function* () {
+              const config = yield* Config.Service
+              yield* config.update!({ shell: "/bin/zsh" })
+              // The file is written in the background; what readers see must not wait for it.
+              const shell = Config.latest(yield* config.entries(), "shell")
+              expect(shell).toBe("/bin/zsh")
+            }).pipe(Effect.provide(testLayer(project, global))),
+          ),
+        )
+      }),
+    ),
+  )
+
+  it.live("leaves the disk on the last of several rapid updates", () =>
+    Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
+      Effect.flatMap((tmp) => {
+        const global = path.join(tmp.path, "global")
+        const project = path.join(global, "home", "project")
+        const file = path.join(global, "opencode.jsonc")
+        return Effect.promise(async () => {
+          await fs.mkdir(global, { recursive: true })
+          await fs.mkdir(project, { recursive: true })
+          await fs.writeFile(file, '{ "shell": "bash" }\n')
+        }).pipe(
+          Effect.andThen(
+            Effect.gen(function* () {
+              const config = yield* Config.Service
+              // Issued back to back, so the writer has to settle on the last value rather than racing itself.
+              yield* config.update!({ shell: "/bin/zsh" })
+              yield* config.update!({ shell: "/bin/fish" })
+              expect(yield* persisted(file, (text) => text.includes("/bin/fish"))).toContain("/bin/fish")
+            }).pipe(Effect.provide(testLayer(project, global))),
+          ),
+        )
+      }),
+    ),
+  )
+
+  it.live("rejects an update when the target file cannot be read", () =>
+    Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
+      Effect.flatMap((tmp) => {
+        const global = path.join(tmp.path, "global")
+        const project = path.join(global, "home", "project")
+        const file = path.join(global, "opencode.jsonc")
+        return Effect.promise(async () => {
+          await fs.mkdir(global, { recursive: true })
+          await fs.mkdir(project, { recursive: true })
+          // A directory where the file belongs reads as an error, not as a missing file. Writing would destroy nothing,
+          // but the current contents are unknown, so the update must refuse instead of inventing a document.
+          await fs.mkdir(file)
+        }).pipe(
+          Effect.andThen(
+            Effect.gen(function* () {
+              const config = yield* Config.Service
+              const failed = yield* config.update!({ shell: "/bin/zsh" }).pipe(
+                Effect.as(false),
+                Effect.catchCause(() => Effect.succeed(true)),
+              )
+              expect(failed).toBe(true)
+            }).pipe(Effect.provide(testLayer(project, global))),
+          ),
+        )
+      }),
+    ),
+  )
+
+  it.live("keeps the in-memory value and reports once when the write fails", () =>
+    Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
+      Effect.flatMap((tmp) => {
+        const global = path.join(tmp.path, "global")
+        const project = path.join(global, "home", "project")
+        const file = path.join(global, "opencode.jsonc")
+        return Effect.promise(async () => {
+          await fs.mkdir(global, { recursive: true })
+          await fs.mkdir(project, { recursive: true })
+          await fs.writeFile(file, '{ "shell": "bash" }\n')
+        }).pipe(
+          Effect.andThen(
+            Effect.gen(function* () {
+              const config = yield* Config.Service
+              const bus = yield* Bus.Service
+              // Read the file once so the update is allowed to patch it, then make every write to that exact path fail
+              // by replacing it with a directory. This runs the real failure handling on every platform.
+              expect(Config.latest(yield* config.entries(), "shell")).toBe("bash")
+              yield* Effect.promise(async () => {
+                await fs.unlink(file)
+                await fs.mkdir(file)
+              })
+              const failures = yield* Ref.make(0)
+              yield* bus.subscribe(Event.PersistFailed).pipe(
+                Stream.runForEach(() => Ref.update(failures, (count) => count + 1)),
+                Effect.forkScoped({ startImmediately: true }),
+              )
+              yield* config.update!({ shell: "/bin/zsh" })
+              // The value is live even though the write cannot land, and it stays that way.
+              expect(Config.latest(yield* config.entries(), "shell")).toBe("/bin/zsh")
+              expect(yield* eventually(() => Ref.get(failures), (count) => count === 1)).toBe(1)
+              // Waiting past every retry proves the failure is reported once, not once per attempt.
+              yield* Effect.sleep("2 seconds")
+              expect(yield* Ref.get(failures)).toBe(1)
+              expect(Config.latest(yield* config.entries(), "shell")).toBe("/bin/zsh")
             }).pipe(Effect.provide(testLayer(project, global))),
           ),
         )

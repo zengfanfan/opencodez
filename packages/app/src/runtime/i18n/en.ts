@@ -528,6 +528,9 @@ export const dict = {
   "toast.storage.writeFailed.title": "Some changes are not being saved",
   "toast.storage.writeFailed.description":
     "Browser storage is full or unavailable, so settings and layout changes may be lost when you reload.",
+  "toast.config.persistFailed.title": "Configuration was not saved",
+  "toast.config.persistFailed.description":
+    "Your change is active now, but {{path}} could not be written. It will be lost when OpenCode restarts.",
 
   "error.page.title": "Something went wrong",
   "error.page.title.status": "Server request failed",

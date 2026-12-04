@@ -21,6 +21,16 @@ export namespace FSUtil {
 
   export type Error = PlatformError | FileSystemError
 
+  /**
+   * Why a read failed, which `readFileStringSafe` cannot report: config writes must tell a deleted file from one it
+   * is not allowed to read, because only the first may drop the document and only the second must block writing.
+   */
+  export type ReadResult =
+    | { readonly type: "ok"; readonly text: string }
+    | { readonly type: "missing" }
+    | { readonly type: "denied" }
+    | { readonly type: "error"; readonly error: PlatformError }
+
   export interface UpOptions {
     readonly targets: string[]
     readonly start: string
@@ -35,6 +45,7 @@ export namespace FSUtil {
     readonly isFile: (path: string) => Effect.Effect<boolean>
     readonly existsSafe: (path: string) => Effect.Effect<boolean>
     readonly readFileStringSafe: (path: string) => Effect.Effect<string | undefined, Error>
+    readonly readFileStringResult: (path: string) => Effect.Effect<ReadResult>
     readonly readJson: (path: string) => Effect.Effect<unknown, Error>
     readonly writeJson: (path: string, data: unknown, mode?: number) => Effect.Effect<void, Error>
     readonly ensureDir: (path: string) => Effect.Effect<void, Error>
@@ -66,6 +77,17 @@ export namespace FSUtil {
           .pipe(
             Effect.catchIf((error) => error.reason._tag === "NotFound" || isAccessDenied(error), () => Effect.undefined),
           )
+      })
+
+      const readFileStringResult = Effect.fn("FileSystem.readFileStringResult")(function* (path: string) {
+        return yield* fs.readFileString(path).pipe(
+          Effect.map((text): ReadResult => ({ type: "ok", text })),
+          Effect.catch((error): Effect.Effect<ReadResult> => {
+            if (error.reason._tag === "NotFound") return Effect.succeed({ type: "missing" })
+            if (isAccessDenied(error)) return Effect.succeed({ type: "denied" })
+            return Effect.succeed({ type: "error", error })
+          }),
+        )
       })
 
       const isDir = Effect.fn("FileSystem.isDir")(function* (path: string) {
@@ -194,6 +216,7 @@ export namespace FSUtil {
         ...fs,
         existsSafe,
         readFileStringSafe,
+        readFileStringResult,
         isDir,
         isFile,
         resolve,

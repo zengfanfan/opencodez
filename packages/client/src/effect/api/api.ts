@@ -2165,6 +2165,7 @@ export type EventSubscribeInput = {
         | "worktree.resolved"
         | "command.updated"
         | "config.updated"
+        | "config.persist.failed"
         | "skill.updated"
         | "pty.created"
         | "pty.updated"
