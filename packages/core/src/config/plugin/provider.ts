@@ -24,7 +24,7 @@ export const Plugin = define({
       ctx.integration.reload().pipe(Effect.andThen(ctx.provider.reload())),
     )
     yield* ctx.integration.transform((integrations) => {
-      for (const [id, provider] of configuredProviders(loaded.entries)) {
+      for (const { id, item: provider } of configuredProviders(loaded.entries)) {
         const integrationID = id
         if (!integrations.get(integrationID)) {
           integrations.method.update({
@@ -50,13 +50,14 @@ export const Plugin = define({
         ConfigProvider.Info,
         {
           readonly providerID: string
+          readonly origin: "local" | "remote"
           readonly models: ReadonlyMap<string, { readonly inherit: boolean; readonly base?: Model.Info }>
         }
       >(),
     }
     yield* ctx.provider.transform((providers) => {
       const next: typeof sources.models = new Map()
-      for (const [id, item] of configuredProviders(loaded.entries)) {
+      for (const { id, item, source: origin } of configuredProviders(loaded.entries)) {
         const providerID = id
         const { current, source, changed } = overlayProvider(providers, providerID, item)
         const definitions = new Map<string, { readonly inherit: boolean; readonly base?: Model.Info }>()
@@ -80,7 +81,7 @@ export const Plugin = define({
               providers.models.update(providerID, id, (model) => {
                 delete model.settings?.baseURL
               })
-        next.set(item, { providerID, models: definitions })
+        next.set(item, { providerID, origin, models: definitions })
       }
       for (const [item, definition] of next) {
         for (const [id, config] of Object.entries(item.models ?? {})) {
@@ -114,6 +115,7 @@ export const Plugin = define({
             id,
             config,
             inherit && source?.base ? { base: source.base } : undefined,
+            definition.origin,
           )
           // Inherited variants are spelled for the base model's package, so a package override needs fresh ones.
           // A base without variants has no reasoning support to respell.
@@ -143,10 +145,17 @@ export const Plugin = define({
 
 // Integration documents are left out: their providers authenticate with the integration's connection, so they add no
 // integration or method, and the integration's own plugin applies them earlier in the provider chain (`integrate`).
+// A well-known document is remote too: it describes what that origin serves, not what the user chose.
 function configuredProviders(entries: readonly Entry[]) {
   return entries
     .filter((entry): entry is Document => entry.type === "document" && !(entry instanceof ConfigIntegration.Document))
-    .flatMap((file) => Object.entries(file.info.providers ?? {}))
+    .flatMap((file) =>
+      Object.entries(file.info.providers ?? {}).map(([id, item]) => ({
+        id,
+        item,
+        source: file instanceof ConfigIntegration.WellKnownDocument ? ("remote" as const) : ("local" as const),
+      })),
+    )
 }
 
 /**
@@ -160,9 +169,16 @@ export function integrate(providers: ProviderEditor, document: ConfigIntegration
     // An integration lists the models it routes: each starts again from the catalog and takes the provider's
     // package and URL. Its models are complete here, so later model transforms and config apply on top.
     for (const [id, config] of Object.entries(item.models ?? {})) {
-      overlay(providers.models, providers.get(providerID)?.provider.package, item, providerID, id, config, {
-        base: source?.models.get(config.modelID ?? id) ?? source?.models.get(id),
-      })
+      overlay(
+        providers.models,
+        providers.get(providerID)?.provider.package,
+        item,
+        providerID,
+        id,
+        config,
+        { base: source?.models.get(config.modelID ?? id) ?? source?.models.get(id) },
+        "remote",
+      )
     }
     const configured = providers.get(providerID)
     // Bound to the connection so its providers disappear as soon as the account changes or signs out.
@@ -204,7 +220,13 @@ function overlayProvider(
   return { current, source, changed }
 }
 
-/** Applies one configured model, first resetting it to `inherit.base` when it starts again from the catalog. */
+/**
+ * Applies one configured model, first resetting it to `inherit.base` when it starts again from the catalog.
+ *
+ * `disabled` means two different things by origin. A remote source (a well-known document) describes what that origin
+ * serves, so `disabled: true` there makes the model unusable (`enabled: false`). The user's own config describes their
+ * choice, so `disabled: true` there is the settings switch and stays `disabled`, which Settings lists to switch back on.
+ */
 function overlay(
   models: Pick<ModelEditor, "update">,
   providerPackage: string | undefined,
@@ -213,6 +235,7 @@ function overlay(
   id: string,
   config: NonNullable<ConfigProvider.Info["models"]>[string],
   inherit: { readonly base: Model.Info | undefined } | undefined,
+  origin: "local" | "remote",
 ) {
   models.update(providerID, id, (model) => {
     if (inherit) {
@@ -269,6 +292,8 @@ function overlay(
         },
       }))
     }
-    if (config.disabled !== undefined) model.disabled = config.disabled
+    // A remote source can only withhold a model; only the user's own config turns a switch on or off.
+    if (config.disabled === true && origin === "remote") model.enabled = false
+    if (config.disabled !== undefined && origin === "local") model.disabled = config.disabled
   })
 }

@@ -2588,3 +2588,102 @@ for (const key of [undefined, "secret"]) {
       ),
   )
 }
+
+// The Go plan's own list decides which Go models this member can use. The catalog carries Go models the plan does not
+// include, so the list is a whitelist: a model missing from it is unusable, not merely unlisted.
+describe("OpencodePlugin and the Go plan list", () => {
+  // One server answers both the Console config and the Go plan list, so a single in-process client serves the plugin.
+  function planServer(plan: readonly string[] | undefined) {
+    return Bun.serve({
+      port: 0,
+      fetch: (request) => {
+        const path = new URL(request.url).pathname
+        if (path === "/api/v2/config") return Response.json({ providers: {} }, withLists)
+        if (path !== "/zen/go/v1/models") return new Response("Not found", { status: 404 })
+        if (!plan) return new Response("Refused", { status: 401 })
+        // Without a key the endpoint answers the whole catalog; only the keyed answer is the plan's.
+        const keyed = request.headers.get("authorization") === "Bearer go-secret"
+        return Response.json({ data: (keyed ? plan : ["included", "not-included"]).map((id) => ({ id })) })
+      },
+    })
+  }
+
+  /** Seeds an active Go connection with two catalog models, one the plan lists and one it does not. */
+  const seedGo = Effect.gen(function* () {
+    const catalog = yield* Provider.Service
+    const integrations = yield* Integration.Service
+    const credentials = yield* Credential.Service
+    yield* integrations.transform((editor) => {
+      editor.method.update({ integrationID: Integration.ID.make("opencode-go"), method: { type: "key" } })
+    })
+    yield* catalog.transform((editor) => {
+      editor.update(Provider.ID.make("opencode-go"), (provider) => {
+        provider.activation = "enabled"
+      })
+      for (const id of ["included", "not-included"]) {
+        editor.models.update(Provider.ID.make("opencode-go"), Model.ID.make(id), (model) => {
+          model.cost = cost(1)
+        })
+      }
+    })
+    yield* credentials.create({
+      integrationID: Integration.ID.make("opencode-go"),
+      value: Credential.Key.make({ type: "key", key: "go-secret" }),
+    })
+  })
+
+  const goModels = Effect.gen(function* () {
+    const models = yield* Model.Service
+    const available = yield* eventually(models.available(), (list) =>
+      list.some((model) => model.providerID === Provider.ID.make("opencode-go")),
+    )
+    return available
+      .filter((model) => model.providerID === Provider.ID.make("opencode-go"))
+      .map((model) => model.id as string)
+  })
+
+  it.live("hides the Go catalog models the plan does not list", () =>
+    Effect.acquireUseRelease(
+      Effect.sync(() => planServer(["included"])),
+      (server) =>
+        Effect.gen(function* () {
+          yield* seedGo
+          yield* addPlugin().pipe(inProcess(server))
+          expect(yield* goModels).toEqual(["included"])
+        }).pipe(Effect.provide(PluginTestLayer)),
+      (server) => Effect.promise(() => server.stop(true)),
+    ),
+  )
+
+  it.live("keeps the Go catalog whole when the plan list is refused", () =>
+    Effect.acquireUseRelease(
+      Effect.sync(() => planServer(undefined)),
+      (server) =>
+        Effect.gen(function* () {
+          yield* seedGo
+          yield* addPlugin().pipe(inProcess(server))
+          // A refused or broken answer must never hide every Go model.
+          expect((yield* goModels).sort()).toEqual(["included", "not-included"])
+        }).pipe(Effect.provide(PluginTestLayer)),
+      (server) => Effect.promise(() => server.stop(true)),
+    ),
+  )
+
+  it.live("keeps the Go catalog whole when there is no Go key", () =>
+    Effect.gen(function* () {
+      const catalog = yield* Provider.Service
+      yield* catalog.transform((editor) => {
+        editor.update(Provider.ID.make("opencode-go"), (provider) => {
+          provider.activation = "enabled"
+        })
+        for (const id of ["included", "not-included"]) {
+          editor.models.update(Provider.ID.make("opencode-go"), Model.ID.make(id), (model) => {
+            model.cost = cost(1)
+          })
+        }
+      })
+      yield* addPlugin().pipe(Effect.provideService(HttpClient.HttpClient, noRemoteConfig))
+      expect((yield* goModels).sort()).toEqual(["included", "not-included"])
+    }).pipe(Effect.provide(PluginTestLayer)),
+  )
+})

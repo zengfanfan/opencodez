@@ -3,6 +3,7 @@ import { Money } from "@opencode/schema/money"
 import { Document, Info, type Entry } from "@opencode/schema/config"
 import { Effect, Schema } from "effect"
 import { Config } from "@opencode/core/config"
+import { ConfigIntegration } from "@opencode/core/config/integration"
 import { ConfigProviderPlugin } from "@opencode/core/config/plugin/provider"
 import { ConfigNormalize } from "@opencode/core/config/normalize"
 import { Integration } from "@opencode/core/integration"
@@ -1341,5 +1342,79 @@ describe("ConfigProviderPlugin.Plugin", () => {
         expect(model.variants?.[1]?.headers).toEqual({ slow: "slow" })
       }),
     ),
+  )
+
+  // The same `disabled` key means two things. A remote source describes what it serves, so its `disabled` withholds the
+  // model. The user's own config describes their choice, and Settings must list a model they switched off to turn it
+  // back on. Mixing the two is a regression that made Console-disabled models appear in the picker again.
+  it.effect("treats a remote model's disabled flag as unavailable, not as the user's switch", () =>
+    Effect.gen(function* () {
+      const models = yield* Model.Service
+      const providers = yield* Provider.Service
+      const providerID = Provider.ID.make("acme")
+      yield* providers.transform((editor) => {
+        editor.update(providerID, (provider) => {
+          provider.name = "Acme"
+          provider.package = "@opencode/ai/providers/openai/chat"
+        })
+      })
+      yield* addPlugin([
+        new ConfigIntegration.WellKnownDocument({
+          type: "document",
+          integrationID: Integration.ID.make("https://ai.acme.com"),
+          info: decode({
+            providers: {
+              acme: {
+                package: "@opencode/ai/providers/openai/chat",
+                models: { withheld: { disabled: true }, served: {} },
+              },
+            },
+          }),
+        }),
+      ])
+
+      const withheld = required(yield* models.get(providerID, Model.ID.make("withheld")))
+      expect(withheld.enabled).toBe(false)
+      expect(withheld.disabled).toBeUndefined()
+      // A model the server cannot use is never listed, even when Settings asks for the switched-off ones.
+      expect(yield* models.available(undefined, true)).not.toContainEqual(expect.objectContaining({ id: "withheld" }))
+      expect(yield* models.available(undefined, true)).toContainEqual(expect.objectContaining({ id: "served" }))
+    }),
+  )
+
+  it.effect("treats the user's own disabled flag as their switch", () =>
+    Effect.gen(function* () {
+      const models = yield* Model.Service
+      const providers = yield* Provider.Service
+      const providerID = Provider.ID.make("personal")
+      yield* providers.transform((editor) => {
+        editor.update(providerID, (provider) => {
+          provider.name = "Personal"
+          provider.package = "@opencode/ai/providers/openai/chat"
+        })
+      })
+      yield* addPlugin([
+        new Document({
+          type: "document",
+          info: decode({
+            providers: {
+              personal: {
+                package: "@opencode/ai/providers/openai/chat",
+                models: { muted: { disabled: true } },
+              },
+            },
+          }),
+        }),
+      ])
+
+      const muted = required(yield* models.get(providerID, Model.ID.make("muted")))
+      expect(muted.enabled).toBe(true)
+      expect(muted.disabled).toBe(true)
+      expect(yield* models.available()).not.toContainEqual(expect.objectContaining({ id: "muted" }))
+      // Settings lists it so the switch can turn it back on; the picker never offers it.
+      expect(yield* models.available(undefined, true)).toContainEqual(
+        expect.objectContaining({ id: "muted", enabled: true, disabled: true }),
+      )
+    }),
   )
 })

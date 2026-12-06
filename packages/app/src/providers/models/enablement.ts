@@ -1,4 +1,4 @@
-import { createMemo, createResource, type Accessor } from "solid-js"
+import { createEffect, createMemo, createResource, createSignal, type Accessor } from "solid-js"
 import { useProviders } from "@/providers/catalog/providers"
 import { useData } from "@/runtime/server/current"
 import { useServerSDK } from "@/runtime/server/client"
@@ -11,6 +11,41 @@ export type ManagedModel = {
   disabled: boolean
   cost: { input: number }
   provider: { id: string; name: string; canonical?: string; integrationID?: string }
+}
+
+export type ModelRef = { providerID: string; id: string }
+
+export type Choice = {
+  disabled: boolean
+  /** The list the user was looking at; a list older than the click cannot confirm the choice. */
+  seen: unknown
+}
+
+export const modelKey = (model: ModelRef) => `${model.providerID}:${model.id}`
+
+/**
+ * The choices a list has answered: it was loaded after the click and either agrees or no longer lists the model.
+ * Anything else is still the server's older answer and must not pull a switch back.
+ */
+export function settledChoices(
+  models: readonly (ModelRef & { disabled?: boolean })[],
+  choices: ReadonlyMap<string, Choice>,
+) {
+  if (!choices.size) return []
+
+  const listed = models.flatMap((model) => {
+    const key = modelKey(model)
+    const choice = choices.get(key)
+
+    return choice && choice.seen !== models && choice.disabled === (model.disabled ?? false) ? [key] : []
+  })
+  const keys = new Set(models.map(modelKey))
+
+  choices.forEach((choice, key) => {
+    if (choice.seen !== models && !keys.has(key)) listed.push(key)
+  })
+
+  return listed
 }
 
 /**
@@ -29,6 +64,8 @@ export function useManagedModels(directory?: Accessor<string | undefined>) {
   const current = () => directory?.() ?? data.location.default().directory
   const providers = useProviders(current)
 
+  const [choice, setChoice] = createSignal<Map<string, Choice>>(new Map(), { equals: false })
+
   const [catalog, { refetch }] = createResource(
     () => [serverSdk.connection.status(), current()] as const,
     async ([status, directory]) => {
@@ -38,8 +75,26 @@ export function useManagedModels(directory?: Accessor<string | undefined>) {
     },
   )
 
-  const items = createMemo<ManagedModel[]>(() =>
-    (catalog() ?? []).map((model) => {
+  createEffect(() => {
+    const rows = catalog()
+
+    if (!rows) return
+
+    const settled = settledChoices(rows, choice())
+
+    if (!settled.length) return
+
+    setChoice((previous) => {
+      const next = new Map(previous)
+      settled.forEach((key) => next.delete(key))
+      return next
+    })
+  })
+
+  const items = createMemo<ManagedModel[]>(() => {
+    const choices = choice()
+
+    return (catalog() ?? []).map((model) => {
       const provider = providers.all().get(model.providerID)
       const cost = model.cost.find((entry) => entry.tier === undefined) ?? model.cost[0]
 
@@ -47,7 +102,7 @@ export function useManagedModels(directory?: Accessor<string | undefined>) {
         id: model.id,
         name: model.name,
         providerID: model.providerID,
-        disabled: model.disabled ?? false,
+        disabled: choices.get(modelKey(model))?.disabled ?? model.disabled ?? false,
         cost: { input: cost?.input ?? 0 },
         provider: provider
           ? {
@@ -58,22 +113,44 @@ export function useManagedModels(directory?: Accessor<string | undefined>) {
             }
           : { id: model.providerID, name: model.providerID },
       }
-    }),
-  )
+    })
+  })
 
-  /** Writes the user's choice, then refreshes the catalogs this client renders. */
+  /**
+   * Writes the user's choice. The switch shows it at once; a failed write drops it and reports, so the switch returns
+   * to what the server actually has.
+   */
   async function write(changes: ReadonlyArray<{ providerID: string; modelID: string; disabled: boolean }>) {
     if (!changes.length) return
 
-    await serverSdk.api.experimental.config.update({
-      models: changes.map((item) => ({
-        providerID: item.providerID,
-        modelID: item.modelID,
-        disabled: item.disabled,
-      })),
+    const keys = changes.map((item) => `${item.providerID}:${item.modelID}`)
+    const seen = catalog()
+
+    setChoice((previous) => {
+      const next = new Map(previous)
+      changes.forEach((item, index) => next.set(keys[index], { disabled: item.disabled, seen }))
+      return next
     })
 
-    await data.location.model.sync({ directory: current() })
+    try {
+      await serverSdk.api.experimental.config.update({
+        models: changes.map((item) => ({
+          providerID: item.providerID,
+          modelID: item.modelID,
+          disabled: item.disabled,
+        })),
+      })
+    } catch (cause) {
+      setChoice((previous) => {
+        const next = new Map(previous)
+        keys.forEach((key) => next.delete(key))
+        return next
+      })
+      throw cause
+    }
+
+    // Only this list needs reloading: it asks for disabled models, while the location catalog does not and already
+    // refreshes on `model.updated` without fetching it here a second time.
     void refetch()
   }
 
