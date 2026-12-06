@@ -4,6 +4,7 @@ import { createMemo } from "solid-js"
 import { changedFileDiff } from "../../components/apply-patch-file"
 import { currentToolInput, currentToolMetadata } from "../../message/current-tool-state"
 import { samePatchFile, toolInput, toolMetadata } from "../../tools/tool-renderer"
+import type { TimelineTimeLabel } from "../../timeline/time-label"
 import { PatchTool } from "./patch"
 
 /** Calls that changed files, one after another, as one list of files. An edit or a write still in progress shows the change it is making. */
@@ -12,6 +13,7 @@ export function FileGroup(props: {
   fileOpen?: (path: string) => boolean | undefined
   onFileOpenChange?: (path: string, open: boolean) => void
   onSizeChange?: () => void
+  time?: TimelineTimeLabel
 }) {
   const files = createMemo((previous: { key: string; toolID: string; value: FileDiffInfo }[]) => {
     const next = props.tools.flatMap((tool) => {
@@ -117,6 +119,7 @@ export function FileGroup(props: {
         input={{}}
         metadata={metadata()}
         status={pending() ? "running" : "completed"}
+        time={props.time}
         fileOpen={props.fileOpen}
         onFileOpenChange={props.onFileOpenChange}
         deferContent

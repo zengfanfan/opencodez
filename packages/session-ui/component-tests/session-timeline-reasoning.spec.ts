@@ -58,12 +58,13 @@ for (const mode of ["hidden", "compact", "full"] as const) {
       if (following === "tool") {
         const group = timeline.locator('[data-component="collapsed-tool-group"]')
         const trigger = group.locator(':scope > [data-component="collapsible"] > [data-slot="collapsible-trigger"]')
-        await expect(trigger).toHaveText(/^Used\s*1\s*Skill$/)
-        await expect(trigger).toHaveAttribute("aria-expanded", "false")
-        await expect(group.locator('[data-component="context-tool-group-trigger"]')).toHaveAttribute(
+        // The first segment starts in the opener's minute, so it shows no time; the Used label is unchanged.
+        await expect(trigger.locator('[data-slot="part-time"]')).toHaveCount(0)
+        await expect(trigger.locator('[data-component="context-tool-group-trigger"]')).toHaveAttribute(
           "aria-label",
           "Used 1 Skill",
         )
+        await expect(trigger).toHaveAttribute("aria-expanded", "false")
         await expect(timeline.getByText("Inspecting stability", { exact: true })).toBeHidden()
         await trigger.click()
         await expect(trigger).toHaveAttribute("aria-expanded", "true")

@@ -5,6 +5,8 @@ import { useI18n } from "@opencode/ui/context/i18n"
 import { type ComponentProps, createMemo, onMount, Show, splitProps } from "solid-js"
 import { createStore } from "solid-js/store"
 import { createDisclosure } from "../../components/disclosure"
+import { PartTime } from "../../components/part-time"
+import type { TimelineTimeLabel } from "../../timeline/time-label"
 
 export interface ErrorCardProps extends Omit<ComponentProps<typeof Card>, "children" | "variant"> {
   tool: string
@@ -16,6 +18,7 @@ export interface ErrorCardProps extends Omit<ComponentProps<typeof Card>, "child
   subtitle?: string
   href?: string
   onSubtitleClick?: (event: MouseEvent) => void
+  time?: TimelineTimeLabel
 }
 
 // Tools named by what they did rather than the provider or the raw tool name.
@@ -71,6 +74,7 @@ export function ErrorCard(props: ErrorCardProps) {
     "subtitle",
     "href",
     "onSubtitleClick",
+    "time",
   ])
 
   const setOpen = (value: boolean) => {
@@ -97,6 +101,7 @@ export function ErrorCard(props: ErrorCardProps) {
         <Collapsible.Trigger>
           <div data-component="tool-trigger">
             <div data-slot="basic-tool-tool-trigger-content">
+              <PartTime time={split.time} />
               <div data-slot="basic-tool-tool-info">
                 <div data-slot="basic-tool-tool-info-structured">
                   <div data-slot="basic-tool-tool-info-main">

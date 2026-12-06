@@ -10,6 +10,7 @@ import {
 } from "../tools/tool-renderer"
 import { currentToolError, currentToolInput, currentToolMetadata, currentToolOutput } from "./current-tool-state"
 import type { UserRun } from "../timeline/user-runs"
+import type { TimelineTimeLabel } from "../timeline/time-label"
 import type { TurnSources } from "../sources/sources"
 
 export type { SessionUserActions, SessionUserAttachmentReference, SessionUserComment } from "../actions"
@@ -64,6 +65,7 @@ export function SessionAssistantContent(props: {
   message: SessionMessageAssistant
   content: SessionMessageAssistant["content"][number]
   contentID: string
+  time?: TimelineTimeLabel
   showAssistantCopyPartID?: string | null
   turnDurationMs?: number | null
   turnTokensPerSecond?: number
@@ -87,6 +89,7 @@ export function SessionAssistantContent(props: {
             id={props.contentID}
             text={content().text}
             message={props.message}
+            time={props.time}
             showCopy={props.showAssistantCopyPartID === props.contentID}
             turnDurationMs={props.turnDurationMs}
             turnTokensPerSecond={props.turnTokensPerSecond}
@@ -105,6 +108,7 @@ export function SessionAssistantContent(props: {
             id={props.contentID}
             content={content()}
             streaming={false}
+            time={props.time}
             defaultOpen={props.reasoningDefaultOpen}
             open={props.toolOpen}
             onOpenChange={props.onToolOpenChange}
@@ -122,6 +126,7 @@ export function SessionAssistantContent(props: {
             output={currentToolOutput(tool())}
             status={tool().state.status}
             error={currentToolError(tool())}
+            time={props.time}
             defaultOpen={props.defaultOpen}
             open={props.toolOpen}
             onOpenChange={props.onToolOpenChange}
@@ -148,6 +153,7 @@ export function SessionFileToolGroup(props: {
   fileOpen: (path: string) => boolean | undefined
   onFileOpenChange: (path: string, open: boolean) => void
   onSizeChange?: () => void
+  time?: TimelineTimeLabel
 }) {
   return (
     <CurrentFileToolGroup
@@ -155,6 +161,7 @@ export function SessionFileToolGroup(props: {
       fileOpen={props.fileOpen}
       onFileOpenChange={props.onFileOpenChange}
       onSizeChange={props.onSizeChange}
+      time={props.time}
     />
   )
 }

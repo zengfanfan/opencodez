@@ -1,6 +1,7 @@
 import type { SessionMessageAssistant } from "@opencode/client/promise"
 import { Match, Switch } from "solid-js"
 import { AssistantTextContent } from "../../message/message-content"
+import type { TimelineTimeLabel } from "../../timeline/time-label"
 import {
   currentToolError,
   currentToolInput,
@@ -17,6 +18,7 @@ export function AssistantContent(props: {
   message: SessionMessageAssistant
   content: SessionMessageAssistant["content"][number]
   contentID: string
+  time?: TimelineTimeLabel
   showAssistantCopyPartID?: string | null
   turnDurationMs?: number | null
   turnTokensPerSecond?: number
@@ -40,6 +42,7 @@ export function AssistantContent(props: {
             id={props.contentID}
             text={content().text}
             message={props.message}
+            time={props.time}
             showCopy={props.showAssistantCopyPartID === props.contentID}
             turnDurationMs={props.turnDurationMs}
             turnTokensPerSecond={props.turnTokensPerSecond}
@@ -58,6 +61,7 @@ export function AssistantContent(props: {
             id={props.contentID}
             content={content()}
             streaming={false}
+            time={props.time}
             defaultOpen={props.reasoningDefaultOpen}
             open={props.toolOpen}
             onOpenChange={props.onToolOpenChange}
@@ -76,6 +80,7 @@ export function AssistantContent(props: {
             status={tool().state.status}
             error={currentToolError(tool())}
             stopped={toolStopped(tool())}
+            time={props.time}
             defaultOpen={props.defaultOpen}
             open={props.toolOpen}
             onOpenChange={props.onToolOpenChange}

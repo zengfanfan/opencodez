@@ -37,8 +37,11 @@ import { SessionReadToolGroup, SessionUserMessage } from "../message/current-mes
 import { taskAgentName } from "../tools/tool-renderer"
 import { SessionRetry } from "../components/session-retry"
 import { SessionError } from "../components/session-error"
+import { PartTime } from "../components/part-time"
+import type { TimelineTimeLabel } from "../timeline/time-label"
 import type { TimelineDetail } from "../timeline/detail"
 import { TimelineRow, type PartRef } from "../timeline/timeline-row"
+import { createTimelineTimeLabels } from "../timeline/time-labels"
 import { userMessageRuns, userRunSpring } from "../timeline/user-runs"
 import { IDLE_TURN_PHASE, sameRef, viewTurnPhase } from "../timeline/turn-phase-machine"
 import { goalKickoff } from "../timeline/goal"
@@ -126,6 +129,12 @@ export function createNextTimelineRowRenderer(input: {
   const patchPartKeys = new WeakMap<SessionMessageAssistant["content"][number], string>()
 
   const [promptVisible, setPromptVisible] = createStore<Record<string, boolean | undefined>>({})
+
+  const timeLabels = createTimelineTimeLabels({
+    rows: () => input.projection.rows(),
+    messageByID: () => input.projection.messageByID(),
+    locale: () => i18n.locale(),
+  })
 
   const turns = createMemo(() => {
     const messages = [...input.projection.messageByID().values()]
@@ -369,6 +378,8 @@ export function createNextTimelineRowRenderer(input: {
         <div class="contents" data-notices-only={parts().every((part) => part.type === "notice") ? "" : undefined}>
           <ContextGroup
             parts={parts()}
+            time={timeLabels.label(TimelineRow.key(row()))}
+            partTime={timeLabels.partLabel}
             patchGroupKey={(tools) => {
               const parts = tools.map((tool) => patchPartKeys.get(tool)!)
 
@@ -427,7 +438,7 @@ export function createNextTimelineRowRenderer(input: {
           <Show when={events()[0]}>
             {(event) => (
               <div data-component="timeline-subagent">
-                <TimelineEventItem event={event()} />
+                <TimelineEventItem event={event()} time={timeLabels.label(TimelineRow.key(row()))} />
               </div>
             )}
           </Show>
@@ -437,6 +448,7 @@ export function createNextTimelineRowRenderer(input: {
       return (
         <TimelineEventRow
           events={events()}
+          time={timeLabels.label(TimelineRow.key(row()))}
           open={input.disclosure.value(`events:${row().group.key}`) === true}
           onOpenChange={(open) => {
             input.disclosure.set(`events:${row().group.key}`, open)
@@ -465,6 +477,7 @@ export function createNextTimelineRowRenderer(input: {
         <SessionReadToolGroup
           tools={tools()}
           names={2}
+          time={timeLabels.label(TimelineRow.key(row()))}
           open={input.disclosure.value(row().group.key)}
           onOpenChange={(open) => input.disclosure.set(row().group.key, open)}
           onSizeChange={onSizeChange}
@@ -489,6 +502,7 @@ export function createNextTimelineRowRenderer(input: {
       return (
         <FileGroup
           tools={tools()}
+          time={timeLabels.label(TimelineRow.key(row()))}
           fileOpen={(path) =>
             input.disclosure.value(`${row().group.key}:file:${path}`) ?? diffOpens(input.timelineDetail())
           }
@@ -574,6 +588,7 @@ export function createNextTimelineRowRenderer(input: {
                 message={message()}
                 content={content()}
                 contentID={ref()!.partID}
+                time={timeLabels.label(TimelineRow.key(row()))}
                 showAssistantCopyPartID={copyPartID()}
                 turnDurationMs={duration(row().userMessageID)}
                 turnTokensPerSecond={turnTokensPerSecond()}
@@ -755,7 +770,7 @@ export function createNextTimelineRowRenderer(input: {
     )
   }
 
-  function Notice(props: { messageID: string; grouped?: boolean }) {
+  function Notice(props: { messageID: string; grouped?: boolean; time?: TimelineTimeLabel }) {
     const inset = () => (props.grouped ? "" : padding())
     const message = createMemo(() => input.projection.messageByID().get(props.messageID))
 
@@ -928,6 +943,9 @@ export function createNextTimelineRowRenderer(input: {
                           onClick={navigate}
                           onKeyDown={navigateKey}
                         >
+                          <span data-slot="notice-time">
+                            <PartTime time={props.time} />
+                          </span>
                           <Show when={content().icon}>
                             {(icon) => (
                               <Icon
@@ -1207,7 +1225,7 @@ export function createNextTimelineRowRenderer(input: {
 
       return (
         <Frame row={current()}>
-          <Notice messageID={current().messageID} />
+          <Notice messageID={current().messageID} time={timeLabels.label(TimelineRow.key(current()))} />
         </Frame>
       )
     }
@@ -1303,6 +1321,7 @@ export function createNextTimelineRowRenderer(input: {
                     id={current().ref.partID}
                     content={content()}
                     streaming
+                    time={timeLabels.label(TimelineRow.key(current()))}
                     defaultOpen={thoughtOpens(input.timelineDetail(), true)}
                     open={input.disclosure.value(current().ref.partID) ?? thoughtOpens(input.timelineDetail(), true)}
                     onOpenChange={(open) => input.disclosure.set(current().ref.partID, open)}

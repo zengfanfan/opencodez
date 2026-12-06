@@ -5,7 +5,9 @@ story("shows a delegating row while subagent input streams", async ({ mount }) =
   const timeline = await mount("current-session-research-agents--agent-research", { args: { scenario: "delegation" } })
   const delegating = timeline.locator('[data-component="task-tool-delegating"]')
   await expect(delegating).toBeVisible()
-  await expect(delegating).toHaveText("Delegating agent…")
+  // This row starts in the opener's minute, so the new first-segment rule leaves its time out.
+  await expect(delegating.locator('[data-slot="part-time"]')).toHaveCount(0)
+  await expect(delegating).toContainText("Delegating agent…")
   await expect(delegating).toHaveCSS("line-height", "16px")
   await expect(delegating.locator('[data-component="session-progress-indicator-v2"]')).toBeVisible()
   await expect(timeline.locator('[data-component="task-tool-card"]')).toHaveCount(0)

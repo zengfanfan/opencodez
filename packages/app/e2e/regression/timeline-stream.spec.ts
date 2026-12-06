@@ -602,7 +602,8 @@ test("shows a background subagent's outcome as its own row where it finished", a
     sessions: [session(), session({ id: childID, parentID: sessionID, title: "Map the inbox" })],
   })
 
-  await expect(page.getByText(/^Used\s*1\s*Read$/)).toBeVisible()
+  // The row leads with its start time; the Used label still follows it.
+  await expect(page.getByText(/Used\s*1\s*Read$/)).toBeVisible()
 
   await timeline.send([
     inboxEnqueued({
@@ -629,10 +630,10 @@ test("shows a background subagent's outcome as its own row where it finished", a
 
   // The outcome sits between the work before and after it instead of folding into either group.
   const notice = page.locator('[data-slot="session-timeline-notice"]')
-  await expect(page.getByText(/^Used\s*1\s*Read$/).or(notice)).toHaveText([
-    /^Used\s*1\s*Read$/,
+  await expect(page.getByText(/Used\s*1\s*Read$/).or(notice)).toHaveText([
+    /Used\s*1\s*Read$/,
     /^Explore finished · Map the inbox$/,
-    /^Used\s*1\s*Read$/,
+    /Used\s*1\s*Read$/,
   ])
   await expect(notice).toHaveAttribute("data-outcome", "completed")
 
@@ -912,9 +913,11 @@ test.describe("Working", () => {
         return
       }
 
+      // The row leads with its time, and Playwright's hidden-name path includes it while the live
+      // message is aria-hidden, so match the label at the end instead of the whole name.
       const trigger = page
         .locator('[data-component="collapsed-tool-group"]')
-        .getByRole("button", { name: "Used 2 Shell", exact: true, includeHidden: true })
+        .getByRole("button", { name: /Used 2 Shell$/, includeHidden: true })
 
       await expect(trigger).toHaveAttribute("aria-expanded", "false")
       await expect(working).toBeVisible()
@@ -1267,7 +1270,9 @@ test.describe("background work", () => {
       .locator('[data-timeline-part-ids="call_shell_backgrounded"]')
       .locator(':scope > [data-component="collapsible"] > [data-slot="collapsible-trigger"]')
 
-    await expect(used).toHaveText(/^Used\s*1\s*Shell$/)
+    // The shell call starts in the user's minute, so the first-segment rule leaves the row's time out.
+    await expect(used.locator('[data-slot="part-time"]')).toHaveCount(0)
+    await expect(used).toContainText(/Used\s*1\s*Shell$/)
     await expect(used).toHaveAttribute("aria-expanded", "false")
     const summary = "1 subagent · 1 shell"
     const list = page.getByRole("menu", { name: summary, exact: true })
@@ -2887,7 +2892,17 @@ test("places the quote action by the end a selection was made towards", async ({
 
   await first.scrollIntoViewIfNeeded()
   const lines = await box(first)
-  const start = { x: lines.x + 1, y: lines.y + 8 }
+
+  // The first line is indented by the segment's time, so start the selection on the text, not the row box.
+  const textStart = await first.evaluate((element) => {
+    const range = document.createRange()
+    range.selectNodeContents(element)
+
+    return [...range.getClientRects()].find((rect) => rect.width > 0)?.x
+  })
+
+  if (textStart === undefined) throw new Error("Selection target is not laid out")
+  const start = { x: textStart + 1, y: lines.y + 8 }
   const end = { x: lines.x + lines.width - 1, y: lines.y + lines.height - 8 }
 
   // A short selection keeps the action above it, even when dragged down.
@@ -2939,7 +2954,8 @@ test("places the quote action by the end a selection was made towards", async ({
     return Math.abs(action.x + action.width / 2 - (await middle())) < 2
   }
 
-  await word.click({ clickCount: 3, position: { x: 4, y: line.height / 2 } })
+  // Triple-click the text itself; the line's first few pixels are the floated segment time.
+  await word.click({ clickCount: 3 })
   await expect(toolbar).toBeVisible()
   await expect.poll(centre).toBe(true)
   await scroll.evaluate((element) => (element.style.width = "60%"))
@@ -2985,7 +3001,8 @@ test("keeps the quote action by a triple-clicked paragraph whose selection runs 
   const paragraph = page.getByText("or else the turn whose reply is being read", { exact: false })
   await expect(paragraph).toBeVisible()
   // The selection ends at the start of the next message, past the tools between them.
-  await paragraph.click({ clickCount: 3, position: { x: 4, y: 8 } })
+  // Click the paragraph's text; its first line starts after the segment time.
+  await paragraph.click({ clickCount: 3 })
   const toolbar = page.getByRole("toolbar", { name: "Quote selection" })
   await expect(toolbar).toBeVisible()
   const text = await paragraph.boundingBox()

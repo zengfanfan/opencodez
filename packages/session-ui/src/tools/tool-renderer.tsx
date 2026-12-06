@@ -28,6 +28,8 @@ import { useFileComponent } from "@opencode/ui/context/file"
 import { type UiI18n, useI18n } from "@opencode/ui/context/i18n"
 import { BasicTool, GenericTool } from "../components/basic-tool"
 import { createDisclosure } from "../components/disclosure"
+import { PartTime } from "../components/part-time"
+import type { TimelineTimeLabel } from "../timeline/time-label"
 import { FileIcon } from "@opencode/ui/file-icon"
 import { Icon } from "@opencode/ui/icon"
 import { ToolErrorCard } from "../components/tool-error-card"
@@ -421,6 +423,8 @@ export type ContextGroupPart =
 
 export function CurrentContextToolGroup(props: {
   parts: ContextGroupPart[]
+  /** The row's start time; groups drawn inside another row never carry one. */
+  time?: TimelineTimeLabel
   busy: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -608,6 +612,7 @@ export function CurrentContextToolGroup(props: {
         status={pending() ? "running" : "completed"}
         compact
         hasContent
+        time={props.time}
         allowOpenWhilePending
         open={props.open}
         onOpenChange={change}
@@ -867,6 +872,8 @@ export function CurrentReadToolGroup(props: {
   onSizeChange?: () => void
   /** Names each file once, and up to this many while closed; past that the closed row says how many files. */
   names?: number
+  /** The row's start time; only a top-level read row carries one. */
+  time?: TimelineTimeLabel
 }) {
   const i18n = useI18n()
   const [state, setState] = createStore({ truncated: false })
@@ -940,6 +947,7 @@ export function CurrentReadToolGroup(props: {
     >
       <div data-component="tool-trigger">
         <div data-slot="basic-tool-tool-trigger-content">
+          <PartTime time={props.time} />
           <div data-slot="basic-tool-tool-info">
             <div data-slot="basic-tool-tool-info-structured">
               <div data-slot="basic-tool-tool-info-main">
@@ -988,6 +996,8 @@ export function CurrentFileToolGroup(props: {
   fileOpen?: (path: string) => boolean | undefined
   onFileOpenChange?: (path: string, open: boolean) => void
   onSizeChange?: () => void
+  /** The row's start time; only a top-level file group carries one. */
+  time?: TimelineTimeLabel
 }) {
   const files = createMemo((previous: { key: string; toolID: string; value: FileDiffInfo }[]) => {
     const next = props.tools.flatMap((tool) => {
@@ -1096,6 +1106,7 @@ export function CurrentFileToolGroup(props: {
         input={{}}
         metadata={metadata()}
         status={pending() ? "running" : "completed"}
+        time={props.time}
         fileOpen={props.fileOpen}
         onFileOpenChange={props.onFileOpenChange}
         deferContent
@@ -1185,6 +1196,8 @@ export interface ToolProps {
   pendingFiles?: readonly string[]
   forceOpen?: boolean
   locked?: boolean
+  /** The row's start time, shown before its trigger content. */
+  time?: TimelineTimeLabel
 }
 
 type ToolComponent = Component<ToolProps>
@@ -1417,7 +1430,8 @@ export function ToolDisplay(
 
               if (props.tool === "question" && cleaned.includes("dismissed this question")) {
                 return (
-                  <div style="width: 100%; display: flex; justify-content: flex-end;">
+                  <div style="width: 100%; display: flex; align-items: center; justify-content: flex-end; gap: 8px;">
+                    <PartTime time={props.time} />
                     <span class="text-13-regular text-v2-text-text-faint cursor-default">
                       {i18n.t("ui.messagePart.questions.dismissed")}
                     </span>
@@ -1429,6 +1443,7 @@ export function ToolDisplay(
                 <ToolErrorCard
                   tool={props.tool}
                   error={error()}
+                  time={props.time}
                   title={
                     props.tool === "websearch"
                       ? webSearchProviderLabel(toolMetadata(props.metadata).provider, i18n)
@@ -1857,6 +1872,7 @@ ToolRegistry.register({
           <BasicTool
             icon="task"
             status={view().basicStatus}
+            time={props.time}
             trigger={trigger()}
             hideDetails
             triggerAsLink
@@ -1871,6 +1887,7 @@ ToolRegistry.register({
           data-component="task-tool-delegating"
           class="flex h-9 w-fit max-w-full items-center gap-2 rounded-[8px] bg-v2-background-bg-layer-02 px-3 text-[13px] font-[530] leading-text-compact tracking-[-0.04px] text-v2-text-text-base"
         >
+          <PartTime time={props.time} />
           <SessionProgressIndicatorV2 />
           <span class="min-w-0 truncate">{i18n.t("ui.tool.agent.delegating")}</span>
         </div>
@@ -2559,7 +2576,7 @@ ToolRegistry.register({
         <Show when={files().length > 0} fallback={<FileTool {...props} title={title()} count={0} />}>
           <FileAccordionGroup>
             <Index each={files()}>
-              {(file) => {
+              {(file, index) => {
                 // Each file opens on its own: the owner's `fileOpen` controls it, otherwise it keeps its own state.
                 const disclosure = createDisclosure({
                   open: () => (props.fileOpen ? props.fileOpen(file().path) === true : undefined),
@@ -2575,6 +2592,7 @@ ToolRegistry.register({
                     header={
                       <div data-slot="apply-patch-trigger-content">
                         <div data-slot="apply-patch-file-info">
+                          <PartTime time={index === 0 ? props.time : undefined} />
                           <FileIcon node={{ path: file().path, type: "file" }} />
                           <div data-slot="apply-patch-file-name-container">
                             <Show when={file().path.includes("/")}>
@@ -2700,9 +2718,18 @@ ToolRegistry.register({
     const parts = createMemo(() => i18n.t("ui.tool.loadedSkill", { name: marker }).split(marker))
 
     return (
-      <Show when={name()} fallback={<TextShimmer text={i18n.t("ui.tool.skill")} active={running()} />}>
+      <Show
+        when={name()}
+        fallback={
+          <div class="flex items-center gap-2">
+            <PartTime time={props.time} />
+            <TextShimmer text={i18n.t("ui.tool.skill")} active={running()} />
+          </div>
+        }
+      >
         {(name) => (
           <div data-component="tool-loaded-item" aria-label={i18n.t("ui.tool.loadedSkill", { name: name() })}>
+            <PartTime time={props.time} />
             <span data-slot="tool-loaded-label" aria-hidden="true">
               {parts()[0].trim()}
             </span>

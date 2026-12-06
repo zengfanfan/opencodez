@@ -4,6 +4,7 @@ import { TextShimmer } from "@opencode/ui/text-shimmer"
 import { createMemo, Show } from "solid-js"
 import { BasicTool } from "../../components/basic-tool"
 import { PacedMarkdown } from "../../message/message-content"
+import type { TimelineTimeLabel } from "../../timeline/time-label"
 
 /** A thought on its own row reads like a row of activity: Thought, then how long it took. Opening it shows the thought. */
 export function ThoughtRow(props: {
@@ -14,6 +15,7 @@ export function ThoughtRow(props: {
   open?: boolean
   onOpenChange?: (open: boolean) => void
   onContentRendered?: () => void
+  time?: TimelineTimeLabel
 }) {
   const i18n = useI18n()
 
@@ -37,6 +39,7 @@ export function ThoughtRow(props: {
       <BasicTool
         icon="mcp"
         status={props.streaming ? "running" : "completed"}
+        time={props.time}
         compact
         hasContent
         allowOpenWhilePending

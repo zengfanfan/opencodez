@@ -44,6 +44,8 @@ import { TextReveal } from "@opencode/ui/text-reveal"
 import { TextShimmer } from "@opencode/ui/text-shimmer"
 import { BasicTool } from "../components/basic-tool"
 import { createDisclosure } from "../components/disclosure"
+import { PartTime } from "../components/part-time"
+import type { TimelineTimeLabel } from "../timeline/time-label"
 import { reasoningHeading } from "../timeline/projection"
 import { Card } from "@opencode/ui/card"
 import { springStyle } from "@opencode/ui/motion/solid"
@@ -1210,6 +1212,7 @@ export function AssistantTextContent(props: {
   text: string
   message: SessionMessageAssistant
   showCopy: boolean
+  time?: TimelineTimeLabel
   turnDurationMs?: number | null
   turnTokensPerSecond?: number
   /** When the turn's last completed assistant step finished, shown at rest beside the Copy button. */
@@ -1302,6 +1305,7 @@ export function AssistantTextContent(props: {
   return (
     <Show when={props.text}>
       <div data-component="text-part" data-timeline-part-id={props.id}>
+        <PartTime time={props.time} class="part-time-float" />
         <div data-slot="text-part-body">
           <PacedMarkdown text={props.text} cacheKey={props.id} streaming={props.message.time.completed === undefined} />
         </div>
@@ -1369,6 +1373,7 @@ export function AssistantReasoningContent(props: {
   open?: boolean
   onOpenChange?: (open: boolean) => void
   onContentRendered?: () => void
+  time?: TimelineTimeLabel
 }) {
   const i18n = useI18n()
   const heading = createMemo(() => (props.streaming ? reasoningHeading(props.content.text) : ""))
@@ -1393,6 +1398,7 @@ export function AssistantReasoningContent(props: {
       <BasicTool
         icon="mcp"
         status={props.streaming ? "running" : "completed"}
+        time={props.time}
         compact
         hasContent
         allowOpenWhilePending

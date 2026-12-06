@@ -5,6 +5,8 @@ import { Collapsible } from "@opencode/ui/collapsible"
 import type { IconProps } from "@opencode/ui/icon"
 import { TextShimmer } from "@opencode/ui/text-shimmer"
 import { createDisclosure } from "./disclosure"
+import { PartTime } from "./part-time"
+import type { TimelineTimeLabel } from "../timeline/time-label"
 
 export type TriggerTitle = {
   title: string
@@ -44,6 +46,8 @@ export interface BasicToolProps {
   compact?: boolean
   /** Rendered beside the trigger rather than inside it, so it can be its own button. Shown on hover or focus. */
   action?: JSX.Element
+  /** The row's start time, printed before the trigger content. */
+  time?: TimelineTimeLabel
 }
 
 export function BasicTool(props: BasicToolProps) {
@@ -89,6 +93,7 @@ export function BasicTool(props: BasicToolProps) {
       data-hide-details={props.hideDetails ? "true" : undefined}
     >
       <div data-slot="basic-tool-tool-trigger-content">
+        <PartTime time={props.time} />
         <div data-slot="basic-tool-tool-info">
           <Switch>
             <Match when={triggerTitle()}>
@@ -240,13 +245,20 @@ function args(input: GenericToolInput | undefined) {
     .slice(0, 3)
 }
 
-export function GenericTool(props: { tool: string; status?: string; hideDetails?: boolean; input?: GenericToolInput }) {
+export function GenericTool(props: {
+  tool: string
+  status?: string
+  hideDetails?: boolean
+  input?: GenericToolInput
+  time?: TimelineTimeLabel
+}) {
   const i18n = useI18n()
 
   return (
     <BasicTool
       icon="mcp"
       status={props.status}
+      time={props.time}
       trigger={{
         title: i18n.t("ui.basicTool.called", { tool: props.tool }),
         subtitle: label(props.input),

@@ -2,8 +2,10 @@ import { Badge } from "@opencode/ui/badge"
 import { useI18n } from "@opencode/ui/context/i18n"
 import { For, Match, Show, Switch, createMemo } from "solid-js"
 import { BasicTool } from "../components/basic-tool"
+import { PartTime } from "../components/part-time"
 import { useData } from "../context/data"
 import { taskAgentName } from "../tools/tool-renderer"
+import type { TimelineTimeLabel } from "../timeline/time-label"
 import { summarizeShells, verbKeys, type TimelineEvent } from "./events"
 
 /**
@@ -14,6 +16,7 @@ export function TimelineEventRow(props: {
   open?: boolean
   onOpenChange?: (open: boolean) => void
   onRevealShell?: (shellID: string) => void
+  time?: TimelineTimeLabel
 }) {
   const i18n = useI18n()
   const summary = createMemo(() => summarizeShells(props.events))
@@ -25,6 +28,7 @@ export function TimelineEventRow(props: {
         <BasicTool
           icon="task"
           compact
+          time={props.time}
           hasContent={items().length > 0}
           open={props.open}
           onOpenChange={props.onOpenChange}
@@ -80,7 +84,11 @@ const statusKeys = {
 } as const
 
 /** One subagent or shell an events row or an opened activity group lists: who did it and what it was. */
-export function TimelineEventItem(props: { event: TimelineEvent; onRevealShell?: (shellID: string) => void }) {
+export function TimelineEventItem(props: {
+  event: TimelineEvent
+  onRevealShell?: (shellID: string) => void
+  time?: TimelineTimeLabel
+}) {
   const i18n = useI18n()
   const data = useData()
 
@@ -135,6 +143,9 @@ export function TimelineEventItem(props: { event: TimelineEvent; onRevealShell?:
       }}
     >
       {/* A subagent leads with its status chip. */}
+      <Show when={props.time}>
+        {(time) => <PartTime time={time()} />}
+      </Show>
       <Show when={props.event.kind === "subagent"}>
         <span data-slot="timeline-event-item-status" data-state={state()}>
           <StatusGlyph state={state()} />

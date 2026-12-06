@@ -8,6 +8,8 @@ import { Tooltip } from "@opencode/ui/tooltip"
 import { useI18n } from "@opencode/ui/context/i18n"
 import { createCopyFeedback } from "./copy"
 import { createDisclosure } from "./disclosure"
+import { PartTime } from "./part-time"
+import type { TimelineTimeLabel } from "../timeline/time-label"
 
 export interface ToolErrorCardProps extends Omit<ComponentProps<typeof Card>, "children" | "variant"> {
   tool: string
@@ -19,6 +21,7 @@ export interface ToolErrorCardProps extends Omit<ComponentProps<typeof Card>, "c
   subtitle?: string
   href?: string
   onSubtitleClick?: (event: MouseEvent) => void
+  time?: TimelineTimeLabel
 }
 
 export function ToolErrorCard(props: ToolErrorCardProps) {
@@ -57,6 +60,7 @@ export function ToolErrorCard(props: ToolErrorCardProps) {
     "subtitle",
     "href",
     "onSubtitleClick",
+    "time",
   ])
 
   const setOpen = (value: boolean) => {
@@ -146,6 +150,7 @@ export function ToolErrorCard(props: ToolErrorCardProps) {
         <Collapsible.Trigger>
           <div data-component="tool-trigger">
             <div data-slot="basic-tool-tool-trigger-content">
+              <PartTime time={split.time} />
               <span data-slot="basic-tool-tool-indicator" data-component="tool-error-card-icon">
                 <Icon name="outline-hexagonal-warning" />
               </span>

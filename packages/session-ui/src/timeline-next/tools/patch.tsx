@@ -8,6 +8,7 @@ import { batch, createMemo, createUniqueId, For, Index, Match, Show, Switch, typ
 import { Dynamic } from "solid-js/web"
 import { patchFileGroups } from "../../components/apply-patch-file"
 import { createDisclosure } from "../../components/disclosure"
+import { PartTime } from "../../components/part-time"
 import { displayDirectory, FileAccordionGroup, FileTool, type ToolProps } from "../../tools/tool-renderer"
 
 // One unchanged line around each change places it without a wall of context.
@@ -45,7 +46,7 @@ export function PatchTool(props: ToolProps) {
       <Show when={files().length > 0} fallback={<FileTool {...props} title={title()} count={0} />}>
         <FileAccordionGroup>
           <Index each={files()}>
-            {(file) => {
+            {(file, index) => {
               // Each file opens on its own: the owner's `fileOpen` controls it, otherwise it keeps its own state.
               const disclosure = createDisclosure({
                 open: () => (props.fileOpen ? props.fileOpen(file().path) === true : undefined),
@@ -79,6 +80,7 @@ export function PatchTool(props: ToolProps) {
                   header={
                     <div data-slot="apply-patch-trigger-content">
                       <div data-slot="apply-patch-file-info">
+                        <PartTime time={index === 0 ? props.time : undefined} />
                         <FileIcon node={{ path: file().path, type: "file" }} />
                         <div data-slot="apply-patch-file-name-container">
                           <Show when={file().path.includes("/")}>

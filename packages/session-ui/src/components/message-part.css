@@ -1724,6 +1724,79 @@
   user-select: none;
 }
 
+/* A segment's start time: smaller than the 12px footer time, because it labels a row rather than the turn. The tooltip
+   trigger is the box the row lays out, so it owns the flow and centering; the label only sets the type. */
+[data-component="tooltip-v2-trigger"].part-time-box {
+  flex: none;
+  align-self: center;
+}
+
+[data-slot="part-time"] {
+  white-space: nowrap;
+  font-family: var(--v2-font-family-sans);
+  font-size: 11px;
+  font-weight: 440;
+  line-height: 16px;
+  letter-spacing: 0.05px;
+  color: var(--v2-text-text-faint);
+  font-variant-numeric: tabular-nums;
+  cursor: default;
+  user-select: none;
+}
+
+/* The text row floats its time so only the first line is pushed in; later lines start at the edge again. The box is
+   one body line tall and puts the label on its bottom edge, so the time's baseline reads with the text's rather than
+   hanging above it, and the float never reaches the second line. */
+[data-component="tooltip-v2-trigger"].part-time-float {
+  float: inline-start;
+  height: calc(var(--font-size-base) * 1.6);
+  align-items: flex-end;
+  margin-inline-end: 6px;
+}
+
+/* The next timeline trims the markdown's half-leading, so its first line is one 16px row. */
+[data-timeline="next"] [data-component="tooltip-v2-trigger"].part-time-float {
+  height: 16px;
+}
+
+/* A notice row is one truncating line, so its time rides that line inside an inline box: the trigger itself is a
+   block-level flex, which would otherwise push the label onto a second line. */
+[data-slot="notice-time"] {
+  display: inline-block;
+  vertical-align: bottom;
+  margin-inline-end: 6px;
+}
+
+/* A first block that cannot share a line with the float (code, table, list, quote, image, diagram, raw HTML) gets a
+   line above instead of being pushed in. Prose keeps the inline float. */
+[data-component="text-part"]:is(
+    :not(
+        :has(
+          > [data-slot="text-part-body"] > [data-component="markdown"] > [data-markdown-block]:first-child
+            > :is(p, h1, h2, h3, h4, h5, h6)
+        )
+      ),
+    :has(
+        > [data-slot="text-part-body"] > [data-component="markdown"] > [data-markdown-block]:first-child
+          > p:only-child > img:only-child
+      )
+  )
+  [data-component="tooltip-v2-trigger"].part-time-float {
+  float: none;
+  display: block;
+  width: fit-content;
+  /* No text line to center on here: the label keeps its own one-line box so it adds no extra gap above the block. */
+  height: 16px;
+  margin-inline-end: 0;
+  margin-bottom: 2px;
+}
+
+/* RTL prose in an LTR UI: the float follows the markdown's own resolved direction. */
+[data-component="text-part"]:has(> [data-slot="text-part-body"] > [data-component="markdown"]:dir(rtl))
+  [data-component="tooltip-v2-trigger"].part-time-float {
+  float: inline-end;
+}
+
 [data-slot="text-part-completed-at"]:focus-visible,
 [data-slot="user-message-time"]:focus-visible {
   outline: 1px solid var(--v2-text-text-accent);

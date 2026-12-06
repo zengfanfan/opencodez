@@ -2,6 +2,7 @@ import { useI18n } from "@opencode/ui/context/i18n"
 import { createMemo, Match, Show, Switch, type Component } from "solid-js"
 import { Dynamic } from "solid-js/web"
 import { GenericTool } from "../../components/basic-tool"
+import { PartTime } from "../../components/part-time"
 import { useData } from "../../context"
 import { stoppedShell } from "../../tools/run-machine"
 import {
@@ -78,7 +79,8 @@ export function ToolDisplay(props: ToolProps & { id: string; error?: string; sto
             {(error) => {
               if (props.tool === "question" && error().replace("Error: ", "").includes("dismissed this question")) {
                 return (
-                  <div style="width: 100%; display: flex; justify-content: flex-end;">
+                  <div style="width: 100%; display: flex; align-items: center; justify-content: flex-end; gap: 8px;">
+                    <PartTime time={props.time} />
                     <span class="text-13-regular text-v2-text-text-faint cursor-default">
                       {i18n.t("ui.messagePart.questions.dismissed")}
                     </span>
@@ -90,6 +92,7 @@ export function ToolDisplay(props: ToolProps & { id: string; error?: string; sto
                 <ErrorCard
                   tool={props.tool}
                   error={error()}
+                  time={props.time}
                   defaultOpen={props.defaultOpen}
                   open={props.open}
                   onOpenChange={props.onOpenChange}

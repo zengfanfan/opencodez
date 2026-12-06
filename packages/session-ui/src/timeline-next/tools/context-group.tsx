@@ -27,6 +27,7 @@ import {
 import { TimelineEventRow } from "../event-row"
 import { launchKeys, summarizeShells, toolEvent, verbKeys, workKey, type TimelineEvent } from "../events"
 import { toolRule, toolStopped, type ToolMode } from "../rules"
+import type { TimelineTimeLabel } from "../../timeline/time-label"
 import { FileGroup } from "./file-group"
 import { ThoughtRow } from "./thought"
 import { ToolDisplay } from "./tool-display"
@@ -44,6 +45,8 @@ type WorkRun = { type: "work"; id: string; events: TimelineEvent[] }
  */
 export function ContextGroup(props: {
   parts: ActivityGroupPart[]
+  time?: TimelineTimeLabel
+  partTime?: (partID: string) => TimelineTimeLabel | undefined
   open: boolean
   onOpenChange: (open: boolean) => void
   onSizeChange?: () => void
@@ -157,6 +160,7 @@ export function ContextGroup(props: {
                 id={part.id}
                 content={part}
                 streaming={part.streaming ?? false}
+                time={props.partTime?.(part.id)}
                 defaultOpen={props.reasoningDefaultOpen}
                 open={props.reasoningOpen?.(part.id)}
                 onOpenChange={(open) => props.onReasoningOpenChange?.(part.id, open)}
@@ -190,6 +194,7 @@ export function ContextGroup(props: {
             status="completed"
             compact
             hasContent
+            time={props.time}
             allowOpenWhilePending
             open={props.open}
             onOpenChange={change}
