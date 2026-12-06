@@ -628,11 +628,13 @@ test("shows a background subagent's outcome as its own row where it finished", a
     messageUpdated(completedAssistantInfo(after)),
   ])
 
-  // The outcome sits between the work before and after it instead of folding into either group.
+  // The outcome sits between the work before and after it instead of folding into either group. Its own row leads
+  // with the report's start time, like every other timed row.
   const notice = page.locator('[data-slot="session-timeline-notice"]')
   await expect(page.getByText(/Used\s*1\s*Read$/).or(notice)).toHaveText([
     /Used\s*1\s*Read$/,
-    /^Explore finished · Map the inbox$/,
+    // The label may carry a date when the report lands on an earlier day than the opener.
+    /^(?:\w{3} \d{1,2} )?\d{2}:\d{2}Explore finished · Map the inbox$/,
     /Used\s*1\s*Read$/,
   ])
   await expect(notice).toHaveAttribute("data-outcome", "completed")
