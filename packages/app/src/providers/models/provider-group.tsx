@@ -1,11 +1,12 @@
 import { Badge } from "@opencode/ui/badge"
+import { Key } from "@solid-primitives/keyed"
 import { Icon } from "@opencode/ui/icon"
 import { IconButton } from "@opencode/ui/icon-button"
 import { iconNames, type IconName } from "@opencode/ui/icons/provider"
 import { Menu } from "@opencode/ui/menu"
 import { ProviderIcon } from "@opencode/ui/provider-icon"
-import type { JSX } from "solid-js"
-import { createMemo, For, Match, Show, Switch } from "solid-js"
+import type { Accessor, JSX } from "solid-js"
+import { createMemo, Match, Show, Switch } from "solid-js"
 import { consoleProviderGroup, consoleProviderName } from "@/providers/catalog/console"
 import { OpenCodeLogo } from "@/providers/opencode-logo"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -60,7 +61,7 @@ export function ProviderModelSections<T extends ModelItem>(props: {
   expanded: (key: string) => boolean
   disabled: boolean
   onExpandedChange: (key: string, expanded: boolean) => void
-  rows: (items: T[]) => JSX.Element
+  rows: (items: Accessor<T[]>) => JSX.Element
   /** Trailing control in a direct provider's header. */
   action?: (group: ModelGroup<T>) => JSX.Element
   /** Shows direct providers as cards like the Console's providers, instead of section headers. */
@@ -69,6 +70,7 @@ export function ProviderModelSections<T extends ModelItem>(props: {
   ref?: (providerID: string, element: HTMLElement) => void
 }) {
   type Section = {
+    key: string
     group?: ModelGroup<T>
     managed?: { group: NonNullable<ReturnType<typeof consoleModelGroup<T>>>; providers: ModelGroup<T>[] }
   }
@@ -80,15 +82,15 @@ export function ProviderModelSections<T extends ModelItem>(props: {
     const ids = new Set(managed?.providers.map((provider) => provider.id))
     const nested = props.groups.filter((group) => ids.has(group.category))
 
-    if (!managed || nested.length === 0) return props.groups.map((group) => ({ group }))
+    if (!managed || nested.length === 0) return props.groups.map((group) => ({ key: group.category, group }))
     const first = props.groups.findIndex((group) => ids.has(group.category))
 
     return props.groups.flatMap<Section>((group, index) => {
-      if (!ids.has(group.category)) return [{ group }]
+      if (!ids.has(group.category)) return [{ key: group.category, group }]
 
       if (index !== first) return []
 
-      return [{ managed: { group: managed, providers: nested } }]
+      return [{ key: CONSOLE_GROUP_KEY, managed: { group: managed, providers: nested } }]
     })
   })
 
@@ -122,13 +124,14 @@ export function ProviderModelSections<T extends ModelItem>(props: {
     )
   }
 
+  // Refreshes replace the catalog objects. Preserve sections and pass reactive rows so their controls stay mounted.
   return (
-    <For each={sections()}>
+    <Key each={sections()} by="key">
       {(section) => (
         <Show
-          when={section.managed}
+          when={section().managed}
           fallback={
-            <Show when={section.group}>
+            <Show when={section().group}>
               {(group) => (
                 <Show
                   when={props.cards}
@@ -145,7 +148,7 @@ export function ProviderModelSections<T extends ModelItem>(props: {
                         title={name(group())}
                         action={props.action?.(group())}
                       />
-                      <Show when={props.expanded(group().category)}>{props.rows(group().items)}</Show>
+                      <Show when={props.expanded(group().category)}>{props.rows(() => group().items)}</Show>
                     </section>
                   }
                 >
@@ -162,7 +165,7 @@ export function ProviderModelSections<T extends ModelItem>(props: {
                     }
                     onExpandedChange={(value) => props.onExpandedChange(group().category, value)}
                   >
-                    {props.rows(group().items)}
+                    {props.rows(() => group().items)}
                   </ProviderModelGroup>
                 </Show>
               )}
@@ -193,32 +196,32 @@ export function ProviderModelSections<T extends ModelItem>(props: {
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => props.onExpandedChange(CONSOLE_GROUP_KEY, false)}
                   />
-                  <For each={managed().providers}>
+                  <Key each={managed().providers} by="category">
                     {(group) => (
                       <ProviderModelGroup
-                        ref={(element) => props.ref?.(group.category, element)}
-                        provider={group.items[0].provider}
-                        name={consoleProviderName(managed().group, group.items[0].provider.name)}
-                        expanded={props.expanded(group.category)}
+                        ref={(element) => props.ref?.(group().category, element)}
+                        provider={group().items[0].provider}
+                        name={consoleProviderName(managed().group, group().items[0].provider.name)}
+                        expanded={props.expanded(group().category)}
                         disabled={props.disabled}
                         onSetVisibility={
                           props.onSetVisibility
-                            ? (visible) => props.onSetVisibility?.(group.category, visible)
+                            ? (visible) => props.onSetVisibility?.(group().category, visible)
                             : undefined
                         }
-                        onExpandedChange={(value) => props.onExpandedChange(group.category, value)}
+                        onExpandedChange={(value) => props.onExpandedChange(group().category, value)}
                       >
-                        {props.rows(group.items)}
+                        {props.rows(() => group().items)}
                       </ProviderModelGroup>
                     )}
-                  </For>
+                  </Key>
                 </div>
               </Show>
             </section>
           )}
         </Show>
       )}
-    </For>
+    </Key>
   )
 }
 

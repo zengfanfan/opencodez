@@ -255,6 +255,9 @@ function createSync() {
     has(key: string) {
       return state.has(key)
     },
+    keys(prefix: string) {
+      return [...state.keys()].filter((key) => key.startsWith(prefix)).map((key) => key.slice(prefix.length))
+    },
     pending(key: string) {
       const active = state.get(key)
       return active !== undefined && active !== true
@@ -1396,6 +1399,17 @@ export function createData(config: CreateDataInput) {
         if (active)
           refresh(() => Promise.all([result.location.model.sync(location), result.location.provider.sync(location)]))
       })
+      return
+    }
+
+    if (event.type === "model.updated" && !event.location) {
+      // Switches belong to the server. Refresh model catalogs already loaded or loading in this client.
+      const keys = new Set([...Object.keys(store.location), ...sync.keys("location.model:")])
+      for (const key of keys) {
+        // SAFETY: store and sync both serialize these keys with locationKey.
+        const [directory, workspaceID] = JSON.parse(key) as [string, string | null]
+        refreshLocation("model", result.location.model, { directory, workspaceID: workspaceID ?? undefined })
+      }
       return
     }
 

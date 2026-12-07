@@ -32,6 +32,7 @@ import { InstructionDiscovery } from "@opencode/core/instruction-discovery"
 import { LocationServiceMap } from "@opencode/core/location-service-map"
 import { LocationActivity } from "@opencode/core/location-activity"
 import { ModelsDev } from "@opencode/core/models-dev"
+import { ModelEnablement } from "@opencode/core/model-enablement"
 import { SessionRestart } from "@opencode/core/session/execution/restart"
 import { Automation } from "@opencode/core/automation"
 import { PluginUpdate } from "@opencode/core/plugin/update"
@@ -63,6 +64,7 @@ const applicationServiceNodes = [
   FSUtil.node,
   Database.node,
   KV.node,
+  ModelEnablement.node,
   Bus.node,
   // Before the jobs and sessions, so they are released after them: a shutdown's interrupted shell calls and jobs
   // still reach the daemon to stop their commands, and a command being created never falls back to spawning.

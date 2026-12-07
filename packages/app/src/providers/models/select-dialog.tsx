@@ -293,7 +293,7 @@ const ModelList: Component<{
               expanded={expanded}
               disabled={store.search.length > 0}
               onExpandedChange={(key, value) => setStore("collapsed", key, !value)}
-              rows={(items) => <ModelRows items={items} mobile={props.mobile} />}
+              rows={(items) => <ModelRows items={items()} mobile={props.mobile} />}
             />
           </Show>
         </div>

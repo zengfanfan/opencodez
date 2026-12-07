@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import type { ConfigEntry, OpenCodeEvent, SessionMessageInfo, WorktreeDirectory } from "@opencode/client/promise"
-import { NO_PROVIDER, REMOTE_SERVER, SERVER, holdRoute, project, seed, session } from "../utils/app"
+import { NO_PROVIDER, REMOTE_SERVER, SERVER, holdRoute, project, provider, seed, session } from "../utils/app"
 import { mockMissingLocation, mockOpenCodeServer } from "../utils/mock-server"
 import { mockRemoteServer, mockWorkspace, openSession, openSettings, type WorkspaceInput } from "../utils/workspace"
 import { CONSOLE_URL, consoleGateway, consoleSignIn } from "../utils/console"
@@ -2509,6 +2509,40 @@ test("providers: switching Console accounts keeps the list until the new workspa
   await expect(page.getByText("OpenCode Console account switched")).toBeVisible()
   await expect(trigger).toHaveText("Anomaly")
   await expect(connected).not.toHaveAttribute("data-flashed")
+})
+
+test("models: keeps a switch mounted through rapid changes in Settings", async ({ page }) => {
+  const { settings } = await open(page, {
+    provider: provider({ id: "rapid-model", name: "Rapid Model", cost: { input: 1, output: 1 } }),
+  })
+  await settings.getByRole("tab", { name: "Models", exact: true }).click()
+  const toggle = settings.getByRole("switch", { name: "Rapid Model", exact: true })
+  await expect(toggle).toBeChecked()
+  const control = toggle.locator("..").locator('[data-slot="switch-control"]')
+  const original = await control.elementHandle()
+  const writes = await holdRoute(page, (url) => url.pathname === "/api/experimental/model/enablement", {
+    method: "PATCH",
+  })
+  try {
+    await control.click()
+    await writes.arrived
+    await expect(toggle).not.toBeChecked()
+    await control.click()
+    await expect(toggle).toBeChecked()
+    expect(await original.evaluate((element) => element.isConnected)).toBe(true)
+
+    const enabled = page.waitForResponse((response) =>
+      new URL(response.url()).pathname === "/api/experimental/model/enablement" &&
+      response.request().method() === "PATCH" &&
+      response.request().postDataJSON()?.changes[0]?.disabled === false,
+    )
+    writes.release()
+    expect((await enabled).status()).toBe(204)
+    await expect(toggle).toBeChecked()
+    expect(await original.evaluate((element) => element.isConnected)).toBe(true)
+  } finally {
+    writes.release()
+  }
 })
 
 test("models: a Console provider picked on Providers opens its collapsed group, then the search types normally", async ({

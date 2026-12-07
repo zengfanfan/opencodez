@@ -1,13 +1,14 @@
 import { Button } from "@opencode/ui/button"
+import { Key } from "@solid-primitives/keyed"
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { Icon } from "@opencode/ui/icon"
 import { Switch } from "@opencode/ui/switch"
 import { TextInput } from "@opencode/ui/text-input"
 import { useFilteredList } from "@opencode/ui/hooks"
-import { createMemo, For, Show, type Component } from "solid-js"
+import { createMemo, Show, type Component } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useLocal } from "@/providers/models/selection"
-import { useManagedModels, type ManagedModel } from "@/providers/models/enablement"
+import { modelKey, useManagedModels, type ManagedModel } from "@/providers/models/enablement"
 import { popularProviders } from "@/providers/catalog/providers"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useDialog } from "@opencode/ui/context/dialog"
@@ -84,24 +85,24 @@ export const DialogManageModels: Component = () => {
 
     return (
       <div class="manage-models-rows">
-        <For each={props.items}>
+        <Key each={props.items} by={modelKey}>
           {(item) => (
             <div
               class="search-list-row"
               onMouseDown={(event) => event.preventDefault()}
-              onClick={() => setModelVisibility(item, !shown(item))}
+              onClick={() => setModelVisibility(item(), !shown(item()))}
             >
               <div class="search-list-row-text">
-                <span class="search-list-title">{item.name}</span>
+                <span class="search-list-title">{item().name}</span>
               </div>
               <div class="search-list-trailing" onClick={(event) => event.stopPropagation()}>
-                <Switch checked={shown(item)} onChange={(checked) => setModelVisibility(item, checked)} hideLabel>
-                  {item.name}
+                <Switch checked={shown(item())} onChange={(checked) => setModelVisibility(item(), checked)} hideLabel>
+                  {item().name}
                 </Switch>
               </div>
             </div>
           )}
-        </For>
+        </Key>
       </div>
     )
   }
@@ -142,7 +143,7 @@ export const DialogManageModels: Component = () => {
         <div data-slot="manage-models-scroll" class="relative min-h-0 flex-1">
           <div class="settings-panel settings-models">
             <Show
-              when={!list.grouped.loading}
+              when={managedModels.ready() && !list.grouped.loading}
               fallback={
                 <div class="settings-models-status">
                   {language.t("common.loading")}
@@ -169,7 +170,7 @@ export const DialogManageModels: Component = () => {
                   onExpandedChange={(key, value) => setStore("collapsed", key, !value)}
                   onSetVisibility={setProviderVisibility}
                   cards
-                  rows={(items) => <ModelRows items={items} />}
+                  rows={(items) => <ModelRows items={items()} />}
                 />
               </Show>
             </Show>

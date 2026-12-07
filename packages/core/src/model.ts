@@ -1,10 +1,10 @@
 import { Model } from "@opencode/schema/model"
 import { Provider } from "./provider.js"
 import type { DeepMutable } from "./schema.js"
-import { Context, Effect, Layer, Option, Schema, Stream } from "effect"
+import { Context, Effect, Layer, Stream } from "effect"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
 import { Bus } from "./bus.js"
-import { KV } from "./kv.js"
+import { ModelEnablement } from "./model-enablement.js"
 import { State } from "./state.js"
 import { Location } from "./location.js"
 import { freeze } from "immer"
@@ -87,19 +87,10 @@ export interface Interface extends State.Transformable<Editor> {
   readonly available: (types?: readonly Model.Type[], includeDisabled?: boolean) => Effect.Effect<readonly Info[]>
   readonly default: () => Effect.Effect<Info | undefined>
   readonly small: (providerID: Provider.ID) => Effect.Effect<Info | undefined>
-  /**
-   * The models the user switched off in Settings. Stored beside the config, not in it: the choice belongs to the user,
-   * and a write here republishes the catalog without touching `config.updated`.
-   */
-  readonly disabled: () => Effect.Effect<ReadonlySet<string>>
-  /** Replaces the switched-off set. A failed write is logged and leaves the in-memory value, as the caller sees it. */
-  readonly setDisabled: (keys: ReadonlySet<string>) => Effect.Effect<void>
+  readonly setEnablement: (changes: readonly ModelEnablement.Change[]) => Effect.Effect<void>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/Model") {}
-
-/** Where the user's switched-off models live: beside the config, so a switch never edits `opencode.jsonc`. */
-export const disabledKey = "models:disabled"
 
 /** One model's key in the switched-off set. */
 export const disabledKeyFor = (providerID: string, modelID: string) => `${providerID}:${modelID}`
@@ -115,15 +106,8 @@ const layer = Layer.effect(
     const providers = yield* Provider.Service
     const bus = yield* Bus.Service
     const location = yield* Location.Service
-    const kv = yield* KV.Service
+    const enablement = yield* ModelEnablement.Service
     const disableFree = ["1", "true"].includes(process.env.OPENCODE_DISABLE_FREE_MODELS?.toLowerCase() ?? "")
-    // The user's switched-off models, kept in the key-value store so a switch never edits a config file. Read once per
-    // catalog build; `setDisabled` updates it before the rebuild that applies it.
-    const decodeDisabled = Schema.decodeUnknownOption(Schema.Array(Schema.String))
-    const readDisabled = kv
-      .get(disabledKey)
-      .pipe(Effect.map((value) => new Set(Option.getOrElse(decodeDisabled(value), (): string[] => []))))
-    let switched: ReadonlySet<string> = yield* readDisabled
     let input: Provider.Snapshot | undefined
     const state: State.Interface<Data, Editor> = State.create<Data, Editor>({
       name: "model",
@@ -210,6 +194,7 @@ const layer = Layer.effect(
           byProvider: ReadonlyMap<Provider.ID, ReadonlyMap<ID, Info>>
         }
       | undefined
+    let cachedChoices: ReturnType<typeof enablement.choices> | undefined
     // An unedited model keeps its shared definition object across rebuilds, so its merged output is reusable.
     const merged = new WeakMap<Info, { provider: Provider.Info | undefined; model: Info }>()
     const read = Effect.fn("Model.snapshot")(function* () {
@@ -220,10 +205,11 @@ const layer = Layer.effect(
           state.invalidate()
         }
         const data = state.get()
-        if (cached?.data === data) return cached
+        if (cached?.data === data && cachedChoices === enablement.choices()) return cached
         // A failed model transform can remove its plugin's provider/integration registrations.
         // Re-materialize from the surviving inputs, not from the failed candidate's seed.
         if (current !== (yield* providers.snapshot())) continue
+        const choices = enablement.choices()
         const byProvider = new Map(
           Array.from(data.models, ([providerID, models]) => {
             const provider = current.records.get(providerID)?.provider
@@ -260,13 +246,13 @@ const layer = Layer.effect(
             byProvider.get(providerID)?.forEach((model, id, models) => {
               if (!model.cost.some((cost) => cost.input > 0)) models.delete(id)
             })
-        // The user's choice is applied last so it covers a model any earlier transform re-enabled. A model the server
-        // cannot use stays unusable whatever this list says, which the `enabled` filter below enforces.
-        if (switched.size)
+        // Overrides apply only to the user's switch. The server's separate `enabled` rules still decide usability.
+        if (choices.size)
           byProvider.forEach((models, providerID) =>
             models.forEach((model, id) => {
-              if (!switched.has(disabledKeyFor(providerID, id))) return
-              models.set(id, { ...model, disabled: true })
+              const disabled = choices.get(disabledKeyFor(providerID, id))
+              if (disabled === undefined || disabled === (model.disabled ?? false)) return
+              models.set(id, { ...model, disabled })
             }),
           )
         // Non-chat models (image, decision…) only show up when listed by type, so nothing that
@@ -283,6 +269,7 @@ const layer = Layer.effect(
           .flatMap((models) => Array.from(models.values()))
           .sort((left, right) => right.time.released - left.time.released)
         other.forEach((models) => models.sort((left, right) => right.time.released - left.time.released))
+        cachedChoices = choices
         cached = freeze(
           {
             data,
@@ -365,23 +352,7 @@ const layer = Layer.effect(
           (family) => models.find((model) => model.family === family) ?? [],
         )[0]
       }),
-      // The snapshot this process has applied, not a database read: a write lands here before it reaches the disk.
-      disabled: () => Effect.succeed(switched),
-      setDisabled: Effect.fn("Model.setDisabled")(function* (keys) {
-        // The caller returns at once: the switch has already moved in this process's snapshot, and nobody clicks twice
-        // because a database write is still running. Persisting and announcing happen in the background, in that order,
-        // so a reader notified of the change always finds the new list already stored.
-        switched = keys
-        cached = undefined
-        yield* Effect.gen(function* () {
-          yield* kv.set(disabledKey, [...keys])
-          yield* bus.publish(
-            Model.Event.Updated,
-            {},
-            { location: { directory: location.directory, workspaceID: location.workspaceID } },
-          )
-        }).pipe(Effect.forkChild, Effect.asVoid)
-      }),
+      setEnablement: enablement.update,
     })
   }),
 )
@@ -389,7 +360,7 @@ const layer = Layer.effect(
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [Provider.node, Bus.node, Location.node, KV.node],
+  deps: [Provider.node, Bus.node, Location.node, ModelEnablement.node],
 })
 
 // Signed out, only free OpenCode models are enabled. Clients default to the first available model, so keep

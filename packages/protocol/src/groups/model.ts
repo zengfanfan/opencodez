@@ -50,16 +50,19 @@ export const ModelGroup = HttpApiGroup.make("server.model")
   )
   .add(
     HttpApiEndpoint.patch("model.enablement", "/api/experimental/model/enablement", {
-      payload: Schema.Struct({ disabled: Schema.Array(Schema.String) }),
+      query: LocationQuery,
+      payload: Schema.Struct({ changes: Schema.Array(Schema.Struct({ key: Schema.String, disabled: Schema.Boolean })) }),
       success: HttpApiSchema.NoContent,
-    }).annotateMerge(
-      OpenApi.annotations({
-        identifier: "experimental.model.enablement",
-        summary: "Switch models off",
-        description:
-          "Replace the set of models the user switched off, written as `providerID:modelID`. Stored beside the configuration, not in it, so the model catalog changes without a config update.",
-      }),
-    ),
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.model.enablement",
+          summary: "Update model switches",
+          description:
+            "Experimental: may change without compatibility guarantees. Apply changes to the listed `providerID:modelID` keys across this server, preserving the switches for all other models. The configuration file is not edited.",
+        }),
+      ),
   )
   .annotateMerge(
     OpenApi.annotations({

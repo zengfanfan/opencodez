@@ -48,7 +48,7 @@ const layer = Layer.effect(
     // Reads are memory-first: the table is small and read on hot paths (a plugin's state, the search provider, the
     // model list), so a database round trip per read is wasted work. Writes reach the database before returning, so a
     // caller that writes and then reads through another connection finds the value; a caller that must not wait for
-    // the disk runs the whole write in the background instead (see `Model.setDisabled`). A failed write is logged and
+    // the disk runs the whole write in the background instead (see `ModelEnablement`). A failed write is logged and
     // leaves the value in memory, which is what the caller already sees.
     const persist = (key: string, value: Value | undefined): Effect.Effect<void> =>
       Effect.suspend(() =>
@@ -86,7 +86,7 @@ const layer = Layer.effect(
       }),
       scan: Effect.fn("KV.scan")(function* (options) {
         // A scan reads a whole range, so it goes to the database and ignores the per-key cache. A write that this
-        // process moved to the background (see `Model.setDisabled`) is therefore not visible here until it lands.
+        // process moved to the background (see `ModelEnablement`) is therefore not visible here until it lands.
         const limit = Number.isNaN(options.limit) ? 100 : Math.min(Math.max(Math.floor(options.limit ?? 100), 1), 1000)
         const end = prefixEnd(options.prefix)
         const rows = yield* db

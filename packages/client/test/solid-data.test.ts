@@ -996,8 +996,8 @@ test("refreshes global credential events across every loaded location", async ()
   }
 })
 
-for (const resource of ["provider", "model"] as const) {
-  test(`refreshes ${resource} values only at the location named by ${resource}.updated`, async () => {
+for (const [resource, scope] of [["provider", "location"], ["model", "location"], ["model", "server"]] as const) {
+  test(`refreshes ${resource} values for the ${scope} named by ${resource}.updated`, async () => {
     const listeners = new Set<Parameters<CreateDataInput["event"]["listen"]>[0]>()
     const requests: URL[] = []
     const current = { name: "Before" }
@@ -1053,19 +1053,20 @@ for (const resource of ["provider", "model"] as const) {
         id: `evt_${resource}_updated`,
         created: 1,
         type: `${resource}.updated`,
-        location: project,
+        ...(scope === "location" ? { location: project } : {}),
         data: {},
       }
       listeners.forEach((listener) => listener({ name: event.type, details: event }))
 
       await wait(() => setup.data.location[resource].list(project)?.[0]?.name === "After")
-      expect(requests.map((url) => [url.pathname, url.searchParams.get("location[directory]")])).toEqual([
-        [`/api/${resource}`, "/project"],
-      ])
+      if (scope === "server") await wait(() => setup.data.location[resource].list(other)?.[0]?.name === "After")
+      const directories = scope === "server" ? ["/other", "/project"] : ["/project"]
+      expect(requests.map((url) => [url.pathname, url.searchParams.get("location[directory]")]).sort()).toEqual(
+        directories.map((directory) => [`/api/${resource}`, directory]),
+      )
       expect(setup.data.location[unaffected].list(project)).toBe(untouchedResource)
-      expect(setup.data.location[resource].list(other)).toBe(untouchedLocation)
       expect(setup.data.location[unaffected].list(project)?.[0]?.name).toBe("Before")
-      expect(setup.data.location[resource].list(other)?.[0]?.name).toBe("Before")
+      if (scope === "location") expect(setup.data.location[resource].list(other)).toBe(untouchedLocation)
     } finally {
       setup.dispose()
     }

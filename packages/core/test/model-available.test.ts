@@ -61,41 +61,18 @@ it.effect("switches a model off through the store, and back on, without a config
       Model.ID.make("muted"),
     ])
 
-    yield* models.setDisabled(new Set([Model.disabledKeyFor("other", "muted")]))
+    const key = Model.disabledKeyFor("other", "muted")
+    yield* models.setEnablement([{ key, disabled: true }])
 
     // The picker drops it at once, and Settings still lists it so the switch can turn it back on.
     expect((yield* models.available()).map((model) => model.id)).toEqual([Model.ID.make("kept")])
     expect(yield* models.available(undefined, true)).toContainEqual(
       expect.objectContaining({ id: "muted", enabled: true, disabled: true }),
     )
-    expect(yield* models.disabled()).toEqual(new Set([Model.disabledKeyFor("other", "muted")]))
-
-    yield* models.setDisabled(new Set())
+    yield* models.setEnablement([{ key, disabled: false }])
     expect((yield* models.available()).map((model) => model.id).sort()).toEqual([
       Model.ID.make("kept"),
       Model.ID.make("muted"),
     ])
-  }),
-)
-
-it.effect("returns from a switch before the write reaches the database, and announces after it does", () =>
-  Effect.gen(function* () {
-    const catalog = yield* Provider.Service
-    const models = yield* Model.Service
-    yield* catalog.transform((editor) => {
-      editor.update(Provider.ID.make("other"), (provider) => {
-        provider.activation = "enabled"
-      })
-      editor.models.update(Provider.ID.make("other"), Model.ID.make("muted"), (model) => {
-        model.cost = cost
-      })
-    })
-    const key = Model.disabledKeyFor("other", "muted")
-
-    // The call must come back with the switch already moved, without waiting for the row to be written.
-    yield* models.setDisabled(new Set([key]))
-    expect(yield* models.available()).not.toContainEqual(expect.objectContaining({ id: "muted" }))
-    // Applying the list is the caller-visible part; it must not depend on the background write having finished.
-    expect(yield* models.disabled()).toEqual(new Set([key]))
   }),
 )

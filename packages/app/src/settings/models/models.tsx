@@ -1,11 +1,11 @@
 import { useFilteredList } from "@opencode/ui/hooks"
 import { Switch } from "@opencode/ui/switch"
+import { Key } from "@solid-primitives/keyed"
 import {
   type Component,
   createEffect,
   createMemo,
   createSignal,
-  For,
   type JSX,
   onCleanup,
   Show,
@@ -15,7 +15,7 @@ import {
 import { Schema } from "effect"
 import { Persistence } from "@/runtime/persistence/schema"
 import { useLanguage } from "@/runtime/i18n/language"
-import { useManagedModels, type ManagedModel } from "@/providers/models/enablement"
+import { modelKey, useManagedModels, type ManagedModel } from "@/providers/models/enablement"
 import { useServerSDK } from "@/runtime/server/client"
 import { popularProviders } from "@/providers/catalog/providers"
 import { showToast } from "@/shell/notifications/toast"
@@ -115,26 +115,26 @@ export const SettingsModels: Component<{
   function ModelRows(props: { items: ModelItem[] }) {
     return (
       <SettingsList variant="catalog">
-        <For each={props.items}>
+        <Key each={props.items} by={modelKey}>
           {(item) => {
-            const key = { providerID: item.provider.id, modelID: item.id }
-
             // The switch is the user's own choice; a model the server cannot use is never listed here.
             return (
-              <SettingsRow title={item.name} description="">
+              <SettingsRow title={item().name} description="">
                 <div>
                   <Switch
-                    checked={!item.disabled}
-                    onChange={(value) => void write([{ ...key, disabled: !value }])}
+                    checked={!item().disabled}
+                    onChange={(value) =>
+                      void write([{ providerID: item().providerID, modelID: item().id, disabled: !value }])
+                    }
                     hideLabel
                   >
-                    {item.name}
+                    {item().name}
                   </Switch>
                 </div>
               </SettingsRow>
             )
           }}
-        </For>
+        </Key>
       </SettingsList>
     )
   }
@@ -240,7 +240,7 @@ export const SettingsModels: Component<{
 
       <div class="settings-tab-body settings-models">
         <Show
-          when={!list.grouped.loading}
+          when={managedModels.ready() && !list.grouped.loading}
           fallback={
             <div class="settings-models-status">
               {language.t("common.loading")}
@@ -275,7 +275,7 @@ export const SettingsModels: Component<{
                   if (element.isConnected) dispatch({ type: "section.ready", provider: providerID })
                 })
               }}
-              rows={(items) => <ModelRows items={items} />}
+              rows={(items) => <ModelRows items={items()} />}
             />
           </Show>
         </Show>

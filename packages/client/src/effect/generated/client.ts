@@ -932,7 +932,9 @@ const adaptGroupModel = (raw: RawClient["server.model"]) => ({
 const EndpointExperimentalModelEnablement =
   (raw: RawClient["server.model"]) => (input: ExperimentalModelEnablementInput) =>
     preserveEffect<ExperimentalModelEnablementOutput>()(
-      raw["model.enablement"]({ payload: { disabled: input["disabled"] } }).pipe(Effect.mapError(mapClientError)),
+      raw["model.enablement"]({ query: { location: input["location"] }, payload: { changes: input["changes"] } }).pipe(
+        Effect.mapError(mapClientError),
+      ),
     )
 
 const adaptGroupExperimentalModel = (raw: RawClient["server.model"]) => ({

@@ -1502,7 +1502,10 @@ export interface ModelApi<E = never> {
   readonly default: ModelDefaultOperation<E>
 }
 
-export type ExperimentalModelEnablementInput = { readonly disabled: ReadonlyArray<string> }
+export type ExperimentalModelEnablementInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly changes: ReadonlyArray<{ readonly key: string; readonly disabled: boolean }>
+}
 export type ExperimentalModelEnablementOutput = void
 export type ExperimentalModelEnablementOperation<E = never> = (
   input: ExperimentalModelEnablementInput,

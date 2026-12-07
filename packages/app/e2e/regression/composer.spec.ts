@@ -1487,6 +1487,81 @@ test("keeps focus in a dialog that replaces the model dialog and returns it to t
   await expect(editor).toHaveText("keep, me")
 })
 
+test("keeps the chat visible and remembers a model switch when Manage models reopens", async ({ page }) => {
+  const { directory, editor } = await openSession(page, {
+    name: "ComposerModelSwitch",
+    provider: provider(
+      { id: "kept", name: "Keep model", cost: { input: 1, output: 1 } },
+      { id: "muted", name: "Mute model", cost: { input: 1, output: 1 } },
+    ),
+  })
+  await editor.fill("Keep this draft")
+  const manage = page.getByRole("dialog", { name: "Manage models", exact: true })
+  const toggle = manage.getByRole("switch", { name: "Mute model", exact: true })
+  const open = async () => {
+    await page.locator('[data-component="composer"] [data-action="composer-model"]').click()
+    await page.getByRole("dialog", { name: "Select model", exact: true })
+      .getByRole("button", { name: "Manage models", exact: true })
+      .click()
+    await expect(manage).toBeVisible()
+  }
+  await open()
+  await expect(toggle).toBeChecked()
+  const control = toggle.locator("..").locator('[data-slot="switch-control"]')
+  const original = await control.elementHandle()
+  const write = await holdRoute(page, (url) => url.pathname === "/api/experimental/model/enablement", {
+    method: "PATCH",
+  })
+  const refresh = await holdRoute(page, (url) =>
+    url.pathname === "/api/model" && url.searchParams.get("includeDisabled") === "true",
+  )
+  try {
+    await control.click()
+    const request = await write.arrived
+    expect(new URL(request.url()).searchParams.get("location[directory]")).toBe(directory)
+    expect(request.postDataJSON()).toEqual({ changes: [{ key: "opencode:muted", disabled: true }] })
+    await expect(toggle).not.toBeChecked()
+    expect(await original.evaluate((element) => element.isConnected)).toBe(true)
+
+    // The next click starts before the server answers. Keep that same control under the mouse while the list reloads.
+    await control.hover()
+    await page.mouse.down()
+    try {
+      write.release()
+      const request = await refresh.arrived
+      const response = page.waitForResponse((response) => response.request() === request)
+      refresh.release()
+      await response
+      expect(await original.evaluate((element) => element.isConnected)).toBe(true)
+    } finally {
+      await page.mouse.up()
+    }
+    await expect(toggle).toBeChecked()
+
+    const thirdWrite = page.waitForResponse((response) =>
+      new URL(response.url()).pathname === "/api/experimental/model/enablement" &&
+      response.request().method() === "PATCH" &&
+      response.request().postDataJSON()?.changes[0]?.disabled === true,
+    )
+    await control.click()
+    await thirdWrite
+    await expect(toggle).toBeVisible()
+    await expect(toggle).not.toBeChecked()
+    expect(await original.evaluate((element) => element.isConnected)).toBe(true)
+    await expect(editor).toBeVisible()
+    await expect(editor).toHaveText("Keep this draft")
+  } finally {
+    write.release()
+    refresh.release()
+  }
+
+  await page.keyboard.press("Escape")
+  await expect(manage).toBeHidden()
+  await open()
+  await expect(toggle).toBeVisible()
+  await expect(toggle).not.toBeChecked()
+})
+
 test("lists OpenCode's free models in the model picker however old they are", async ({ page }) => {
   await page.clock.setFixedTime(T0)
   const year = { released: T0 - 365 * 24 * 60 * 60 * 1000 }

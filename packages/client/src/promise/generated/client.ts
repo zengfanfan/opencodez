@@ -1187,7 +1187,8 @@ export function make(options: ClientOptions) {
             {
               method: "PATCH",
               path: `/api/experimental/model/enablement`,
-              body: { disabled: input["disabled"] },
+              query: { location: input["location"] },
+              body: { changes: input["changes"] },
               successStatus: 204,
               declaredStatuses: [400, 401, 404],
               empty: true,

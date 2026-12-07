@@ -626,6 +626,7 @@ function mockHandlers(
 ) {
   const noContent = Effect.succeed(HttpApiSchema.NoContent.make())
   const configEntries = config.configEntries ?? []
+  const modelChoices = new Map<string, boolean>()
 
   // Without a persistent PTY config the mock is a server with a working daemon and no terminals, since the desktop
   // lists a session's terminals whenever its side panel renders.
@@ -826,7 +827,24 @@ function mockHandlers(
           ),
         provider: () =>
           Effect.succeed({ location: location(config), data: currentProviders(resolve(config.provider)) }),
-        model: () => Effect.succeed({ location: location(config), data: currentModels(resolve(config.provider)) }),
+        model: (ctx) =>
+          Effect.sync(() => {
+            const url = new URL(ctx.request.url, "http://localhost")
+            const includeDisabled = url.searchParams.get("includeDisabled") === "true"
+            const data = currentModels(resolve(config.provider)).flatMap((model) => {
+              const disabled = modelChoices.get(`${model.providerID}:${model.id}`) ?? false
+              if (disabled && !includeDisabled) return []
+              return [{ ...model, disabled }]
+            })
+            return { location: location(config, requestDirectory(config, ctx.request)), data }
+          }),
+        modelEnablement: (ctx) =>
+          Effect.sync(() => {
+            for (const change of ctx.payload.changes) modelChoices.set(change.key, change.disabled)
+            state.emit([
+              { id: `evt_model_updated_${crypto.randomUUID()}`, created: Date.now(), type: "model.updated", data: {} },
+            ])
+          }).pipe(Effect.andThen(noContent)),
         modelDefault: () =>
           Effect.succeed({ location: location(config), data: currentDefaultModel(resolve(config.provider)) }),
         integrationList: () =>
