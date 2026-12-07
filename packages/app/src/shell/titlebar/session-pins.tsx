@@ -3,6 +3,13 @@ import { createSimpleContext } from "@opencode/ui/context"
 import { Persist, persisted } from "@/runtime/persistence/storage"
 import { useServers, ServerConnection } from "@/runtime/server/registry"
 import {
+  moveRecentRank,
+  promoteRecentRank,
+  syncRecentRanks,
+  type RecentRankRow,
+  type RecentRanks,
+} from "./cozy-recent-ranks"
+import {
   addPin,
   dedupePins,
   recentSessionEndpoints,
@@ -13,7 +20,6 @@ import {
 import {
   applyUnpin,
   dedupePinKeys,
-  moveRecentToFront,
   normalizeCozyOrder,
   normalizeRecentOrder,
   PinsState,
@@ -30,6 +36,8 @@ import {
 
 export type SessionPins = ReturnType<typeof createSessionPins>
 
+const emptyRanks: RecentRanks = {}
+
 /**
  * The ordered pinned sessions, local to this desktop. Two routes to the same endpoint pin one session. The Cozy
  * sidebar stores its mixed project/session order in the same document so every sidebar sees one copy.
@@ -37,11 +45,12 @@ export type SessionPins = ReturnType<typeof createSessionPins>
 export function createSessionPins() {
   const servers = useServers()
 
-  const [state, setState, , ready] = persisted(
-    { ...Persist.global("sidebar.recent"), sync: true },
-    PinsState,
-    { pins: [], cozy: [], recent: [] },
-  )
+  const [state, setState, , ready] = persisted({ ...Persist.global("sidebar.recent"), sync: true }, PinsState, {
+    pins: [],
+    cozy: [],
+    recent: [],
+    recentRanks: {},
+  })
 
   const endpoints = createMemo(() => recentSessionEndpoints(servers.list, servers.ownUrl()))
 
@@ -110,15 +119,11 @@ export function createSessionPins() {
 
     const pins = dedupePins(state.pins)
     const cozy = normalizeCozyOrder(state.cozy ?? [], identity)
-    const recent = normalizeRecentOrder(state.recent ?? [], identity)
 
     const pinsChanged = pins.length !== state.pins.length || pins.some((key, index) => key !== state.pins[index])
     const cozyChanged = cozy.length !== (state.cozy?.length ?? 0) || cozy.some((key, index) => key !== state.cozy?.[index])
 
-    const recentChanged =
-      recent.length !== (state.recent?.length ?? 0) || recent.some((key, index) => key !== state.recent?.[index])
-
-    if (pinsChanged || cozyChanged || recentChanged) setState({ pins, cozy, recent })
+    if (pinsChanged || cozyChanged) setState({ pins, cozy })
   })
 
   const unpin = (server: string, sessionID: string) => {
@@ -172,22 +177,51 @@ export function createSessionPins() {
           identityOf: identity,
         }),
       ),
-    unpinSessionAt: (input: Omit<UnpinSessionAtInput, "state" | "identityOf">) =>
-      setState(
-        unpinSessionAt({
-          ...input,
-          state: { pins: state.pins, cozy: state.cozy, recent: state.recent },
-          identityOf: identity,
-        }),
-      ),
+    unpinSessionAt: (
+      input: Omit<UnpinSessionAtInput, "state" | "identityOf">,
+      anchor: string | undefined,
+      before: boolean,
+      recency: number,
+    ) => {
+      const current = state.recentRanks ?? emptyRanks
+      let ranks = anchor ? moveRecentRank(current, input.identity, anchor, before) : { ...current }
+
+      if (!anchor) promoteRecentRank(ranks, input.identity, recency, true)
+      const item = ranks[input.identity]
+
+      if (item && (item.recency ?? 0) < recency) {
+        ranks = { ...ranks, [input.identity]: { rank: item.rank, recency } }
+      }
+
+      setState({
+        ...unpinSessionAt({ ...input, state, identityOf: identity }),
+        recentRanks: ranks,
+      })
+    },
     pinProjectAt: (input: Omit<PinProjectAtInput, "state">) =>
       setState("cozy", pinProjectAt({ ...input, state: { cozy: state.cozy } }).cozy),
     cozyOrder: () => state.cozy ?? [],
     setCozyOrder: (next: readonly string[]) => setState("cozy", [...next]),
-    recentOrder: () => state.recent ?? [],
-    setRecentOrder: (next: readonly string[]) => setState("recent", [...next]),
-    moveRecentToFront: (keys: readonly string[]) =>
-      setState("recent", (current) => moveRecentToFront(current ?? [], keys)),
+    recentRanks: () => state.recentRanks ?? emptyRanks,
+    syncRecent: (rows: readonly RecentRankRow[], created: readonly RecentRankRow[], justUnpinned: ReadonlySet<string>) => {
+      const current = state.recentRanks ?? emptyRanks
+      const legacy = state.recent ?? []
+      let next = syncRecentRanks(current, normalizeRecentOrder(legacy, identity), rows, justUnpinned)
+
+      if (created.length) {
+        if (next === current) next = { ...current }
+
+        for (const item of created) promoteRecentRank(next, item.key, item.recency, true)
+      }
+
+      if (next !== current || legacy.length) setState({ recent: [], recentRanks: next })
+    },
+    moveRecent: (key: string, anchor: string, before: boolean) => {
+      const current = state.recentRanks ?? emptyRanks
+      const next = moveRecentRank(current, key, anchor, before)
+
+      if (next !== current) setState("recentRanks", next)
+    },
     appendCozy: (key: string) => setState("cozy", (current) => withCozyPin(current, key)),
     removeCozy: (key: string) => setState("cozy", (current) => withoutCozyPin(current, key)),
     /** Pins a session with its Cozy slot in one write; unpinning goes through `unpin`. */

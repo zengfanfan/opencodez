@@ -7,7 +7,6 @@ import {
   dedupePinKeys,
   insertPinGroupAt,
   insertVisible,
-  moveRecentToFront,
   normalizeCozyOrder,
   normalizeRecentOrder,
   PinsState,
@@ -76,14 +75,6 @@ describe("normalizeRecentOrder", () => {
         identity,
       ),
     ).toEqual(["sidecar\u0000ses_one", "other\u0000ses_two"])
-  })
-})
-
-describe("moveRecentToFront", () => {
-  test("moves the speaking sessions to the front and keeps the rest", () => {
-    expect(
-      moveRecentToFront(["sidecar\u0000a", "sidecar\u0000b", "sidecar\u0000c"], ["sidecar\u0000c", "sidecar\u0000a"]),
-    ).toEqual(["sidecar\u0000c", "sidecar\u0000a", "sidecar\u0000b"])
   })
 })
 
@@ -168,15 +159,11 @@ describe("pin key groups", () => {
     expect(dedupePinKeys([alias, sidecarA], identity, localCandidates, localRank)).toEqual([sidecarA])
     expect(dedupePinKeys([sidecarA, alias], identity, localCandidates, localRank)).toEqual([sidecarA])
     expect(
-      dedupePinKeys([alias, sidecarA], identity, localCandidates, (key) =>
-        key === "http://127.0.0.1:4096" ? 4 : 0,
-      ),
+      dedupePinKeys([alias, sidecarA], identity, localCandidates, (key) => (key === "http://127.0.0.1:4096" ? 4 : 0)),
     ).toEqual([sidecarA])
-    expect(
-      dedupePinKeys([alias, sidecarA], identity, localCandidates, (key) =>
-        key === "sidecar" ? 4 : 2,
-      ),
-    ).toEqual([alias])
+    expect(dedupePinKeys([alias, sidecarA], identity, localCandidates, (key) => (key === "sidecar" ? 4 : 2))).toEqual([
+      alias,
+    ])
   })
 
   test("prefers a plugin connection key over its tunnel URL in either order", () => {
@@ -329,25 +316,20 @@ describe("cross-group pin state", () => {
     ])
   })
 
-  test("unpinSessionAt removes aliases and appends to the complete recent order", () => {
+  test("unpinSessionAt removes every alias and the matching Cozy slot", () => {
     const result = unpinSessionAt({
       state: {
         pins: [alias, "sidecar\u0000B"],
         cozy: ["s:sidecar\u0000A", "p:sidecar\u0000C:/p"],
-        recent: ["sidecar\u0000C"],
       },
       server: "sidecar",
       sessionID: "A",
       identity: "sidecar\u0000A",
-      index: 2,
-      recentBase: ["sidecar\u0000C", "sidecar\u0000B"],
-      recentVisible: ["sidecar\u0000C"],
       identityOf: identity,
     })
 
     expect(result.pins).toEqual(["sidecar\u0000B"])
     expect(result.cozy).toEqual(["p:sidecar\u0000C:/p"])
-    expect(result.recent).toEqual(["sidecar\u0000C", "sidecar\u0000B", "sidecar\u0000A"])
   })
 
   test("project pin insertion and removal preserve the complete project order", () => {

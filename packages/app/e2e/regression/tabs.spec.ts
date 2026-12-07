@@ -2728,7 +2728,7 @@ test("the Cozy sidebar keeps creation order when activity changes without recenc
   await expect(rows).toHaveText([/alpha/, /beta/, /gamma/])
 })
 
-test("the Cozy sidebar appends a late-loaded older session after the stored order", async ({ page }) => {
+test("the Cozy sidebar places late-loaded rows by time and puts live creations first", async ({ page }) => {
   const workspace = await mockWorkspace(page, {
     name: "CozyLateLoad",
     project: { vcs: undefined },
@@ -2763,6 +2763,13 @@ test("the Cozy sidebar appends a late-loaded older session after the stored orde
 
   workspace.sessions.push(
     session({
+      id: "ses_cozy_late_middle",
+      title: "Late middle session",
+      directory: workspace.directory,
+      projectID: workspace.projectID,
+      time: { created: T0 + 350, updated: T0 + 350, recency: T0 + 350 },
+    }),
+    session({
       id: "ses_cozy_late_old",
       title: "Late old session",
       directory: workspace.directory,
@@ -2772,7 +2779,37 @@ test("the Cozy sidebar appends a late-loaded older session after the stored orde
   )
   await page.reload()
 
-  await expect(rows).toHaveText([/epsilon/, /delta/, /beta/, /alpha/, /gamma/, /Late old session/])
+  const expected = [/epsilon/, /delta/, /Late middle session/, /beta/, /alpha/, /gamma/, /Late old session/]
+  await expect(rows).toHaveText(expected)
+
+  const created = session({
+    id: "ses_cozy_live_new",
+    title: "Live new session",
+    directory: workspace.directory,
+    projectID: workspace.projectID,
+    // The server's timestamp can lag another connection's clock.
+    time: { created: T0 + 75, updated: T0 + 75, recency: T0 + 75 },
+  })
+
+  workspace.sessions.push(created)
+  await workspace.push([
+    {
+      id: "evt_cozy_live_new",
+      type: "session.created",
+      created: created.time.created,
+      durable: { aggregateID: created.id, seq: 1, version: 1 },
+      location: { directory: workspace.directory },
+      data: {
+        sessionID: created.id,
+        projectID: workspace.projectID,
+        location: { directory: workspace.directory },
+        slug: "live-new-session",
+        title: created.title,
+        version: "1",
+      },
+    } satisfies Extract<OpenCodeEvent, { type: "session.created" }>,
+  ])
+  await expect(rows).toHaveText([/Live new session/, ...expected])
 })
 
 test("the Cozy sidebar promotes a session after a user steer", async ({ page }) => {

@@ -32,7 +32,7 @@ export type CozyDragData =
       server: string
       sessionID: string
       projectKey: string | undefined
-      recency: number | undefined
+      recency: number
     }
   | {
       kind: "project"
@@ -113,75 +113,24 @@ function compareSessions(a: CozySession, b: CozySession) {
   return a.entry.session.id.localeCompare(b.entry.session.id)
 }
 
-/**
- * Stored Recent order first. A session missing from it is either new or was loaded late: only a recency strictly
- * newer than every stored row earns the top; older rows append after the stored order.
- */
-export function orderRecent(items: readonly CozySession[], order: readonly string[]) {
-  // Dedupe by key first, keeping the first occurrence. Endpoint aliases can produce the same key twice.
-  const unique: CozySession[] = []
-  const itemKeys = new Set<string>()
+/** Use recency as the initial order until this device has assigned integer ranks. */
+export function orderRecent(items: readonly CozySession[], ranks: readonly string[]) {
+  const unique = new Map<string, CozySession>()
 
   for (const item of items) {
-    if (itemKeys.has(item.key)) continue
-    itemKeys.add(item.key)
-    unique.push(item)
+    if (!unique.has(item.key)) unique.set(item.key, item)
   }
 
-  const itemByKey = new Map(unique.map((item) => [item.key, item] as const))
-  const kept: CozySession[] = []
-  const keptKeys = new Set<string>()
+  const ranked = ranks.flatMap((key) => {
+    const item = unique.get(key)
 
-  for (const key of order) {
-    const item = itemByKey.get(key)
+    if (!item) return []
+    unique.delete(key)
 
-    if (!item || keptKeys.has(key)) continue
-    keptKeys.add(key)
-    kept.push(item)
-  }
+    return [item]
+  })
 
-  const fresh = unique.filter((item) => !keptKeys.has(item.key)).sort(compareSessions)
-
-  const newestKept = kept.reduce(
-    (newest, item) => Math.max(newest, sessionRecency(item.entry.session)),
-    Number.NEGATIVE_INFINITY,
-  )
-
-  const top = fresh.filter((item) => sessionRecency(item.entry.session) > newestKept)
-  const tail = fresh.filter((item) => sessionRecency(item.entry.session) <= newestKept)
-
-  return [...top, ...kept, ...tail]
-}
-
-/**
- * Sessions that should move to the front: known ones whose last user prompt advanced. New or late-loaded rows are
- * placed by `orderRecent`, never persisted to the front.
- */
-export function bumpedRecent(
-  known: ReadonlySet<string>,
-  seen: ReadonlyMap<string, number>,
-  list: readonly { key: string; recency: number | undefined }[],
-) {
-  return list
-    .filter((item) => {
-      if (!known.has(item.key) || item.recency === undefined) return false
-      const previous = seen.get(item.key)
-
-      return previous !== undefined && item.recency > previous
-    })
-    .sort((a, b) => (b.recency ?? 0) - (a.recency ?? 0))
-    .map((item) => item.key)
-}
-
-/** Remembers the highest recency each row has shown, so a temporary dip cannot look like a new prompt. */
-export function rememberRecentRecency(
-  seen: Map<string, number>,
-  list: readonly { key: string; recency: number | undefined }[],
-) {
-  for (const item of list) {
-    if (item.recency === undefined) continue
-    seen.set(item.key, Math.max(seen.get(item.key) ?? item.recency, item.recency))
-  }
+  return [...ranked, ...[...unique.values()].sort(compareSessions)]
 }
 
 /** Groups sessions into pinned, per-project, and recent lists. */
@@ -193,7 +142,7 @@ export function cozyPlacement(input: {
   pinnedSessions: ReadonlySet<string>
   pinnedProjects: ReadonlySet<string>
   pinnedOrder: readonly CozyPinnedRef[]
-  recentOrder?: readonly string[]
+  recentRanks?: readonly string[]
 }): CozyView {
   const projectsByKey = new Map<CozyProjectKey, CozyProject>(
     input.projects.map((project) => [project.key, { ...project, pinned: false, sessions: [] }]),
@@ -275,7 +224,7 @@ export function cozyPlacement(input: {
   return {
     pinned: ordered,
     projects: [...partitions.values()],
-    recent: orderRecent(recent, input.recentOrder ?? []),
+    recent: orderRecent(recent, input.recentRanks ?? []),
     projectsByKey,
   }
 }

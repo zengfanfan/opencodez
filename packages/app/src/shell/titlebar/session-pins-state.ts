@@ -8,8 +8,11 @@ export const PinsState = Persistence.struct({
   // Cozy's mixed pin order: `p:` is a pinned project, `s:` is a session slot.
   // Optional so an older `{ pins }` document keeps its sessions.
   cozy: Persistence.optional(Persistence.array(Schema.String)),
-  // Cozy's Recent order, as endpoint-qualified session identities. Optional so older documents start at recency.
+  // Legacy whole-list order. Read once when initializing the integer ranks.
   recent: Persistence.optional(Persistence.array(Schema.String)),
+  recentRanks: Persistence.optional(
+    Persistence.record(Persistence.struct({ rank: Schema.Int, recency: Persistence.optional(Schema.Number) })),
+  ),
 })
 
 export type PinsState = typeof PinsState.Type
@@ -57,13 +60,6 @@ export function normalizeRecentOrder(stored: readonly string[], identity: PinIde
 
     return [next]
   })
-}
-
-/** Moves the given identities to the front, keeping their order and the rest untouched. */
-export function moveRecentToFront(order: readonly string[], keys: readonly string[]) {
-  const front = new Set(keys)
-
-  return [...keys, ...order.filter((key) => !front.has(key))]
 }
 
 /** Removes one session's slot from the mixed order. Project slots are never touched. */
@@ -272,27 +268,19 @@ export function pinSessionAt(input: PinSessionAtInput) {
 }
 
 export type UnpinSessionAtInput = {
-  state: Pick<PinsState, "pins" | "cozy" | "recent">
+  state: Pick<PinsState, "pins" | "cozy">
   server: string
   sessionID: string
   identity: string
-  index: number
-  recentBase: readonly string[]
-  recentVisible: readonly string[]
   identityOf: PinIdentity
 }
 
-/** Unpins a session and puts it at a visible Recent row or the complete recent tail. */
+/** Removes the session from both representations of the pinned list. */
 export function unpinSessionAt(input: UnpinSessionAtInput) {
   const pins = removePinByIdentity(input.state.pins, input.server, input.sessionID, input.identityOf)
   const cozy = removeCozySessionSlot(input.state.cozy, input.identity, input.identityOf)
 
-  const recent =
-    input.index >= input.recentBase.length
-      ? appendKey(input.recentBase, input.identity)
-      : insertVisible(input.recentBase, input.recentVisible, input.identity, input.index)
-
-  return { pins, cozy, recent }
+  return { pins, cozy }
 }
 
 export type PinProjectAtInput = {
