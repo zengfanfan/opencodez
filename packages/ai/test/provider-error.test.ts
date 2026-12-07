@@ -295,6 +295,37 @@ describe("provider error classification", () => {
     ])
   })
 
+  test("classifies a gateway request body timeout as retryable", () => {
+    const body =
+      '{"error":{"message":"The request body did not arrive in time.","type":"invalid_request_error","code":"invalid_request","param":null}}'
+    // 400 is what the gateway sends; mid-stream error events carry no status at all.
+    for (const input of [{ status: 400 }, {}]) {
+      const error = new AIError({
+        reason: classifyProviderFailure({ ...input, message: providerErrorMessage(body), rawBody: body }),
+      })
+      expect(error.reason._tag).toBe("ProviderInternal")
+      expect(isRetryable(error)).toBe(true)
+    }
+  })
+
+  test("keeps other invalid_request rejections non-retryable", () => {
+    const body = '{"error":{"message":"Bad max_tokens","type":"invalid_request_error","code":"invalid_request"}}'
+    const error = new AIError({
+      reason: classifyProviderFailure({ message: providerErrorMessage(body), status: 400, rawBody: body }),
+    })
+    expect(error.reason._tag).toBe("InvalidRequest")
+    expect(isRetryable(error)).toBe(false)
+  })
+
+  test("does not lift the upload timeout text out of other client statuses", () => {
+    const body = '{"error":{"message":"The request body did not arrive in time.","code":"invalid_request"}}'
+    const error = new AIError({
+      reason: classifyProviderFailure({ message: providerErrorMessage(body), status: 422, rawBody: body }),
+    })
+    expect(error.reason._tag).toBe("InvalidRequest")
+    expect(isRetryable(error)).toBe(false)
+  })
+
   test("classifies any remaining 4xx status as an invalid request", () => {
     expect(
       [400, 404, 418, 422, 451].map((status) => classifyProviderFailure({ message: `HTTP ${status}`, status })._tag),

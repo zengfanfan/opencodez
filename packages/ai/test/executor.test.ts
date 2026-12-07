@@ -536,6 +536,25 @@ describe("RequestExecutor", () => {
     }),
   )
 
+  it.effect("classifies a gateway request body timeout as retryable", () =>
+    Effect.gen(function* () {
+      const executor = yield* RequestExecutor.Service
+      const error = expectAIError(yield* executor.execute(request).pipe(Effect.flip))
+
+      // The body never reached the model, so the session must retry instead of stopping.
+      expect(error.reason).toMatchObject({ _tag: "ProviderInternal" })
+      expect(isRetryable(error)).toBe(true)
+      expect(error.message).toBe("The request body did not arrive in time.")
+    }).pipe(
+      Effect.provide(
+        fixedResponse(
+          '{"error":{"message":"The request body did not arrive in time.","type":"invalid_request_error","code":"invalid_request","param":null}}',
+          { status: 400 },
+        ),
+      ),
+    ),
+  )
+
   it.effect("does not let server codes override a 4xx rejection", () =>
     Effect.gen(function* () {
       const classify = (body: string) =>

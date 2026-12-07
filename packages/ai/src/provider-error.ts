@@ -59,6 +59,10 @@ const patterns = [
 
 const payloadPatterns = [/request entity too large/i, /payload too large/i, /request too large/i]
 
+// An edge node that stops reading a slow upload reports the timeout inside the generic invalid_request envelope. The
+// body never arrived in full, so this says nothing about the request's content, and no output exists yet to resend.
+const UPLOAD_TIMEOUT_TEXT = /request body did not arrive in time/i
+
 const exclusions = [
   /^(throttling error|service unavailable):/i,
   /rate limit/i,
@@ -270,6 +274,8 @@ export function classifyProviderFailure(input: ProviderFailure): AIError["reason
   if (
     input.status === 408 ||
     input.status === 409 ||
+    // Only 400 or a status-less mid-stream error: another client status that rejects this request keeps its verdict.
+    ((input.status === undefined || input.status === 400) && UPLOAD_TIMEOUT_TEXT.test(input.message)) ||
     (input.status !== undefined && input.status >= 500) ||
     // Server codes and phrasing only decide when no HTTP status contradicts them:
     // gateways such as OpenCode Zen substitute `server_error` for codes they do
