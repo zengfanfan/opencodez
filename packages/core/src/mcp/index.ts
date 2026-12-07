@@ -34,6 +34,7 @@ import { Flag } from "../flag.js"
 import { Form } from "../form.js"
 import { Integration } from "../integration.js"
 import { KeyedMutex } from "../effect/keyed-mutex.js"
+import { KV } from "../kv.js"
 import { Location } from "../location.js"
 import { Hash } from "@opencode/util/hash"
 import { waitForAbort } from "@opencode/util/process"
@@ -160,8 +161,8 @@ const cloneConfig = (config: Mcp.ServerConfig) => structuredClone(config) as Typ
 export interface Interface extends State.Transformable<Editor> {
   readonly servers: () => Effect.Effect<ServerInfo[]>
   readonly add: (server: ServerName | string, config: Mcp.ServerConfig) => Effect.Effect<void>
-  readonly connect: (server: ServerName | string) => Effect.Effect<void, NotFoundError>
-  readonly disconnect: (server: ServerName | string) => Effect.Effect<void, NotFoundError>
+  readonly connect: (server: ServerName | string, persist?: boolean) => Effect.Effect<void, NotFoundError>
+  readonly disconnect: (server: ServerName | string, persist?: boolean) => Effect.Effect<void, NotFoundError>
   readonly remove: (server: ServerName | string) => Effect.Effect<void, NotFoundError>
   /**
    * Attaches a client-hosted MCP server for the lifetime of the calling scope. Its tools are named after
@@ -263,6 +264,7 @@ export const layer = (options?: Options) =>
       const forms = yield* Form.Service
       const integration = yield* Integration.Service
       const credentials = yield* Credential.Service
+      const kv = yield* KV.Service
       const fetch = yield* FetchHttpClient.Fetch
       const pool = yield* McpPool.Service
       const mcpEvents = yield* Flag.enabled("mcp_events")
@@ -282,6 +284,11 @@ export const layer = (options?: Options) =>
       // Serializes lifecycle operations per server. Anything taking this lock from a connection
       // callback must stay forked: lifecycle operations close scopes while holding it, firing onClose.
       const locks = KeyedMutex.makeUnsafe<ServerName>()
+      // Identically named servers can have separate settings in different locations.
+      const preferenceKey = (name: ServerName) =>
+        `mcp:disabled:${JSON.stringify([location.workspaceID, location.directory, name])}`
+      const isDisabled = (name: ServerName, config: Mcp.ServerConfig) =>
+        kv.get(preferenceKey(name)).pipe(Effect.map((saved) => (typeof saved === "boolean" ? saved : config.disabled)))
       // Runs a requested lifecycle operation to the end even if its caller is interrupted, such as by a
       // client dropping the HTTP request. Stopped halfway, a server stays "pending" after a cancelled
       // connect, or "connected" with no connection after a cancelled disconnect. Location shutdown
@@ -699,7 +706,7 @@ export const layer = (options?: Options) =>
         entries.set(name, entry)
         yield* Effect.gen(function* () {
           yield* register(name, entry)
-          if (serverConfig.disabled) {
+          if (yield* isDisabled(name, serverConfig)) {
             entry.status = { status: "disabled" }
             yield* bus.publish(McpEvent.StatusChanged, { server: name })
             return
@@ -822,14 +829,19 @@ export const layer = (options?: Options) =>
         if (!booted) {
           booted = true
           const started = yield* Clock.currentTimeMillis
-          for (const [name, server] of servers) {
-            entries.set(name, makeEntry(name, server, started))
-          }
+          const initial = yield* Effect.forEach(servers, ([name, server]) =>
+            isDisabled(name, server).pipe(Effect.map((disabled) => ({ name, server, disabled }))),
+          )
+          const startup = initial.map(({ name, server, disabled }) => {
+            const entry = makeEntry(name, server, started)
+            entries.set(name, entry)
+            return { name, entry, disabled }
+          })
           yield* Effect.forEach(entries, ([name, entry]) => register(name, entry), { discard: true })
 
           // Initial connections stay asynchronous so one slow server does not block Location startup.
-          for (const [name, entry] of entries) {
-            if (entry.config.disabled) {
+          for (const { name, entry, disabled } of startup) {
+            if (disabled) {
               entry.status = { status: "disabled" }
               entry.startup.openUnsafe()
               yield* bus.publish(McpEvent.StatusChanged, { server: name })
@@ -925,21 +937,23 @@ export const layer = (options?: Options) =>
           overrides.set(name, config)
           yield* state.reload()
         }),
-        connect: Effect.fn("MCP.connect")(function* (server) {
+        connect: Effect.fn("MCP.connect")(function* (server, persist) {
           const name = ServerName.make(server)
           yield* transition(
             Effect.gen(function* () {
               const entry = yield* requireServer(name)
+              if (persist) yield* kv.set(preferenceKey(name), false)
               yield* entry.connection.stop
               yield* entry.connection.start
             }).pipe(locks.withLock(name)),
           )
         }),
-        disconnect: Effect.fn("MCP.disconnect")(function* (server) {
+        disconnect: Effect.fn("MCP.disconnect")(function* (server, persist) {
           const name = ServerName.make(server)
           yield* transition(
             Effect.gen(function* () {
               const entry = yield* requireServer(name)
+              if (persist) yield* kv.set(preferenceKey(name), true)
               yield* entry.connection.stop
               entry.status = { status: "disabled" }
               yield* bus.publish(McpEvent.StatusChanged, { server: name })
@@ -1138,6 +1152,7 @@ export function configured(options?: Options) {
       Form.node,
       Integration.node,
       Credential.node,
+      KV.node,
       httpFetch,
       McpPool.node,
     ],

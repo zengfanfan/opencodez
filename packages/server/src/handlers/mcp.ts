@@ -50,7 +50,7 @@ export const McpHandler = HttpApiBuilder.group(Api, "server.mcp", (handlers) =>
         "mcp.connect",
         Effect.fn(function* (ctx) {
           const service = yield* Mcp.Service
-          yield* notFound(service.connect(ctx.params.server))
+          yield* notFound(service.connect(ctx.params.server, ctx.query.persist))
           return HttpApiSchema.NoContent.make()
         }),
       )
@@ -58,7 +58,7 @@ export const McpHandler = HttpApiBuilder.group(Api, "server.mcp", (handlers) =>
         "mcp.disconnect",
         Effect.fn(function* (ctx) {
           const service = yield* Mcp.Service
-          yield* notFound(service.disconnect(ctx.params.server))
+          yield* notFound(service.disconnect(ctx.params.server, ctx.query.persist))
           return HttpApiSchema.NoContent.make()
         }),
       )

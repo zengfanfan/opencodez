@@ -221,10 +221,11 @@ function createMcpController(
 
     if (!found) return { type: "toggle.succeeded", name, attempt }
 
-    if (!effect.enabled) await api.experimental.mcp.disconnect({ server: name, location: ref }, { signal })
+    const request = { server: name, location: ref, persist: true }
 
-    if (effect.enabled && found.status.status !== "needs_auth")
-      await api.experimental.mcp.connect({ server: name, location: ref }, { signal })
+    if (!effect.enabled) await api.experimental.mcp.disconnect(request, { signal })
+
+    if (effect.enabled && found.status.status !== "needs_auth") await api.experimental.mcp.connect(request, { signal })
 
     data.location.mcp.server.invalidate(ref)
     await data.location.mcp.server.sync(ref)

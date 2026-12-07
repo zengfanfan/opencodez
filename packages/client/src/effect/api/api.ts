@@ -1844,6 +1844,7 @@ export type ExperimentalMcpRemoveOperation<E = never> = (
 export type ExperimentalMcpConnectInput = {
   readonly server: string
   readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly persist?: boolean | undefined
 }
 export type ExperimentalMcpConnectOutput = void
 export type ExperimentalMcpConnectOperation<E = never> = (
@@ -1853,6 +1854,7 @@ export type ExperimentalMcpConnectOperation<E = never> = (
 export type ExperimentalMcpDisconnectInput = {
   readonly server: string
   readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly persist?: boolean | undefined
 }
 export type ExperimentalMcpDisconnectOutput = void
 export type ExperimentalMcpDisconnectOperation<E = never> = (

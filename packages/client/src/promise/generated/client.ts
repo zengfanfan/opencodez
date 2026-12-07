@@ -1349,7 +1349,7 @@ export function make(options: ClientOptions) {
             {
               method: "POST",
               path: `/api/experimental/mcp/${encodeURIComponent(input.server)}/connect`,
-              query: { location: input["location"] },
+              query: { location: input["location"], persist: input["persist"] },
               successStatus: 204,
               declaredStatuses: [400, 401, 404],
               empty: true,
@@ -1361,7 +1361,7 @@ export function make(options: ClientOptions) {
             {
               method: "POST",
               path: `/api/experimental/mcp/${encodeURIComponent(input.server)}/disconnect`,
-              query: { location: input["location"] },
+              query: { location: input["location"], persist: input["persist"] },
               successStatus: 204,
               declaredStatuses: [400, 401, 404],
               empty: true,

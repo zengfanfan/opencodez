@@ -34,6 +34,7 @@ import { App } from "@opencode/core/app"
 import { Flag } from "@opencode/core/flag"
 import { EnvironmentUnavailable } from "@opencode/core/environment/unavailable"
 import { Location } from "@opencode/core/location"
+import { KV } from "@opencode/core/kv"
 import { Mcp } from "@opencode/core/mcp/index"
 import { McpClient } from "@opencode/core/mcp/client"
 import { McpPool } from "@opencode/core/mcp/pool"
@@ -470,6 +471,7 @@ function resourceMcpLayer(
           },
         }),
         Layer.mock(Credential.Service, { list: () => Effect.succeed([]), ...overrides?.credentials }),
+        Layer.mock(KV.Service, { get: () => Effect.succeed(undefined) }),
         overrides?.environment ?? hostEnvironmentLayer,
       ),
     ),
@@ -2324,6 +2326,7 @@ const shutdownIt = testEffect(
       Location.node,
       Flag.node,
       McpPool.node,
+      KV.node,
     ]),
     [
       Location.node.replace(

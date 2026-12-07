@@ -18,6 +18,13 @@ const McpClientQuery = Schema.Struct({
   name: Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9_-]+$/)),
 })
 
+const McpToggleQuery = Schema.Struct({
+  ...LocationQuery.fields,
+  persist: Schema.optional(Schema.Boolean).annotate({
+    description: "Remember this choice for the selected location across restarts. Defaults to false.",
+  }),
+})
+
 export const makeMcpGroup = <LocationId extends HttpApiMiddleware.AnyId, LocationService>(
   locationMiddleware: Context.Key<LocationId, LocationService>,
 ) =>
@@ -73,7 +80,7 @@ export const makeMcpGroup = <LocationId extends HttpApiMiddleware.AnyId, Locatio
     .add(
       HttpApiEndpoint.post("mcp.connect", "/api/experimental/mcp/:server/connect", {
         params: { server: Schema.String },
-        query: LocationQuery,
+        query: McpToggleQuery,
         success: HttpApiSchema.NoContent,
         error: McpServerNotFoundError,
       })
@@ -82,14 +89,14 @@ export const makeMcpGroup = <LocationId extends HttpApiMiddleware.AnyId, Locatio
           OpenApi.annotations({
             identifier: "experimental.mcp.connect",
             summary: "Connect MCP server",
-            description: "Connect an MCP server at runtime, overriding a disabled configuration until restart.",
+            description: "Connect an MCP server at runtime. Pass persist to keep it enabled across restarts.",
           }),
         ),
     )
     .add(
       HttpApiEndpoint.post("mcp.disconnect", "/api/experimental/mcp/:server/disconnect", {
         params: { server: Schema.String },
-        query: LocationQuery,
+        query: McpToggleQuery,
         success: HttpApiSchema.NoContent,
         error: McpServerNotFoundError,
       })
@@ -98,7 +105,7 @@ export const makeMcpGroup = <LocationId extends HttpApiMiddleware.AnyId, Locatio
           OpenApi.annotations({
             identifier: "experimental.mcp.disconnect",
             summary: "Disconnect MCP server",
-            description: "Disconnect an MCP server at runtime, removing its tools until reconnected.",
+            description: "Disconnect an MCP server at runtime. Pass persist to keep it disabled across restarts.",
           }),
         ),
     )

@@ -1214,16 +1214,18 @@ const EndpointExperimentalMcpRemove = (raw: RawClient["server.mcp"]) => (input: 
 
 const EndpointExperimentalMcpConnect = (raw: RawClient["server.mcp"]) => (input: ExperimentalMcpConnectInput) =>
   preserveEffect<ExperimentalMcpConnectOutput>()(
-    raw["mcp.connect"]({ params: { server: input["server"] }, query: { location: input["location"] } }).pipe(
-      Effect.mapError(mapClientError),
-    ),
+    raw["mcp.connect"]({
+      params: { server: input["server"] },
+      query: { location: input["location"], persist: input["persist"] },
+    }).pipe(Effect.mapError(mapClientError)),
   )
 
 const EndpointExperimentalMcpDisconnect = (raw: RawClient["server.mcp"]) => (input: ExperimentalMcpDisconnectInput) =>
   preserveEffect<ExperimentalMcpDisconnectOutput>()(
-    raw["mcp.disconnect"]({ params: { server: input["server"] }, query: { location: input["location"] } }).pipe(
-      Effect.mapError(mapClientError),
-    ),
+    raw["mcp.disconnect"]({
+      params: { server: input["server"] },
+      query: { location: input["location"], persist: input["persist"] },
+    }).pipe(Effect.mapError(mapClientError)),
   )
 
 const EndpointExperimentalMcpClientToken = (raw: RawClient["server.mcp"]) => (input: ExperimentalMcpClientTokenInput) =>
