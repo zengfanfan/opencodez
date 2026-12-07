@@ -23,5 +23,12 @@ export const ModelHandler = HttpApiBuilder.group(Api, "server.model", (handlers)
           return yield* response(models.default())
         }),
       )
+      .handle(
+        "model.enablement",
+        Effect.fn(function* (ctx) {
+          const models = yield* Model.Service
+          yield* models.setDisabled(new Set(ctx.payload.disabled))
+        }),
+      )
   }),
 )

@@ -115,6 +115,8 @@ import type {
   ModelListOutput,
   ModelDefaultInput,
   ModelDefaultOutput,
+  ExperimentalModelEnablementInput,
+  ExperimentalModelEnablementOutput,
   ExperimentalGenerateTextInput,
   ExperimentalGenerateTextOutput,
   ExperimentalGenerateImageInput,
@@ -925,6 +927,16 @@ const EndpointModelDefault = (raw: RawClient["server.model"]) => (input?: ModelD
 const adaptGroupModel = (raw: RawClient["server.model"]) => ({
   list: EndpointModelList(raw),
   default: EndpointModelDefault(raw),
+})
+
+const EndpointExperimentalModelEnablement =
+  (raw: RawClient["server.model"]) => (input: ExperimentalModelEnablementInput) =>
+    preserveEffect<ExperimentalModelEnablementOutput>()(
+      raw["model.enablement"]({ payload: { disabled: input["disabled"] } }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const adaptGroupExperimentalModel = (raw: RawClient["server.model"]) => ({
+  enablement: EndpointExperimentalModelEnablement(raw),
 })
 
 const EndpointExperimentalGenerateText =
@@ -2009,6 +2021,7 @@ const adaptClient = (raw: RawClient) => {
     experimental: {
       ...adaptGroupExperimental(raw["server.experimental"]),
       session: adaptGroupExperimentalSession(raw["server.session"]),
+      model: adaptGroupExperimentalModel(raw["server.model"]),
       generate: adaptGroupExperimentalGenerate(raw["server.generate"]),
       voice: adaptGroupExperimentalVoice(raw["server.voice"]),
       integration: adaptGroupExperimentalIntegration(raw["server.integration"]),

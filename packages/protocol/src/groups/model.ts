@@ -1,7 +1,7 @@
 import { Model } from "@opencode/schema/model"
 import { Location } from "@opencode/schema/location"
 import { Schema } from "effect"
-import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
+import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 import { ServiceUnavailableError } from "../errors.js"
 import { LocationQuery, locationQueryOpenApi } from "./location.js"
 
@@ -47,6 +47,19 @@ export const ModelGroup = HttpApiGroup.make("server.model")
           description: "Retrieve the model used when a session has no explicit model selection.",
         }),
       ),
+  )
+  .add(
+    HttpApiEndpoint.patch("model.enablement", "/api/experimental/model/enablement", {
+      payload: Schema.Struct({ disabled: Schema.Array(Schema.String) }),
+      success: HttpApiSchema.NoContent,
+    }).annotateMerge(
+      OpenApi.annotations({
+        identifier: "experimental.model.enablement",
+        summary: "Switch models off",
+        description:
+          "Replace the set of models the user switched off, written as `providerID:modelID`. Stored beside the configuration, not in it, so the model catalog changes without a config update.",
+      }),
+    ),
   )
   .annotateMerge(
     OpenApi.annotations({

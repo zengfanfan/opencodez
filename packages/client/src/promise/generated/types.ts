@@ -4065,6 +4065,10 @@ export type ModelDefaultInput = { readonly location?: { readonly directory?: str
 
 export type ModelDefaultOutput = { location: LocationPublicRef; data: ModelInfo | null }
 
+export type ExperimentalModelEnablementInput = { readonly disabled: ReadonlyArray<string> }
+
+export type ExperimentalModelEnablementOutput = void
+
 export type ExperimentalGenerateTextInput = {
   readonly prompt: string
   readonly model?: { readonly id: string; readonly providerID: string; readonly variant?: string } | null | undefined

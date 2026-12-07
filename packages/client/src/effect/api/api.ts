@@ -1502,6 +1502,16 @@ export interface ModelApi<E = never> {
   readonly default: ModelDefaultOperation<E>
 }
 
+export type ExperimentalModelEnablementInput = { readonly disabled: ReadonlyArray<string> }
+export type ExperimentalModelEnablementOutput = void
+export type ExperimentalModelEnablementOperation<E = never> = (
+  input: ExperimentalModelEnablementInput,
+) => Effect.Effect<ExperimentalModelEnablementOutput, E>
+
+export interface ExperimentalModelApi<E = never> {
+  readonly enablement: ExperimentalModelEnablementOperation<E>
+}
+
 export type ExperimentalGenerateTextInput = { readonly prompt: string; readonly model?: Model.Ref | undefined }
 export type ExperimentalGenerateTextOutput = { readonly text: string }
 export type ExperimentalGenerateTextOperation<E = never> = (
@@ -3091,6 +3101,7 @@ export interface AppApi<E = never> {
   readonly session: SessionApi<E>
   readonly experimental: ExperimentalApi<E> & {
     readonly session: ExperimentalSessionApi<E>
+    readonly model: ExperimentalModelApi<E>
     readonly generate: ExperimentalGenerateApi<E>
     readonly voice: ExperimentalVoiceApi<E>
     readonly integration: ExperimentalIntegrationApi<E>

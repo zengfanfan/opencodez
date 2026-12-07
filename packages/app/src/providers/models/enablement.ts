@@ -119,32 +119,43 @@ export function useManagedModels(directory?: Accessor<string | undefined>) {
   /**
    * Writes the user's choice. The switch shows it at once; a failed write drops it and reports, so the switch returns
    * to what the server actually has.
+   *
+   * The endpoint replaces the whole switched-off set, so the change is applied over what this client already knows.
+   * That is the same list the server built the catalog from, and a write republishes it.
    */
   async function write(changes: ReadonlyArray<{ providerID: string; modelID: string; disabled: boolean }>) {
     if (!changes.length) return
 
-    const keys = changes.map((item) => `${item.providerID}:${item.modelID}`)
+    const keys = changes.map((item) => modelKey({ providerID: item.providerID, id: item.modelID }))
     const seen = catalog()
+    const changed = new Set(keys)
+
+    const next = new Set(
+      (seen ?? []).flatMap((model) => {
+        const key = modelKey(model)
+        if (changed.has(key)) return []
+        // A model the user switched off here is in this set; one the server cannot use is not.
+        return model.disabled ? [key] : []
+      }),
+    )
+    changes.forEach((item, index) => {
+      if (item.disabled) next.add(keys[index])
+      else next.delete(keys[index])
+    })
 
     setChoice((previous) => {
-      const next = new Map(previous)
-      changes.forEach((item, index) => next.set(keys[index], { disabled: item.disabled, seen }))
-      return next
+      const value = new Map(previous)
+      changes.forEach((item, index) => value.set(keys[index], { disabled: item.disabled, seen }))
+      return value
     })
 
     try {
-      await serverSdk.api.experimental.config.update({
-        models: changes.map((item) => ({
-          providerID: item.providerID,
-          modelID: item.modelID,
-          disabled: item.disabled,
-        })),
-      })
+      await serverSdk.api.experimental.model.enablement({ disabled: [...next] })
     } catch (cause) {
       setChoice((previous) => {
-        const next = new Map(previous)
-        keys.forEach((key) => next.delete(key))
-        return next
+        const value = new Map(previous)
+        keys.forEach((key) => value.delete(key))
+        return value
       })
       throw cause
     }
