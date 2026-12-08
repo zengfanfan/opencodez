@@ -212,8 +212,16 @@
 }
 
 /* Outranks the list's dark-scheme highlight, which uses a lighter alpha. */
-[data-component="dialog-v2"] .model-dialog [data-component="search-list"] [data-slot="search-list-row"][data-active] {
-  background: var(--v2-overlay-simple-overlay-hover);
+[data-component="dialog-v2"] .model-dialog [data-component="search-list"] [data-slot="search-list-row"] {
+  &[data-active],
+  [data-model-pointer] &:hover {
+    background: var(--v2-overlay-simple-overlay-hover);
+  }
+
+  /* The pointer can leave an active row behind while the keyboard and flyout retain it. */
+  [data-model-pointer] &[data-active]:not(:hover) {
+    background: transparent;
+  }
 }
 
 [data-component="menu-v2-content"][data-slot="model-dialog-flyout"] {

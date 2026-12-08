@@ -3,7 +3,7 @@
 /** How long the pointer rests on a row before its flyout opens, unless a flyout was just open. */
 export const FLYOUT_OPEN_DELAY_MS = 100
 
-/** How long the pointer may rest on a row inside the safe triangle before the flyout moves to that row. */
+/** Maximum time to keep the old flyout while the pointer crosses rows inside the safe triangle. */
 export const FLYOUT_AIM_TIMEOUT_MS = 300
 
 /** How long after a flyout closes that the next row's flyout still opens at once. */
@@ -65,14 +65,14 @@ export type DialogFlyoutState =
       readonly apex: Apex | undefined
       readonly menu: { readonly index: number; readonly input: FlyoutInput } | undefined
     }
-  /** The pointer crossed onto row `target` on its way to the flyout; the flyout stays on `id` while it keeps moving. */
+  /** The pointer crossed onto row `target`; the flyout stays on `id` until the deadline or until the pointer enters it. */
   | {
       readonly status: "aiming"
       readonly attempt: number
       readonly id: string
       readonly position: FlyoutPosition | undefined
       readonly apex: Apex
-      readonly target: string
+      readonly target: string | undefined
     }
   | { readonly status: "disposed" }
 
@@ -226,7 +226,12 @@ export function transitionDialogFlyout(state: DialogFlyoutState, event: DialogFl
       // The row the pointer enters decides.
       if (event.into === "row") return same(state)
 
-      if (event.into === "flyout" || within(event.point, state.apex, event.flyout)) return settle(state)
+      if (event.into === "flyout") return settle(state)
+
+      if (within(event.point, state.apex, event.flyout)) {
+        // A gap between rows has no target, but crossing it must not start a new countdown.
+        return state.status === "aiming" ? same({ ...state, target: undefined }) : same(state)
+      }
 
       return cool(state)
     }
@@ -287,6 +292,9 @@ export function transitionDialogFlyout(state: DialogFlyoutState, event: DialogFl
       }
     case "aim.due": {
       if (state.status !== "aiming" || state.attempt !== event.attempt) return same(state)
+
+      if (state.target === undefined) return settle(state)
+
       const point = event.point ?? state.apex
       const next = state.attempt + 1
 
@@ -384,12 +392,8 @@ function moved(state: LiveFlyout, event: Extract<DialogFlyoutEvent, { type: "row
     event.id !== state.id &&
     inside(event.point, apex, event.flyout)
   ) {
-    // Each move restarts the wait: the flyout moves only once the pointer rests on the row.
-    if (state.status === "aiming" && state.target === event.id)
-      return {
-        state,
-        effects: [{ type: "schedule", kind: "aim", attempt: state.attempt, delayMs: FLYOUT_AIM_TIMEOUT_MS }],
-      }
+    // Track the latest row without extending the time allowed to reach the old flyout.
+    if (state.status === "aiming") return same(state.target === event.id ? state : { ...state, target: event.id })
     const attempt = state.attempt + 1
 
     return {

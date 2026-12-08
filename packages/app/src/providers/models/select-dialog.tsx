@@ -36,9 +36,11 @@ import { ExternalLink } from "@/runtime/platform/external-link"
 import { useData } from "@/runtime/server/current"
 import { useWorkspaceLocation } from "@/workspaces/location"
 import { createModelUsage, ModelUsageTag } from "@/usage/model"
+import { createModelHeaderFade } from "./select-dialog-headers"
 import {
   createDialogFlyoutState,
   createModelDrawerState,
+  FLYOUT_OPEN_DELAY_MS,
   placeFlyout,
   selectDrawerLoaded,
   selectDrawerOpen,
@@ -585,10 +587,6 @@ function withSections(input: {
   ]
 }
 
-const clamp = (value: number) => Math.max(0, Math.min(1, value))
-
-const round = (value: number) => Math.round(value * 1000) / 1000
-
 type ModelRow = { id: string; item: ModelItem; group: ModelGroup }
 
 function createChatgptPlan(current: () => string | undefined) {
@@ -644,11 +642,14 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
   // `navigated`: the arrows have moved through the results since the query last changed.
   const [query, setQuery] = createStore({ search: "", navigated: false })
   const [flyout, setFlyout] = createSignal(createDialogFlyoutState())
+  const pointerDriven = createMemo(() => selectFlyoutFollowsPointer(flyout()))
 
   let list: SearchListHandle<ModelRow> | undefined
   let flyoutRef: HTMLDivElement | undefined
   let scroller: HTMLDivElement | undefined
+  let headerFade: ReturnType<typeof createModelHeaderFade> | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
+  let scrollTimer: ReturnType<typeof setTimeout> | undefined
   let pointer: { x: number; y: number } | undefined
 
   const groups = createMemo((): ModelGroup[] => {
@@ -671,11 +672,11 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
   const rowItem = (id: string) => rows().find((row) => row.id === id)?.item
   const flyoutId = createMemo(() => selectFlyoutOpenId(flyout()))
 
-  const flyoutItem = () => {
+  const flyoutItem = createMemo(() => {
     const id = flyoutId()
 
     return id ? rowItem(id) : undefined
-  }
+  })
 
   const variantsOf = (item: ModelItem) => Object.keys(item.variants ?? {})
   const favorite = (item: ModelItem) => controller.favorites().some((entry) => modelKey(entry) === modelKey(item))
@@ -747,7 +748,13 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
     return x || y ? { left: position.left - x, top: position.top - y } : position
   }
 
+  const cancelScroll = () => {
+    clearTimeout(scrollTimer)
+    scrollTimer = undefined
+  }
+
   const dispatch = (event: DialogFlyoutEvent) => {
+    if (event.type === "keyboard" || event.type === "menu.entered") cancelScroll()
     const next = transitionDialogFlyout(untrack(flyout), event)
     // Written before the effects run, so a `place` measures the flyout this state renders.
     setFlyout(next.state)
@@ -774,17 +781,19 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
     dispatch({ type: "placed", attempt: effect.attempt, position: measure(effect.id) })
   }
 
-  // Placed before the flyout renders its content or position, as from the effect that follows the highlight. Once it
-  // has, before it paints, it is placed again with its real height and where it landed. Settles in one more pass.
-  createEffect(() => {
-    const state = flyout()
+  // A new panel's height is only known after rendering its content. Just moving the same panel needs one measurement.
+  createEffect(
+    on(flyoutItem, (item) => {
+      const state = flyout()
 
-    if (state.status !== "open" || !state.position) return
-    dispatch({ type: "placed", attempt: state.attempt, position: measure(state.id) })
-  })
+      if (!item || state.status !== "open" || !state.position) return
+      dispatch({ type: "placed", attempt: state.attempt, position: measure(state.id) })
+    }),
+  )
 
   onCleanup(() => {
     clearTimeout(timer)
+    cancelScroll()
     dispatch({ type: "disposed" })
   })
 
@@ -792,11 +801,8 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
     pointer = { x: event.clientX, y: event.clientY }
   })
 
-  // Scrolling moves rows under a still cursor without a pointer event. A wheel scroll highlights the row that lands
-  // under the cursor and moves the flyout beside it; a keyboard scroll keeps its highlight and closes the flyout,
-  // which would otherwise be left beside a row that moved away.
+  // After a wheel scroll, find the row now under the pointer even if the pointer itself has not moved.
   const follow = () => {
-    if (!selectFlyoutFollowsPointer(untrack(flyout))) return dispatch({ type: "scrolled", target: undefined })
     const point = pointer
 
     const row = point
@@ -807,47 +813,36 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
     dispatch({ type: "scrolled", target: point && row && id && scroller?.contains(row) ? { id, point } : undefined })
   }
 
-  // As on the home page, every header sticks for the whole list, so the next one slides over the stuck one while the
-  // stuck label fades out over 16px. The topmost stuck header also fades a gradient in as rows scroll beneath it.
-  const fadeHeaders = () => {
-    const viewport = scroller?.querySelector<HTMLElement>('[data-slot="search-list-scroll"]')
+  const scrollModels = () => {
+    if (pointerDriven()) {
+      // Keep the wheel responsive by waiting for the list to settle before laying out another menu.
+      if (scrollTimer === undefined) dispatch({ type: "dismissed" })
+      clearTimeout(scrollTimer)
+      scrollTimer = setTimeout(() => {
+        scrollTimer = undefined
+        follow()
+      }, FLYOUT_OPEN_DELAY_MS)
+    } else {
+      dispatch({ type: "scrolled", target: undefined })
+    }
 
-    if (!viewport) return
-    const origin = viewport.getBoundingClientRect().top
-    const headers = [...viewport.querySelectorAll<HTMLElement>('[data-slot="search-list-header"]')]
-
-    // Every read before any write, so the scroll lays out once.
-    const tops = headers.map((header) => header.getBoundingClientRect().top - origin)
-    const stuck = tops.findLastIndex((top) => top < 0.5)
-
-    const labelOf = (header: HTMLElement | undefined) =>
-      header?.querySelector<HTMLElement>('[data-slot="model-dialog-header-label"]') ?? undefined
-
-    const labels = headers.map((header, index) => {
-      const label = labelOf(header)
-      const next = tops[index + 1]
-      const nextLabel = labelOf(headers[index + 1])
-
-      if (!label || next === undefined || !nextLabel) return { label, opacity: 1 }
-
-      // Fades out as the next label comes up, gone just as it would touch this one.
-      return { label, opacity: clamp((next + nextLabel.offsetTop - label.offsetTop - label.offsetHeight) / 16) }
-    })
-
-    const header = headers[stuck]
-    const row = header?.nextElementSibling
-    // How far the rows under the stuck header have scrolled beneath it, from where its first row rests.
-    const hidden = header && row ? header.offsetHeight + 4 - (row.getBoundingClientRect().top - origin) : 0
-
-    labels.forEach((item) => item.label?.style.setProperty("opacity", String(round(item.opacity))))
-    headers.forEach((item, index) => item.toggleAttribute("data-stuck", index === stuck))
-    header?.style.setProperty("--model-dialog-header-fade", String(round(clamp(hidden / 16))))
+    headerFade?.update()
   }
 
-  // Results that change without a scroll, such as a narrower search, move the headers too.
+  // The group elements only change with the results, such as when a search narrows the list.
   createEffect(
     on(rows, () => {
-      const frame = requestAnimationFrame(fadeHeaders)
+      headerFade?.reset()
+      headerFade = undefined
+
+      const frame = requestAnimationFrame(() => {
+        const viewport = scroller?.querySelector<HTMLElement>('[data-slot="search-list-scroll"]')
+
+        if (!viewport) return
+        headerFade = createModelHeaderFade(viewport)
+        headerFade.update()
+      })
+
       onCleanup(() => cancelAnimationFrame(frame))
     }),
   )
@@ -897,8 +892,10 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
       field()?.focus({ preventScroll: true })
   })
 
-  // The flyout is placed once when it opens, so moving the rows under it closes it instead.
-  createEventListener(window, "resize", () => dispatch({ type: "dismissed" }))
+  createEventListener(window, "resize", () => {
+    cancelScroll()
+    dispatch({ type: "dismissed" })
+  })
 
   const onKeyDown = (event: KeyboardEvent, active: ModelRow | undefined) => {
     const item = flyoutItem()
@@ -979,7 +976,7 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
         aria-current={selected() ? "true" : undefined}
         onMouseMove={(event) => {
           // A still cursor must not take the highlight while the arrow keys scroll rows beneath it.
-          if (event.movementX === 0 && event.movementY === 0) return
+          if (scrollTimer !== undefined || (event.movementX === 0 && event.movementY === 0)) return
 
           dispatch({
             type: "row.moved",
@@ -1051,24 +1048,23 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
         <DialogTitle>{language.t("dialog.model.select.title")}</DialogTitle>
       </div>
       <DialogBody class="command-palette-body">
-        {/* Scrolling moves the flyout's row away without a pointer event, which would leave it detached. */}
         {/* While the flyout's menu is highlighted, Escape leaves it instead of closing the dialog. */}
         <div
           class="contents"
           data-owns-escape={menuKeys() !== undefined ? "" : undefined}
+          data-model-pointer={pointerDriven() ? "" : undefined}
           ref={(element) => {
             scroller = element
+            // A wheel scroll is the pointer's, even if the pointer hasn't moved since the dialog opened.
             createEventListener(
               element,
-              "scroll",
-              () => {
-                follow()
-                fadeHeaders()
+              "wheel",
+              (event: WheelEvent) => {
+                pointer = { x: event.clientX, y: event.clientY }
+                dispatch({ type: "wheel" })
               },
-              { capture: true },
+              { passive: true },
             )
-            // A wheel scroll is the pointer's, so the highlight and flyout follow the row under it.
-            createEventListener(element, "wheel", () => dispatch({ type: "wheel" }), { passive: true })
             // So is dragging the scrollbar, which would otherwise carry a keyboard flyout away with its row.
             createEventListener(element, "pointerdown", (event: PointerEvent) => {
               if (event.target instanceof Element && event.target.closest('[data-slot="menu-scroll-thumb"]'))
@@ -1122,6 +1118,7 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
             empty={language.t("dialog.model.empty")}
             onSelect={(row) => controller.select(row.item)}
             onKeyDown={onKeyDown}
+            onScroll={scrollModels}
           >
             {(row, attrs) => <Row model={row()} attrs={attrs} />}
           </SearchList>

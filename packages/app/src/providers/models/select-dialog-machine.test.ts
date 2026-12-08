@@ -252,7 +252,7 @@ describe("model dialog flyout", () => {
     ).toBe(entered)
   })
 
-  test("crossing a row inside the safe triangle keeps the flyout until the pointer rests there", () => {
+  test("crossing rows inside the safe triangle switches to the latest row on the original deadline", () => {
     const open = opened("a")
     const aiming = transitionDialogFlyout(open, moved("b", { x: 200, y: 150 }, "a"))
     expect(aiming.state).toMatchObject({ status: "aiming", id: "a", target: "b" })
@@ -260,24 +260,42 @@ describe("model dialog flyout", () => {
     const attempt = aiming.state.status === "aiming" ? aiming.state.attempt : -1
     expect(aiming.effects).toEqual([{ type: "schedule", kind: "aim", attempt, delayMs: 300 }])
 
-    // Still moving on the same row restarts the wait without a new state.
+    // Neither movement within a row nor entry into another row extends the deadline.
     const still = transitionDialogFlyout(aiming.state, moved("b", { x: 210, y: 150 }, "a"))
     expect(still.state).toBe(aiming.state)
-    expect(still.effects).toEqual([{ type: "schedule", kind: "aim", attempt, delayMs: 300 }])
+    expect(still.effects).toEqual([])
 
-    const entered = transitionDialogFlyout(aiming.state, { type: "flyout.entered" })
-    expect(entered.state).toMatchObject({ status: "open", id: "a" })
-    expect(entered.effects).toEqual([{ type: "cancel" }])
-    expect(transitionDialogFlyout(entered.state, { type: "aim.due", attempt, point: undefined }).state).toBe(
-      entered.state,
-    )
+    const gap = transitionDialogFlyout(still.state, {
+      type: "row.left",
+      into: "outside",
+      point: { x: 215, y: 160 },
+      flyout: flyoutRect,
+    })
 
-    const rested = transitionDialogFlyout(aiming.state, { type: "aim.due", attempt, point: { x: 210, y: 152 } })
-    expect(rested.state).toMatchObject({ status: "open", id: "b", apex: { x: 210, y: 152 } })
-    expect(rested.effects).toEqual([
-      { type: "activate", id: "b" },
-      { type: "place", attempt: attempt + 1, id: "b" },
+    expect(gap.effects).toEqual([])
+
+    const expiredInGap = transitionDialogFlyout(gap.state, { type: "aim.due", attempt, point: undefined })
+    expect(expiredInGap.state).toMatchObject({ status: "open", id: "a" })
+
+    const crossed = transitionDialogFlyout(gap.state, moved("c", { x: 220, y: 170 }, "a"))
+    expect(crossed.state).toMatchObject({ status: "aiming", id: "a", target: "c", attempt, position })
+    expect(crossed.effects).toEqual([])
+
+    const due = transitionDialogFlyout(crossed.state, { type: "aim.due", attempt, point: { x: 221, y: 172 } })
+    expect(due.state).toMatchObject({ status: "open", id: "c", apex: { x: 221, y: 172 } })
+    expect(due.effects).toEqual([
+      { type: "activate", id: "c" },
+      { type: "place", attempt: attempt + 1, id: "c" },
     ])
+
+    for (const event of [{ type: "flyout.entered" } as const, moved("a", { x: 140, y: 125 }, "a")]) {
+      const returned = transitionDialogFlyout(crossed.state, event)
+      expect(returned.state).toMatchObject({ status: "open", id: "a" })
+      expect(returned.effects).toEqual([{ type: "cancel" }])
+      expect(transitionDialogFlyout(returned.state, { type: "aim.due", attempt, point: undefined }).state).toBe(
+        returned.state,
+      )
+    }
   })
 
   test("a move on the flyout's own row moves the triangle's apex without a new state", () => {

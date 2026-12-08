@@ -259,6 +259,7 @@ test("model dialog flyout follows the arrow keys, waits while one is held, and c
   // A single press moves the flyout at once.
   await page.keyboard.down("ArrowDown")
   await expect(rowB).toHaveAttribute("data-active", "")
+  await expect(rowB).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
   await expect(flyout.getByRole("menuitemradio", { name: "max", exact: true })).toBeVisible()
 
   // A held key repeats: the flyout hides until the highlight rests.
@@ -272,13 +273,17 @@ test("model dialog flyout follows the arrow keys, waits while one is held, and c
   // The pointer takes the flyout over at once.
   await rowB.hover()
   await expect(flyout.getByRole("menuitemradio", { name: "max", exact: true })).toBeVisible()
+  await expect(rowB).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
 
   // Once the flyout has been closed for a moment, the next row waits for the open delay again.
   await page.mouse.move(5, 5)
   await expect(flyout).toHaveCount(0)
+  await expect(rowB).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
   await page.clock.runFor(400)
   await rowA.hover()
   await expect(rowA).toHaveAttribute("data-active", "")
+  await expect(rowA).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+  await expect(rowB).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
   await expect(flyout).toHaveCount(0)
   await page.clock.runFor(200)
   await expect(flyout.getByRole("menuitemradio", { name: "balanced", exact: true })).toBeVisible()
@@ -291,6 +296,40 @@ test("model dialog shows a summary and only the default variant for models witho
   await dialog.locator('[data-option-key="opencode:mobile-c"]').hover()
   await expect(flyout.getByText("OpenCode · 262K context", { exact: true })).toBeVisible()
   await expect(flyout.getByRole("menuitemradio")).toHaveText(["Default"])
+})
+
+test("the model flyout waits for wheel scrolling to settle, then opens for the row under the pointer", async ({
+  page,
+}) => {
+  const extraModels = Array.from({ length: 48 }, (_, index) => `scroll-${String(index).padStart(2, "0")}`)
+  const { model, dialog } = await openDesktopPicker(page, "ltr", extraModels)
+  await model.click()
+
+  const row = dialog.getByRole("option", { name: /Mobile Model A\b/ })
+  const list = dialog.locator('[data-slot="search-list-scroll"]')
+  const flyout = dialog.locator('[data-slot="model-dialog-flyout"]')
+  await row.hover()
+  await expect(flyout.getByRole("menuitemradio", { name: "balanced", exact: true })).toBeVisible()
+
+  const start = Date.now()
+  await page.clock.install({ time: start })
+  await page.clock.pauseAt(start + 10_000)
+
+  await page.mouse.wheel(0, 320)
+  await expect(flyout).toHaveCount(0)
+  await page.clock.runFor(60)
+  await page.mouse.wheel(0, 120)
+  await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBe(440)
+  await page.clock.runFor(60)
+  await expect(flyout).toHaveCount(0)
+
+  const hovered = list.locator('[data-slot="search-list-row"]:hover')
+  await expect(hovered).toHaveAttribute("data-option-key", /^opencode:mobile-scroll-/)
+  const variant = (await hovered.getAttribute("data-option-key"))!.replace("opencode:mobile-", "")
+  await page.clock.runFor(60)
+
+  await expect(hovered).toHaveAttribute("aria-selected", "true")
+  await expect(flyout.getByRole("menuitemradio", { name: variant, exact: true })).toBeVisible()
 })
 
 test("model dialog toggles a favorite from the keyboard and leads with favorite and recent models", async ({
@@ -376,9 +415,9 @@ test.describe("touch composer pickers", () => {
   })
 })
 
-async function openDesktopPicker(page: Page, direction: "ltr" | "rtl") {
+async function openDesktopPicker(page: Page, direction: "ltr" | "rtl", extraModels?: string[]) {
   await page.setViewportSize({ width: 1280, height: 900 })
-  await openPickerSession(page, direction, true)
+  await openPickerSession(page, direction, true, extraModels)
   const composer = page.locator('[data-component="composer"]')
 
   return {
@@ -389,7 +428,8 @@ async function openDesktopPicker(page: Page, direction: "ltr" | "rtl") {
   }
 }
 
-async function openPickerSession(page: Page, direction: "ltr" | "rtl", paid: boolean) {
+async function openPickerSession(page: Page, direction: "ltr" | "rtl", paid: boolean, extraModels: string[] = []) {
+  const modelIDs = ["a", "b", "c", ...extraModels]
   await mockOpenCodeServer(page, {
     ...fixture,
     sessions: fixture.sessions.map((session) => ({
@@ -402,7 +442,7 @@ async function openPickerSession(page: Page, direction: "ltr" | "rtl", paid: boo
           id: "opencode",
           name: "OpenCode",
           models: Object.fromEntries(
-            ["a", "b", "c"].map((id) => [
+            modelIDs.map((id) => [
               `mobile-${id}`,
               {
                 id: `mobile-${id}`,
@@ -414,7 +454,8 @@ async function openPickerSession(page: Page, direction: "ltr" | "rtl", paid: boo
                   input: id === "c" ? ["text"] : ["text", "image", "pdf"],
                   output: ["text"],
                 },
-                variants: id === "c" ? {} : { balanced: {}, high: {}, max: {} },
+                variants:
+                  id === "c" ? {} : id.startsWith("scroll-") ? { [id]: {} } : { balanced: {}, high: {}, max: {} },
               },
             ]),
           ),
@@ -426,17 +467,20 @@ async function openPickerSession(page: Page, direction: "ltr" | "rtl", paid: boo
     pageMessages: () => ({ items: [] }),
   })
   await installStressSessionTabs(page)
-  await page.addInitScript((direction) => {
-    localStorage.setItem("opencode-color-scheme", direction === "rtl" ? "dark" : "light")
-    localStorage.setItem(
-      "opencode.global.dat:model",
-      JSON.stringify({
-        user: ["a", "b", "c"].map((id) => ({ providerID: "opencode", modelID: `mobile-${id}`, visibility: "show" })),
-        recent: [],
-        variant: {},
-      }),
-    )
-  }, direction)
+  await page.addInitScript(
+    ({ direction, modelIDs }) => {
+      localStorage.setItem("opencode-color-scheme", direction === "rtl" ? "dark" : "light")
+      localStorage.setItem(
+        "opencode.global.dat:model",
+        JSON.stringify({
+          user: modelIDs.map((id) => ({ providerID: "opencode", modelID: `mobile-${id}`, visibility: "show" })),
+          recent: [],
+          variant: {},
+        }),
+      )
+    },
+    { direction, modelIDs },
+  )
   await openWithDirection(page, sessionHref(fixture.targetID), direction)
   await expectAppVisible(page.getByRole("textbox", { name: "Prompt", exact: true }))
   await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toBeEditable()
