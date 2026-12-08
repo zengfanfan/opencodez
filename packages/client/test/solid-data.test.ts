@@ -1233,6 +1233,61 @@ test("revalidates model discovery when an update overtakes an in-flight model li
   }
 })
 
+test("keeps an accepted disable out of the catalog when an older list finishes", async () => {
+  const staleStarted = Promise.withResolvers<void>()
+  const releaseStale = Promise.withResolvers<void>()
+  const releaseFresh = Promise.withResolvers<void>()
+  const location = { directory: "/project" }
+  const disabled = modelInfo("Switched off")
+  const kept = { ...modelInfo("Still enabled"), id: "kept", modelID: "kept" }
+  let lists = 0
+  const api = OpenCode.make({
+    baseUrl: "http://opencode.local",
+    fetch: async (input, init) => {
+      const request = input instanceof Request ? input : new Request(input, init)
+      const path = new URL(request.url).pathname
+      if (path === "/api/experimental/model/enablement") return new Response(null, { status: 204 })
+      if (path !== "/api/model") throw new Error(`Unexpected request: ${request.url}`)
+      const list = ++lists
+      if (list === 2) {
+        staleStarted.resolve()
+        await releaseStale.promise
+      }
+      if (list === 3) await releaseFresh.promise
+      return Response.json({ location, data: list < 3 ? [disabled, kept] : [kept] })
+    },
+  })
+  const setup = createRoot((dispose) => ({
+    data: createData({
+      api: () => api,
+      directory: location.directory,
+      event: { on: () => () => {}, listen: () => () => {} },
+    }),
+    dispose,
+  }))
+  const model = setup.data.location.model
+  try {
+    await model.sync(location)
+    expect(model.list(location)?.map((item) => item.id)).toEqual(["chat", "kept"])
+    model.invalidate(location)
+    const stale = model.sync(location)
+    await staleStarted.promise
+
+    await model.setEnablement({ location, changes: [{ key: "company:chat", disabled: true }] })
+    expect(model.list(location)?.map((item) => item.id)).toEqual(["kept"])
+    releaseStale.resolve()
+    await stale
+    expect(model.list(location)?.map((item) => item.id)).toEqual(["kept"])
+    releaseFresh.resolve()
+    await model.sync(location)
+    expect(model.list(location)?.map((item) => item.id)).toEqual(["kept"])
+  } finally {
+    releaseStale.resolve()
+    releaseFresh.resolve()
+    setup.dispose()
+  }
+})
+
 test("refreshes references for the location an update names", async () => {
   const listeners = new Set<Parameters<CreateDataInput["event"]["listen"]>[0]>()
   const requests: URL[] = []

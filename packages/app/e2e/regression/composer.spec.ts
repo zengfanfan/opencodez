@@ -1495,9 +1495,11 @@ test("keeps the chat visible and remembers a model switch when Manage models reo
       { id: "muted", name: "Mute model", cost: { input: 1, output: 1 } },
     ),
   })
+
   await editor.fill("Keep this draft")
   const manage = page.getByRole("dialog", { name: "Manage models", exact: true })
   const toggle = manage.getByRole("switch", { name: "Mute model", exact: true })
+
   const open = async () => {
     await page.locator('[data-component="composer"] [data-action="composer-model"]').click()
     await page.getByRole("dialog", { name: "Select model", exact: true })
@@ -1505,16 +1507,20 @@ test("keeps the chat visible and remembers a model switch when Manage models reo
       .click()
     await expect(manage).toBeVisible()
   }
+
   await open()
   await expect(toggle).toBeChecked()
   const control = toggle.locator("..").locator('[data-slot="switch-control"]')
   const original = await control.elementHandle()
+
   const write = await holdRoute(page, (url) => url.pathname === "/api/experimental/model/enablement", {
     method: "PATCH",
   })
+
   const refresh = await holdRoute(page, (url) =>
     url.pathname === "/api/model" && url.searchParams.get("includeDisabled") === "true",
   )
+
   try {
     await control.click()
     const request = await write.arrived
@@ -1526,6 +1532,7 @@ test("keeps the chat visible and remembers a model switch when Manage models reo
     // The next click starts before the server answers. Keep that same control under the mouse while the list reloads.
     await control.hover()
     await page.mouse.down()
+
     try {
       write.release()
       const request = await refresh.arrived
@@ -1536,6 +1543,7 @@ test("keeps the chat visible and remembers a model switch when Manage models reo
     } finally {
       await page.mouse.up()
     }
+
     await expect(toggle).toBeChecked()
 
     const thirdWrite = page.waitForResponse((response) =>
@@ -1543,6 +1551,7 @@ test("keeps the chat visible and remembers a model switch when Manage models reo
       response.request().method() === "PATCH" &&
       response.request().postDataJSON()?.changes[0]?.disabled === true,
     )
+
     await control.click()
     await thirdWrite
     await expect(toggle).toBeVisible()
@@ -1560,6 +1569,66 @@ test("keeps the chat visible and remembers a model switch when Manage models reo
   await open()
   await expect(toggle).toBeVisible()
   await expect(toggle).not.toBeChecked()
+})
+
+test("hides a disabled recent model while the chat catalog refreshes", async ({ page }) => {
+  await openSession(page, {
+    name: "ComposerRecentModelSwitch",
+    provider: provider(
+      { id: "kept", name: "Keep model", cost: { input: 1, output: 1 } },
+      { id: "muted", name: "Mute model", cost: { input: 1, output: 1 } },
+    ),
+    seed: { storage: { "opencode.global.dat:model": { recent: [{ providerID: "opencode", modelID: "muted" }] } } },
+  })
+
+  const trigger = page.locator('[data-component="composer"] [data-action="composer-model"]')
+  const picker = page.getByRole("dialog", { name: "Select model", exact: true })
+  const recent = picker.getByText("Recent", { exact: true })
+  const muted = picker.locator('[data-option-key="opencode:muted"]')
+  const manage = page.getByRole("dialog", { name: "Manage models", exact: true })
+  const toggle = manage.getByRole("switch", { name: "Mute model", exact: true })
+  await trigger.click()
+  await expect(recent).toBeVisible()
+  await expect(muted).toBeVisible()
+  await picker.getByRole("button", { name: "Manage models", exact: true }).click()
+  await expect(toggle).toBeChecked()
+
+  const refresh = await holdRoute(page, (url) =>
+    url.pathname === "/api/model" && url.searchParams.get("includeDisabled") !== "true",
+  )
+
+  try {
+    const disable = page.waitForResponse((response) =>
+      new URL(response.url()).pathname === "/api/experimental/model/enablement" && response.request().method() === "PATCH",
+    )
+
+    await toggle.locator("..").locator('[data-slot="switch-control"]').click()
+    await expect(toggle).not.toBeChecked()
+    expect((await disable).ok()).toBe(true)
+    await refresh.arrived
+    await page.keyboard.press("Escape")
+    await expect(manage).toBeHidden()
+    await trigger.click()
+    await expect(picker.locator('[data-option-key="opencode:kept"]')).toBeVisible()
+    await expect(muted).toHaveCount(0)
+    await expect(recent).toHaveCount(0)
+  } finally {
+    refresh.release()
+  }
+
+  await page.keyboard.press("Escape")
+  await expect(picker).toBeHidden()
+  await trigger.click()
+  await picker.getByRole("button", { name: "Manage models", exact: true }).click()
+  await expect(toggle).toBeVisible()
+  await expect(toggle).not.toBeChecked()
+  await toggle.locator("..").locator('[data-slot="switch-control"]').click()
+  await expect(toggle).toBeChecked()
+  await page.keyboard.press("Escape")
+  await expect(manage).toBeHidden()
+  await trigger.click()
+  await expect(recent).toBeVisible()
+  await expect(muted).toBeVisible()
 })
 
 test("lists OpenCode's free models in the model picker however old they are", async ({ page }) => {

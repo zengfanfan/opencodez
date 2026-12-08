@@ -7,6 +7,7 @@ import type {
   AgentInfo,
   CommandInfo,
   ConfigEntry,
+  ExperimentalModelEnablementInput,
   SessionFormCancelInput,
   FormInfo,
   SessionFormReplyInput,
@@ -224,12 +225,12 @@ function createSync() {
   // that window are already covered, since the reload has not read anything yet.
   type Pending = { promise: Promise<void>; invalidated: boolean; started: boolean }
   const state = new Map<string, true | Pending>()
-  const start = (key: string, load: () => Promise<void>, wait?: Promise<void>) => {
+  const start = (key: string, load: (current: () => boolean) => Promise<void>, wait?: Promise<void>) => {
     const entry: Pending = { promise: Promise.resolve(), invalidated: false, started: !wait }
     state.set(key, entry)
     const run = () => {
       entry.started = true
-      return load()
+      return load(() => !entry.invalidated)
     }
     entry.promise = (wait ? wait.catch(() => undefined).then(run) : run())
       .then(() => {
@@ -241,7 +242,7 @@ function createSync() {
     return entry.promise
   }
   return {
-    run(key: string, load: () => Promise<void>) {
+    run(key: string, load: (current: () => boolean) => Promise<void>) {
       const active = state.get(key)
       if (active === true) return Promise.resolve()
       if (!active) return start(key, load)
@@ -1403,13 +1404,7 @@ export function createData(config: CreateDataInput) {
     }
 
     if (event.type === "model.updated" && !event.location) {
-      // Switches belong to the server. Refresh model catalogs already loaded or loading in this client.
-      const keys = new Set([...Object.keys(store.location), ...sync.keys("location.model:")])
-      for (const key of keys) {
-        // SAFETY: store and sync both serialize these keys with locationKey.
-        const [directory, workspaceID] = JSON.parse(key) as [string, string | null]
-        refreshLocation("model", result.location.model, { directory, workspaceID: workspaceID ?? undefined })
-      }
+      refreshModelCatalogs()
       return
     }
 
@@ -1515,6 +1510,16 @@ export function createData(config: CreateDataInput) {
     if (active) refresh(() => resource.sync(location))
   }
 
+  function refreshModelCatalogs() {
+    // Switches belong to the server. Refresh model catalogs already loaded or loading in this client.
+    const keys = new Set([...Object.keys(store.location), ...sync.keys("location.model:")])
+    for (const key of keys) {
+      // SAFETY: store and sync both serialize these keys with locationKey.
+      const [directory, workspaceID] = JSON.parse(key) as [string, string | null]
+      refreshLocation("model", result.location.model, { directory, workspaceID: workspaceID ?? undefined })
+    }
+  }
+
   // A cached per-location catalog. `sync` loads once per invalidation, keyed by the
   // effective location, and publishes under the server's canonical location; `alias`
   // also publishes under the requested key when the two differ.
@@ -1538,8 +1543,10 @@ export function createData(config: CreateDataInput) {
       sync: (ref?: LocationRef) => {
         const location = ref ?? defaultLocation()
         const id = locationKey(location)
-        return sync.run(`location.${field}:${id}`, async () => {
+        return sync.run(`location.${field}:${id}`, async (current) => {
           const response = await load(locationQuery(location))
+          // A pre-switch snapshot must not restore a model just removed by an accepted disable.
+          if (field === "model" && !current()) return
           const key = locationKey(response.location)
           publish(key, response.data)
           if (options?.alias && key !== id) publish(id, response.data)
@@ -2215,7 +2222,25 @@ export function createData(config: CreateDataInput) {
           return { location: response.location, data: response.data.resources }
         }),
       },
-      model: locationResource("model", (location) => api().model.list({ location }), { alias: true }),
+      model: {
+        ...locationResource("model", (location) => api().model.list({ location }), { alias: true }),
+        async setEnablement(input: ExperimentalModelEnablementInput) {
+          await api().experimental.model.enablement(input)
+          if (disposed) return
+
+          const choices = new Map(input.changes.map((change) => [change.key, change.disabled]))
+          batch(() => {
+            // Apply accepted disables to loaded catalogs immediately, including the chat's saved recent models.
+            for (const [key, location] of Object.entries(store.location)) {
+              const models = location.model
+              if (!models) continue
+              const remaining = models.filter((model) => !choices.get(`${model.providerID}:${model.id}`))
+              if (remaining.length !== models.length) setStore("location", key, "model", remaining)
+            }
+            refreshModelCatalogs()
+          })
+        },
+      },
       provider: locationResource("provider", (location) => api().provider.list({ location }), { alias: true }),
       reference: locationResource("reference", (location) => api().reference.list({ location })),
       websearch: {

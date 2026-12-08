@@ -55,6 +55,7 @@ export function useManagedModels(directory?: Accessor<string | undefined>) {
       if (status !== "connected") return
       const requested = ++version
       const response = await serverSdk.api.model.list({ location: { directory }, includeDisabled: true })
+
       return { directory, rows: response.data, version: requested }
     },
   )
@@ -62,6 +63,7 @@ export function useManagedModels(directory?: Accessor<string | undefined>) {
   const currentCatalog = () => {
     // Keep the current list visible during refetch, without showing another directory's models.
     const value = catalog.state === "ready" || catalog.state === "refreshing" ? catalog.latest : undefined
+
     return value && value.directory === current() ? value : undefined
   }
 
@@ -73,6 +75,7 @@ export function useManagedModels(directory?: Accessor<string | undefined>) {
 
   createEffect(() => {
     const current = currentCatalog()
+
     if (!current || catalog.state !== "ready") return
 
     const settled = settledChoices(current.version, choice())
@@ -82,6 +85,7 @@ export function useManagedModels(directory?: Accessor<string | undefined>) {
     setChoice((previous) => {
       const next = new Map(previous)
       settled.forEach((key) => next.delete(key))
+
       return next
     })
   })
@@ -121,20 +125,24 @@ export function useManagedModels(directory?: Accessor<string | undefined>) {
     if (!changes.length) return
 
     const location = { directory: current() }
+
     const updates = changes.map((item) => ({
       key: modelKey({ providerID: item.providerID, id: item.modelID }),
       disabled: item.disabled,
     }))
+
     const pending = new Map(updates.map((item) => [item.key, { disabled: item.disabled }]))
 
     setChoice((previous) => {
       const value = new Map(previous)
       pending.forEach((item, key) => value.set(key, item))
+
       return value
     })
 
-    const request = writes.then(() => serverSdk.api.experimental.model.enablement({ location, changes: updates }))
+    const request = writes.then(() => data.location.model.setEnablement({ location, changes: updates }))
     writes = request.then(() => undefined, () => undefined)
+
     try {
       await request
     } catch (cause) {
@@ -143,6 +151,7 @@ export function useManagedModels(directory?: Accessor<string | undefined>) {
         pending.forEach((item, key) => {
           if (value.get(key) === item) value.delete(key)
         })
+
         return value
       })
       throw cause
@@ -153,6 +162,7 @@ export function useManagedModels(directory?: Accessor<string | undefined>) {
       pending.forEach((item, key) => {
         if (value.get(key) === item) value.set(key, { disabled: item.disabled, after: version })
       })
+
       return value
     })
     void refetch()
