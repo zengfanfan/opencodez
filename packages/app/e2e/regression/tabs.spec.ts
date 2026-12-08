@@ -2518,9 +2518,10 @@ test("the Cozy sidebar pins a session and a project and pages recent sessions", 
   await expect(project.getByRole("button", { name: "Pin", exact: true })).toHaveCount(1)
 })
 
-test("the Cozy sidebar lists every project and puts each session in Recent and its project", async ({ page }) => {
+test("the Cozy sidebar lists added projects and keeps sessions from other projects in Recent", async ({ page }) => {
   const defaultDirectory = "C:/OpenCode/CozyDefault"
   const otherDirectory = "C:/OpenCode/CozyOther"
+  const unaddedDirectory = "C:/OpenCode/CozyUnadded"
 
   const defaultProject = project({
     id: "proj_cozy_default",
@@ -2541,10 +2542,20 @@ test("the Cozy sidebar lists every project and puts each session in Recent and i
     name: "CozyProjects",
     directory: defaultDirectory,
     project: { id: "proj_cozy_default", vcs: undefined },
-    projects: [defaultProject, otherProject],
+    projects: [
+      defaultProject,
+      otherProject,
+      project({ id: "proj_cozy_unadded", directory: unaddedDirectory, name: "Cozy unadded" }),
+    ],
     sessions: [
       { id: "ses_cozy_default", title: "Default project session" },
       { id: "ses_cozy_other", title: "Other project session", directory: otherDirectory, projectID: "proj_cozy_other" },
+      {
+        id: "ses_cozy_unadded",
+        title: "Unadded project session",
+        directory: unaddedDirectory,
+        projectID: "proj_cozy_unadded",
+      },
     ],
     seed: { settings: { appearance: { tabLayout: "cozy" } }, usedProjects: { local: ["proj_cozy_default", "proj_cozy_other"] } },
   })
@@ -2552,18 +2563,20 @@ test("the Cozy sidebar lists every project and puts each session in Recent and i
 
   const sidebar = page.locator('[data-slot="sidebar-cozy"]')
   const recent = sidebar.locator('[role="group"][aria-labelledby="sidebar-cozy-recent"]')
+  const projects = sidebar.locator('[role="group"][aria-labelledby="sidebar-cozy-projects"]')
+  const projectRows = projects.locator('[data-slot="sidebar-cozy-row"][data-kind="project"]')
   await expect(recent.getByText("Default project session", { exact: true })).toBeVisible()
   await expect(recent.getByText("Other project session", { exact: true })).toBeVisible()
-  await expect(sidebar.locator('[data-slot="sidebar-cozy-row"][data-kind="project"]')).toHaveCount(0)
+  await expect(recent.getByText("Unadded project session", { exact: true })).toBeVisible()
+  await expect(projectRows).toHaveCount(0)
 
   await sidebar.getByRole("button", { name: "Projects", exact: true }).click()
 
-  const defaultProjectRow = sidebar
-    .locator('[data-slot="sidebar-cozy-row"][data-kind="project"]')
-    .filter({ hasText: "Cozy default" })
+  const defaultProjectRow = projectRows.filter({ hasText: "Cozy default" })
+  const other = projectRows.filter({ hasText: "Cozy other" })
 
-  const other = sidebar.locator('[data-slot="sidebar-cozy-row"][data-kind="project"]').filter({ hasText: "Cozy other" })
-
+  await expect(projectRows).toHaveCount(2)
+  await expect(projectRows.filter({ hasText: "Cozy unadded" })).toHaveCount(0)
   await expect(defaultProjectRow).toBeVisible()
   await expect(other).toBeVisible()
   await expect(sidebar.getByText("Default project session", { exact: true })).toHaveCount(1)
@@ -2576,6 +2589,7 @@ test("the Cozy sidebar lists every project and puts each session in Recent and i
   await expect(sidebar.getByText("Other project session", { exact: true })).toHaveCount(2)
   await expect(recent.getByText("Default project session", { exact: true })).toBeVisible()
   await expect(recent.getByText("Other project session", { exact: true })).toBeVisible()
+  await expect(recent.getByText("Unadded project session", { exact: true })).toBeVisible()
 })
 
 test("the Cozy sidebar drags a project and keeps its order after reload", async ({ page }) => {

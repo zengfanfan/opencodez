@@ -137,6 +137,7 @@ export function orderRecent(items: readonly CozySession[], ranks: readonly strin
 export function cozyPlacement(input: {
   entries: readonly InboxEntry[]
   projects: readonly CozyProjectInfo[]
+  visibleProjectKeys: ReadonlySet<CozyProjectKey>
   resolveProject: (entry: InboxEntry) => string | undefined
   sessionKey: (entry: InboxEntry) => string
   pinnedSessions: ReadonlySet<string>
@@ -214,7 +215,7 @@ export function cozyPlacement(input: {
   const partitions = new Map<ServerConnection.Key, CozyPartition>()
 
   for (const project of projectsByKey.values()) {
-    if (project.pinned) continue
+    if (project.pinned || !input.visibleProjectKeys.has(project.key)) continue
     const partition = partitions.get(project.server) ?? { server: project.server, items: [] }
 
     partition.items.push(project)

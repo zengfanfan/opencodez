@@ -199,6 +199,20 @@ export function SidebarCozy() {
     }),
   )
 
+  // Match Settings → Projects. Keep the full project inventory for Recent and explicitly pinned projects.
+  const visibleProjectKeys = createMemo(() =>
+    new Set(
+      connections().flatMap(({ conn, ctx }) => {
+        const server = ServerConnection.key(conn)
+        const used = new Set(ctx.projects.used().map((project) => project.id))
+
+        return ctx.projects.unique().flatMap((project) =>
+          used.has(project.id) ? [cozyProjectKey(server, pathKey(project.worktree))] : [],
+        )
+      }),
+    ),
+  )
+
   const resolveProject = (entry: InboxEntry) => {
     const server = entry.server
 
@@ -295,6 +309,7 @@ export function SidebarCozy() {
       cozyPlacement({
         entries: entries(),
         projects: projects(),
+        visibleProjectKeys: visibleProjectKeys(),
         resolveProject,
         sessionKey,
         pinnedSessions: new Set(pinIdentities()),

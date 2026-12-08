@@ -91,6 +91,7 @@ describe("cozyPlacement", () => {
     const view = cozyPlacement({
       entries,
       projects,
+      visibleProjectKeys: new Set(projects.map((project) => project.key)),
       resolveProject: resolve,
       sessionKey: identity,
       pinnedSessions: new Set(),
@@ -104,10 +105,11 @@ describe("cozyPlacement", () => {
     expect(byKey.get(info(other).key)?.sessions.map((item) => item.entry.session.id)).toEqual(["o1", "o2"])
   })
 
-  test("a pinned project owns its sessions and leaves Recent; a pinned session leaves its project", () => {
+  test("an explicitly pinned project owns its sessions even outside the Projects group", () => {
     const view = cozyPlacement({
       entries,
       projects,
+      visibleProjectKeys: new Set([info(defaultProject).key]),
       resolveProject: resolve,
       sessionKey: identity,
       pinnedSessions: new Set(["sidecar\u0000o1"]),
@@ -130,6 +132,7 @@ describe("cozyPlacement", () => {
     const view = cozyPlacement({
       entries: [entry("unknown", 1)],
       projects,
+      visibleProjectKeys: new Set(projects.map((project) => project.key)),
       resolveProject: () => undefined,
       sessionKey: identity,
       pinnedSessions: new Set(),
