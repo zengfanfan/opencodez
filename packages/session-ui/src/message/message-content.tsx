@@ -21,6 +21,7 @@ import { useI18n } from "@opencode/ui/context/i18n"
 import { Markdown } from "../components/markdown"
 import { linkSegments } from "../components/link-segments"
 import { LinkedText } from "../components/linked-text"
+import { MessageLinkTooltip } from "../components/message-link-tooltip"
 import {
   sessionReferenceClipboardText,
   sessionReferenceText,
@@ -467,6 +468,7 @@ export function CurrentUserMessageDisplay(props: {
   const restingPose = untrack(runPose)
 
   let root: HTMLDivElement | undefined
+  let textRoot: HTMLDivElement | undefined
   springStyle(
     () => root,
     runPose,
@@ -696,6 +698,7 @@ export function CurrentUserMessageDisplay(props: {
             </div>
           </Show>
           <div
+            ref={textRoot}
             data-slot="user-message-text"
             dir="auto"
             data-comments={comments().length > 0 ? "true" : undefined}
@@ -718,6 +721,7 @@ export function CurrentUserMessageDisplay(props: {
               <UserMessageComments comments={comments()} bounded />
             </Show>
           </div>
+          <MessageLinkTooltip root={textRoot} />
         </div>
       </Show>
       {/* The footer stays visible; waiting states swap the time for Pending, and each state keeps only its actions. */}

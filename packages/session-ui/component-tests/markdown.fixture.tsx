@@ -3,6 +3,9 @@ import { render } from "solid-js/web"
 import { DialogProvider } from "@opencode/ui/context/dialog"
 import { I18nProvider, useI18n } from "@opencode/ui/context/i18n"
 import { Markdown } from "../src/components/markdown"
+import { CurrentUserMessageDisplay } from "../src/message/message-content"
+import { CurrentSessionProviders } from "../src/storybook/current-session-story"
+import { CURRENT_SESSION_ID, STORY_MODEL, STORY_TIME } from "../src/storybook/current-session-fixtures"
 import { preloadMarkdown } from "../src/components/markdown-cache"
 import {
   MarkdownProvider,
@@ -40,6 +43,8 @@ export async function mountMarkdown(options: {
   openLocalFile?: OpenMarkdownLocalFile
   localFileMenu?: MarkdownLocalFileMenu
   disableLocalFileMenu?: boolean
+  sessionTitles?: Record<string, string>
+  userText?: string
 }) {
   if (options.cached) await preloadMarkdown(options.text, "markdown-test")
   const host = document.createElement("div")
@@ -102,12 +107,35 @@ export async function mountMarkdown(options: {
             }
             openLocalFile={options.openLocalFile}
             localFileMenu={options.localFileMenu}
+            sessionTitle={(id) => options.sessionTitles?.[id]}
           >
             {options.disableLocalFileMenu ? (
               <MarkdownProvider localFileMenu={false}>{body()}</MarkdownProvider>
             ) : (
               body()
             )}
+            <Show when={options.userText}>
+              {(text) => (
+                <CurrentSessionProviders
+                  document={{ sessionID: CURRENT_SESSION_ID, messages: [], status: { type: "idle" }, diffs: [] }}
+                >
+                  <CurrentUserMessageDisplay
+                    sessionID={CURRENT_SESSION_ID}
+                    text={text()}
+                    agent="build"
+                    model={STORY_MODEL}
+                    showAgent={false}
+                    message={{
+                      id: "msg_link_tooltip",
+                      type: "user",
+                      text: text(),
+                      time: { created: STORY_TIME },
+                      metadata: { agent: "build", model: STORY_MODEL },
+                    }}
+                  />
+                </CurrentSessionProviders>
+              )}
+            </Show>
           </MarkdownProvider>
         </I18nProvider>
       </DialogProvider>

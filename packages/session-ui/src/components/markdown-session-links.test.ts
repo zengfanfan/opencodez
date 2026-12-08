@@ -30,6 +30,7 @@ test("links complete IDs in prose and inline code without changing fenced code o
   const links = root.querySelectorAll<HTMLButtonElement>("button[data-session-id]")
   expect([...links].map((button) => button.dataset.sessionId)).toEqual([first, second])
   expect(links[0]?.textContent).toBe("@Auth middleware")
+  expect(links[0]?.hasAttribute("title")).toBe(false)
   expect(links[1]?.textContent).toBe("@Release notes")
   expect(root.querySelector("pre button")).toBeNull()
   expect(root.querySelector("a button")).toBeNull()

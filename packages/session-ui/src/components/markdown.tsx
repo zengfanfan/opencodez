@@ -70,6 +70,7 @@ import { createMarkdownImages } from "./markdown-image"
 import { createImagePreview } from "./image-preview"
 import { createDiagramPreview } from "./diagram-preview"
 import { setupFragmentLinks } from "./markdown-fragment-links"
+import { MessageLinkTooltip } from "./message-link-tooltip"
 import { setupLocalLinks } from "./markdown-local-links"
 import { markSessionLinks, sessionReferenceClipboardText, setupSessionLinks } from "./markdown-session-links"
 import { markdownClipboardHtml } from "./markdown-clipboard"
@@ -1162,18 +1163,21 @@ export function Markdown(
   })
 
   return (
-    <div
-      data-component="markdown"
-      data-streaming={local.streaming ? "" : undefined}
-      dir="auto"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
-      ref={setRoot}
-      onCopy={copySelection}
-      {...others}
-    />
+    <>
+      <div
+        data-component="markdown"
+        data-streaming={local.streaming ? "" : undefined}
+        dir="auto"
+        classList={{
+          ...local.classList,
+          [local.class ?? ""]: !!local.class,
+        }}
+        ref={setRoot}
+        onCopy={copySelection}
+        {...others}
+      />
+      <MessageLinkTooltip root={root()} />
+    </>
   )
 }
 

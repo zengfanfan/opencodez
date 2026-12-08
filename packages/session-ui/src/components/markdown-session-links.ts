@@ -80,7 +80,6 @@ function sessionReference(mention: SessionMention, source: string, title: string
   button.className = "markdown-session-link"
   button.dataset.sessionId = mention.id
   button.dataset.sessionReference = source
-  button.title = mention.id
   button.textContent = `@${title}`
 
   return button

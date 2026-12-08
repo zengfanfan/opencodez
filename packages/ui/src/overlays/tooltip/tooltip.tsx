@@ -35,6 +35,8 @@ export interface TooltipProps extends ComponentProps<typeof Root> {
   class?: string
   contentClass?: string
   contentStyle?: JSX.CSSProperties
+  /** Anchor a controlled tooltip to an existing DOM element without rendering a trigger wrapper. */
+  anchor?: HTMLElement
   inactive?: boolean
   forceOpen?: boolean
   triggerTabIndex?: number
@@ -106,6 +108,7 @@ function ActiveTooltip(props: TooltipProps) {
   const [local, others] = splitProps(props, [
     "children",
     "appearance",
+    "anchor",
     "class",
     "contentClass",
     "contentStyle",
@@ -201,7 +204,9 @@ function ActiveTooltip(props: TooltipProps) {
   }
 
   createComputed(() => dispatch(syncPropsEvent(local.forceOpen, !!others.disabled)))
-  onMount(listenForTab)
+  onMount(() => {
+    if (!local.anchor) listenForTab()
+  })
   onMount(() => reconcile(untrack(tooltip), untrack(tooltip)))
   onCleanup(() => dispatch(DISPOSED_EVENT))
 
@@ -233,32 +238,34 @@ function ActiveTooltip(props: TooltipProps) {
 
   return (
     <>
-      <div
-        ref={(el) => {
-          ref = el
-          // Kobalte's trigger sets this on the element it renders; it sets it again here once it mounts.
-          el.setAttribute("type", "button")
-        }}
-        data-closed=""
-        tabIndex={local.triggerTabIndex}
-        data-component="tooltip-v2-trigger"
-        class={local.class}
-        onPointerEnter={(event) => {
-          if (event.pointerType !== "touch") dispatch(POINTER_ENTERED, event)
-        }}
-        onFocusIn={(event) => {
-          if (!tabbing && (event.target !== ref || selectTooltipDismissed(untrack(tooltip)))) return
-          dispatch(FOCUSED)
-          handlers?.onFocus(event)
-        }}
-        onFocusOut={(event) => handlers?.onBlur(event)}
-        onClick={(event) => {
-          if (event instanceof PointerEvent && event.pointerType === "touch") return
-          handlers?.onClick(event)
-        }}
-      >
-        {local.children}
-      </div>
+      <Show when={!local.anchor}>
+        <div
+          ref={(el) => {
+            ref = el
+            // Kobalte's trigger sets this on the element it renders; it sets it again here once it mounts.
+            el.setAttribute("type", "button")
+          }}
+          data-closed=""
+          tabIndex={local.triggerTabIndex}
+          data-component="tooltip-v2-trigger"
+          class={local.class}
+          onPointerEnter={(event) => {
+            if (event.pointerType !== "touch") dispatch(POINTER_ENTERED, event)
+          }}
+          onFocusIn={(event) => {
+            if (!tabbing && (event.target !== ref || selectTooltipDismissed(untrack(tooltip)))) return
+            dispatch(FOCUSED)
+            handlers?.onFocus(event)
+          }}
+          onFocusOut={(event) => handlers?.onBlur(event)}
+          onClick={(event) => {
+            if (event instanceof PointerEvent && event.pointerType === "touch") return
+            handlers?.onClick(event)
+          }}
+        >
+          {local.children}
+        </div>
+      </Show>
       <Show when={selectTooltipMounted(tooltip())}>
         <Root
           gutter={4}
@@ -267,25 +274,30 @@ function ActiveTooltip(props: TooltipProps) {
           {...others}
           closeDelay={0}
           ignoreSafeArea={local.ignoreSafeArea ?? true}
+          getAnchorRect={local.anchor ? () => local.anchor?.getBoundingClientRect() : others.getAnchorRect}
           open={selectTooltipOpen(tooltip())}
           onOpenChange={(open) => dispatch(open ? KOBALTE_OPENED : KOBALTE_CLOSED)}
         >
           {/* Kobalte calls these inside its own listeners. As separate listeners, the leave microtask would close the
               tooltip before Kobalte's listener ran, which then skipped the skip-delay window. */}
-          <Trigger
-            as={adopt}
-            onPointerLeave={(event: PointerEvent) => {
-              if (event.pointerType !== "touch") dispatch(POINTER_LEFT)
-            }}
-          />
+          <Show when={!local.anchor}>
+            <Trigger
+              as={adopt}
+              onPointerLeave={(event: PointerEvent) => {
+                if (event.pointerType !== "touch") dispatch(POINTER_LEFT)
+              }}
+            />
+          </Show>
           <Portal>
             <Content
               // A modal dialog hides what's outside it from assistive tech, and this tip is portaled outside it.
               data-kb-top-layer=""
               ref={(el) => {
-                const theme = ref?.closest("[data-theme]")?.getAttribute("data-theme")
+                const theme = (local.anchor ?? ref)?.closest("[data-theme]")?.getAttribute("data-theme")
 
                 if (theme) el.setAttribute("data-theme", theme)
+                const anchor = local.anchor
+                if (anchor) onMount(() => describeAnchor(anchor, el.id))
               }}
               data-component="tooltip-v2"
               data-appearance={local.appearance ?? "compact"}
@@ -302,6 +314,16 @@ function ActiveTooltip(props: TooltipProps) {
       </Show>
     </>
   )
+}
+
+function describeAnchor(anchor: HTMLElement, id: string) {
+  const descriptions = () => (anchor.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean)
+  anchor.setAttribute("aria-describedby", [...descriptions(), id].join(" "))
+  onCleanup(() => {
+    const remaining = descriptions().filter((description) => description !== id)
+    if (remaining.length) anchor.setAttribute("aria-describedby", remaining.join(" "))
+    else anchor.removeAttribute("aria-describedby")
+  })
 }
 
 // A press on the trigger is outside the tooltip's layer; the machine decides whether it closes the tooltip.

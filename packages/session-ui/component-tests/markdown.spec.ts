@@ -36,6 +36,58 @@ story("renders small completed Markdown immediately without skipping sanitizatio
   await expect(harness.locator("pre.highlights")).toBeVisible()
 })
 
+story("uses shared hover hints for hidden link destinations and session IDs", async ({ page }) => {
+  const url = "https://example.com/docs"
+  const id = "ses_0123456789abcdefghijklmnop"
+  await page.evaluate(
+    async ({ fixture, url, id }) => {
+      const { mountMarkdown } = await import(fixture)
+      await mountMarkdown({
+        text: `[Read **the docs**](${url} "Documentation") · <${url}> · ${id}`,
+        sessionTitles: { [id]: "Release notes" },
+        userText: `Check @session:${id}`,
+      })
+    },
+    { fixture, url, id },
+  )
+
+  const harness = page.getByTestId("markdown-fixture")
+  const markdown = harness.locator('[data-component="markdown"]')
+  const labeled = markdown.getByRole("link", { name: "Read the docs" })
+  const literal = markdown.getByRole("link", { name: url, exact: true })
+  const reference = markdown.getByRole("button", { name: "@Release notes" })
+  const tooltip = page.getByRole("tooltip")
+  await expect(reference).toBeVisible()
+  await page.clock.install()
+
+  await labeled.getByText("the docs").hover()
+  await page.clock.runFor(650)
+  await expect(tooltip).toHaveText(url)
+  await expect(tooltip).toHaveAttribute("data-component", "tooltip-v2")
+  await expect(labeled).toHaveAccessibleDescription(url)
+  await expect(labeled).not.toHaveAttribute("title", /.+/)
+
+  await literal.hover()
+  await page.clock.runFor(650)
+  await expect(tooltip).toHaveCount(0)
+
+  await reference.hover()
+  await page.clock.runFor(650)
+  await expect(tooltip).toHaveText(id)
+  await expect(reference).not.toHaveAttribute("title", /.+/)
+
+  await page.keyboard.press("Escape")
+  await expect(tooltip).toHaveCount(0)
+
+  const userReference = harness
+    .locator('[data-component="user-message"]')
+    .getByRole("button", { name: "@Release notes" })
+  await userReference.hover()
+  await page.clock.runFor(650)
+  await expect(tooltip).toHaveText(id)
+  await expect(userReference).not.toHaveAttribute("title", /.+/)
+})
+
 story("keeps Markdown text selectable inside a container that disables selection", async ({ page }) => {
   await page.evaluate(async (fixture) => {
     document.body.style.userSelect = "none"
