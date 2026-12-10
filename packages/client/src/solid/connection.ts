@@ -2,19 +2,24 @@ import { batch, onCleanup } from "solid-js"
 import { createStore } from "solid-js/store"
 import type { OpenCodeClient, OpenCodeEvent } from "../promise"
 
-export type ClientConnectionStatus = "connected" | "connecting" | "reconnecting"
+export type ClientConnectionStatus = "connected" | "connecting" | "reconnecting" | "closed"
 export type ClientConnectionEvent = {
   readonly type: "client.connection"
   readonly created: number
   readonly data: {
-    readonly status: "connecting" | "connected" | "disconnected" | "reconnecting"
+    readonly status: ClientConnectionStatus | "disconnected"
     readonly attempt: number
     readonly error?: string
   }
 }
 
 export type ClientConnectionOptions = {
-  readonly reconnect?: (signal: AbortSignal) => Promise<OpenCodeClient>
+  /** A passive web client can wait for its HTTP server to return without starting it. */
+  readonly retryAfterShutdown?: boolean
+  readonly reconnect?: (signal: AbortSignal, previousInstanceID?: string) => Promise<OpenCodeClient>
+  /** Local clients can confirm an intentional shutdown even if the final stream frame was lost. */
+  readonly didShutdown?: (instanceID: string) => Promise<boolean>
+  readonly onShutdown?: () => void
   readonly onEvent: (event: OpenCodeEvent) => void
   readonly flushInterval?: number
   readonly pageLifecycle?: boolean
@@ -63,6 +68,7 @@ export function createClientConnection(initialApi: OpenCodeClient, options: Clie
   let lastActivity = 0
   let forced = false
   let sleeping: AbortController | undefined
+  let instanceID: string | undefined
 
   function record(status: ClientConnectionEvent["data"]["status"], attempt: number, error?: string) {
     history.push({ type: "client.connection", created: Date.now(), data: { status, attempt, error } })
@@ -78,6 +84,15 @@ export function createClientConnection(initialApi: OpenCodeClient, options: Clie
       pending = []
       batch(() => events.forEach(options.onEvent))
     }, options.flushInterval ?? 10)
+  }
+
+  function shutdown() {
+    // Keep the stream loop alive for a browser tab that outlives this server instance.
+    if (options.retryAfterShutdown && !options.reconnect && !options.didShutdown) return
+    started = false
+    record("closed", 0)
+    setConnection({ status: "closed", attempt: 0, error: undefined })
+    options.onShutdown?.()
   }
 
   async function connect(signal: AbortSignal, attempt: number) {
@@ -110,8 +125,13 @@ export function createClientConnection(initialApi: OpenCodeClient, options: Clie
             request.signal.reason instanceof Error ? request.signal.reason : new Error("Event stream disconnected"),
           connectedAt,
         }
+      if (first.value.type === "server.shutdown") {
+        shutdown()
+        return { error: undefined, connectedAt }
+      }
       if (first.value.type !== "server.connected")
         return { error: new Error("Event stream did not start with server.connected"), connectedAt }
+      instanceID = first.value.data.instanceID
 
       clearTimeout(timeout)
       record("connected", attempt)
@@ -130,6 +150,10 @@ export function createClientConnection(initialApi: OpenCodeClient, options: Clie
               request.signal.reason instanceof Error ? request.signal.reason : new Error("Event stream disconnected"),
             connectedAt,
           }
+        if (event.value.type === "server.shutdown" && event.value.data.instanceID === instanceID) {
+          shutdown()
+          return { error: undefined, connectedAt }
+        }
         touch()
         if ("durable" in event.value && event.value.durable)
           options.log?.debug?.("event", {
@@ -162,6 +186,14 @@ export function createClientConnection(initialApi: OpenCodeClient, options: Clie
       const result = await connect(controller.signal, attempt)
       abort.signal.removeEventListener("abort", cancel)
       if (abort.signal.aborted || !started || generation !== active) return
+      if (instanceID && options.didShutdown) {
+        const stopped = await options.didShutdown(instanceID).catch(() => false)
+        if (abort.signal.aborted || controller.signal.aborted || !started || generation !== active) return
+        if (stopped) {
+          shutdown()
+          return
+        }
+      }
       if (result.connectedAt !== undefined && Date.now() - result.connectedAt >= reconnectDelay) attempt = 0
       attempt += 1
       const message = errorMessage(result.error)
@@ -170,7 +202,7 @@ export function createClientConnection(initialApi: OpenCodeClient, options: Clie
       setConnection({ status: "reconnecting", attempt, error: message })
 
       if (options.reconnect) {
-        const next = await options.reconnect(controller.signal).catch((error) => {
+        const next = await options.reconnect(controller.signal, instanceID).catch((error) => {
           if (!controller.signal.aborted)
             options.log?.info?.("server resolution failed", { attempt, error: errorMessage(error) })
         })
@@ -192,7 +224,7 @@ export function createClientConnection(initialApi: OpenCodeClient, options: Clie
   }
 
   function start() {
-    if (started) return run
+    if (started || connection.status === "closed") return run
     started = true
     forced = false
     const active = ++generation

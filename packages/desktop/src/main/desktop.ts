@@ -1,6 +1,6 @@
 import { NodeFileSystem, NodePath, NodeRuntime } from "@effect/platform-node"
 import { app } from "electron"
-import { Effect, Layer } from "effect"
+import { Effect, Latch, Layer } from "effect"
 import { Plugins } from "./plugin"
 import { Ipc } from "./ipc"
 import { DesktopInitialization } from "./lifecycle/desktop-initialization"
@@ -10,6 +10,7 @@ import { DesktopLogging } from "./native/logging"
 import { BackgroundService } from "./service/background-service"
 import { DesktopCli } from "./service/desktop-cli"
 import { marks } from "./lifecycle/marks"
+import { finishWindowsStartup, restoreWindowsAtStartup, usesWindowsClose, windowsExitCommitted } from "./lifecycle/windows-close"
 
 // Everything above has been loaded and evaluated by now; the layers start below.
 marks.bundle = Date.now()
@@ -17,6 +18,11 @@ marks.bundle = Date.now()
 const runIpc = Effect.fn("Desktop.runIpc")(function* () {
   const lifecycle = yield* ApplicationLifecycle.Service
   const plugins = yield* Plugins.Service
+  const willQuit = yield* Latch.make()
+  const runFork = Effect.runForkWith(yield* Effect.context())
+  const quit = () => runFork(willQuit.open)
+  app.once("will-quit", quit)
+  yield* Effect.addFinalizer(() => Effect.sync(() => app.off("will-quit", quit)))
   marks.layers = Date.now()
   yield* Effect.logInfo("layers ready", { marks })
   const ipc = yield* Ipc.registerIpcHandlers
@@ -25,19 +31,18 @@ const runIpc = Effect.fn("Desktop.runIpc")(function* () {
   // first use.
   yield* Effect.forkScoped(plugins.start)
 
-  if (lifecycle.restoreWindows().length) ipc.installMenu()
+  const restore = yield* Effect.promise(restoreWindowsAtStartup)
+  const opened = restore ? lifecycle.restoreWindows().length : 0
+
+  if (opened || (usesWindowsClose && !windowsExitCommitted())) ipc.installMenu()
+  finishWindowsStartup()
   // The first window's renderer now has its IPC port and is hydrating its stores over it. The crash
   // reporter (spawns a process) and the context menu (a dependency tree) are not worth answering late.
   yield* Effect.sleep("500 millis")
   const logging = yield* DesktopLogging.Service
   yield* logging.startCrashReporter
   yield* installContextMenu
-  yield* Effect.callback<void>((resume) => {
-    const quit = () => resume(Effect.void)
-    app.once("will-quit", quit)
-
-    return Effect.sync(() => app.off("will-quit", quit))
-  })
+  yield* willQuit.await
 })
 
 runIpc().pipe(

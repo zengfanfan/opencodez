@@ -584,9 +584,10 @@ export function statusIcon(status: RuntimeStatus) {
   return "○"
 }
 
-export function connectionIndicator(status: "connected" | "connecting" | "reconnecting", attempt: number) {
+export function connectionIndicator(status: "connected" | "connecting" | "reconnecting" | "closed", attempt: number) {
   if (status === "connected") return { state: "connected" as const, icon: "✓" }
-  if (status === "reconnecting" && attempt >= 3) return { state: "disconnected" as const, icon: "×" }
+  if (status === "closed" || (status === "reconnecting" && attempt >= 3))
+    return { state: "disconnected" as const, icon: "×" }
   return { state: "reconnecting" as const, icon: "↻" }
 }
 

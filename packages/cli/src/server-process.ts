@@ -2,6 +2,8 @@ export * as ServerProcess from "./server-process"
 
 import { NodeServices } from "@effect/platform-node"
 import { Service } from "@opencode/client/effect/service"
+import { listenControl, writeShutdownReceipt } from "@opencode/client/service-control"
+import type { ManagedSessions } from "@opencode/server/managed-sessions"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Global } from "@opencode/util/global"
 import { OPENCODE_ARTIFACT, OPENCODE_CHANNEL, OPENCODE_VERSION } from "./version"
@@ -98,6 +100,8 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
       const instanceID = randomUUID()
       // Never pass the desktop approval capability through argv or a child environment.
       const browserToken = randomBytes(32).toString("hex")
+      const controlToken =
+        serviceOptions !== undefined && process.platform === "win32" ? randomBytes(32).toString("hex") : undefined
       const transform = yield* WebUi.handler()
       const remote = { urls: [] as ReadonlyArray<string> }
       const launch = start(
@@ -154,14 +158,18 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
         serviceOptions === undefined
           ? undefined
           : {
+              instanceID: controlToken ? instanceID : undefined,
               browser: { token: browserToken, file: serviceOptions.file },
-              onListen: (address, shutdown) =>
+              onListen: (address, shutdown, sessions) =>
                 Effect.gen(function* () {
+                  if (sessions && controlToken)
+                    yield* openDesktopControl({ sessions, token: controlToken, file: serviceOptions.file, shutdown })
                   if (!config.password) yield* ServiceConfig.password(password)
                   return yield* ServiceRegistration.register({
                     address,
                     password,
                     id: instanceID,
+                    controlToken,
                     browserToken,
                     file: serviceOptions.file,
                     shutdown,
@@ -223,6 +231,39 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
           ? waitForStdinClose()
           : Effect.never
     }).pipe(Effect.annotateLogs({ role: "server" })),
+  )
+})
+
+const openDesktopControl = Effect.fnUntraced(function* (options: {
+  readonly sessions: ReturnType<typeof ManagedSessions.make>
+  readonly token: string
+  readonly file: string
+  readonly shutdown: Effect.Effect<void>
+}) {
+  const runFork = Effect.runForkWith(yield* Effect.context())
+  let drain: ReturnType<typeof setTimeout> | undefined
+  const close = yield* Effect.tryPromise(() =>
+    listenControl({
+      id: options.sessions.instanceID,
+      token: options.token,
+      async handle(mode, proof) {
+        const result = await options.sessions.stop(mode, proof, (terminalPID) =>
+          writeShutdownReceipt(options.file, options.sessions.instanceID, terminalPID),
+        )
+        if (result.status === "stopping" && !drain) {
+          // Give the terminal notice a bounded opportunity to reach subscribers. The receipt was
+          // already written, so a local terminal that misses the frame can still exit correctly.
+          drain = setTimeout(() => runFork(options.shutdown), 300)
+        }
+        return result
+      },
+    }),
+  )
+  yield* Effect.addFinalizer(() =>
+    Effect.sync(() => {
+      clearTimeout(drain)
+      close()
+    }),
   )
 })
 

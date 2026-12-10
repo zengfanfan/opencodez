@@ -22,11 +22,16 @@ export function authFromToken(token: string | null) {
 /** `mediaRefs: false` reads stored media as inline bytes, for callers such as export that need self-contained messages. */
 export type ServerRequestOptions = MediaRequestOptions
 
-export function createApiForServer(input: { server: ServerConnection.HttpBase; fetch?: typeof globalThis.fetch }) {
+export function createApiForServer(input: {
+  server: ServerConnection.HttpBase
+  fetch?: typeof globalThis.fetch
+  eventHeaders?: RequestInit["headers"]
+}) {
   return withMediaRefs(
     OpenCode.make({
       baseUrl: input.server.url,
       fetch: input.fetch,
+      eventHeaders: input.eventHeaders,
       headers: input.server.password
         ? {
             Authorization: `Basic ${authTokenFromCredentials({

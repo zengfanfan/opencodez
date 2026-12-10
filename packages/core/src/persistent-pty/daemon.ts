@@ -186,6 +186,7 @@ export class DaemonError extends Data.TaggedError("PersistentPty.DaemonError")<{
 }> {}
 
 export interface DaemonTransport {
+  readonly prepareShutdown: Effect.Effect<{ readonly pid?: number; readonly resume: () => void }>
   readonly request: (value: object, start?: boolean) => Effect.Effect<WireResponse, DaemonError>
   readonly requestIfRunning: (value: object) => Effect.Effect<WireResponse | undefined, DaemonError>
   /** Waits on its own connection, with no timeout, until the pipe process exits. Never starts the daemon. */
@@ -206,7 +207,9 @@ export const makeDaemonTransport = Effect.fn("PersistentPty.makeDaemonTransport"
   let id = initialID
   let registration: Registration | undefined
   let owner: Awaited<ReturnType<typeof openOwner>> | undefined
+  let ownerPID: number | undefined
   let closed = false
+  let startupBlocked = false
   // Set once a daemon we spawned turned out to speak another protocol.
   let incompatible: DaemonError | undefined
   yield* Effect.addFinalizer(() =>
@@ -225,10 +228,12 @@ export const makeDaemonTransport = Effect.fn("PersistentPty.makeDaemonTransport"
           throw new Error("PTY owner scope is closed")
         }
         owner = connection
+        ownerPID = current.pid
         registration = current
         connection.socket.once("close", () => {
           if (owner !== connection) return
           owner = undefined
+          ownerPID = undefined
           registration = undefined
         })
       },
@@ -336,6 +341,7 @@ export const makeDaemonTransport = Effect.fn("PersistentPty.makeDaemonTransport"
   const abandon = () => {
     owner?.socket.destroy()
     owner = undefined
+    ownerPID = undefined
     registration = undefined
     id = crypto.randomUUID()
   }
@@ -346,6 +352,8 @@ export const makeDaemonTransport = Effect.fn("PersistentPty.makeDaemonTransport"
     return yield* startup.withPermit(
       Effect.gen(function* () {
         if (registration) return registration
+        if (startupBlocked)
+          return yield* new DaemonError({ kind: "connect", message: "PTY daemon is closing with its owner" })
         const found = yield* discover().pipe(
           Effect.catch((error) => {
             // Starting the same incompatible binary again would only fail again.
@@ -359,6 +367,20 @@ export const makeDaemonTransport = Effect.fn("PersistentPty.makeDaemonTransport"
       }),
     )
   })
+
+  // Finish any in-flight claim before taking the PID. Once captured, no command may acquire
+  // another daemon until the stop is canceled or this owner scope has closed.
+  const prepareShutdown = startup.withPermit(
+    Effect.sync(() => {
+      startupBlocked = true
+      return {
+        pid: ownerPID,
+        resume: () => {
+          startupBlocked = false
+        },
+      }
+    }),
+  )
 
   // Runs against the live registration and forgets it when the daemon rejects it as stale.
   const withRegistration = <A>(shouldStart: boolean, run: (current: Registration) => Effect.Effect<A, DaemonError>) =>
@@ -481,7 +503,7 @@ export const makeDaemonTransport = Effect.fn("PersistentPty.makeDaemonTransport"
     )
   }
 
-  return { request, requestIfRunning, wait, shutdown, handoff, subscribe } satisfies DaemonTransport
+  return { prepareShutdown, request, requestIfRunning, wait, shutdown, handoff, subscribe } satisfies DaemonTransport
 })
 
 async function openOwner(registration: Registration, ticket: string | undefined, signal: AbortSignal) {

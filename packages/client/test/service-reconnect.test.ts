@@ -18,6 +18,32 @@ const clients = [
 ]
 
 for (const client of clients) {
+  test(`${client.name} does not replace the current service when startup is paused during discovery`, async () => {
+    await using fixture = await serviceFixture()
+    const owner = fixture.spawn("compatible")
+    await fixture.waitForFile()
+    let allowed = true
+    const starts: EnsureReason[] = []
+
+    await expect(
+      client.ensure({
+        file: fixture.registration,
+        version: "9.0.0",
+        command: fixture.command("record-start"),
+        canStart: async () => allowed,
+        onStart: (reason) => {
+          starts.push(reason)
+          allowed = false
+        },
+      }),
+    ).rejects.toThrow("Background service startup is paused")
+
+    expect(starts).toEqual(["version-mismatch"])
+    expect(owner.exitCode).toBeNull()
+    expect(await Bun.file(fixture.registration + ".signal").exists()).toBe(false)
+    expect(await Bun.file(fixture.registration + ".started").exists()).toBe(false)
+  })
+
   for (const policy of [
     { name: "no version requirement", version: undefined },
     { name: "matching exact version", version: "test" },

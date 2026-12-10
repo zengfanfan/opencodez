@@ -93,6 +93,7 @@ function createServerSdkContextBase(
     http: ServerConnection.http(server) ?? unready,
     fetch: platform.fetch,
     onStreamUnauthorized: platform.platform === "web" ? onStreamUnauthorized : undefined,
+    eventHeaders: platform.platform === "web" ? { "x-opencode-client-kind": "web" } : undefined,
   })
 
   const media = createMediaCache(() => transport.api)
@@ -138,6 +139,7 @@ function createServerSdkContextBase(
         }
       : undefined,
     flushInterval: 16,
+    retryAfterShutdown: platform.platform === "web" && server.type === "http",
     pageLifecycle: true,
     onEvent(event) {
       events.publish(event)
@@ -239,6 +241,7 @@ export interface ServerTransport {
 export function createServerTransport(input: {
   http: ServerConnection.HttpBase
   fetch?: typeof globalThis.fetch
+  eventHeaders?: RequestInit["headers"]
   onStreamUnauthorized?: () => void
 }): ServerTransport {
   const queue = createRequestQueue({
@@ -248,10 +251,10 @@ export function createServerTransport(input: {
 
   // Keeps the endpoint as plain values: a plugin's endpoint can be a store proxy that already reads the next password,
   // and the client built here keeps the one it started with.
-  const build = (input: ServerConnection.HttpBase) => {
-    const http = { url: input.url, password: input.password }
+  const build = (endpoint: ServerConnection.HttpBase) => {
+    const http = { url: endpoint.url, password: endpoint.password }
 
-    return { http, api: createApiForServer({ server: http, fetch: queue.fetch }) }
+    return { http, api: createApiForServer({ server: http, fetch: queue.fetch, eventHeaders: input.eventHeaders }) }
   }
 
   const state = { current: build(input.http) }

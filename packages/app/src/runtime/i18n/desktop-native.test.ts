@@ -7,6 +7,7 @@ import {
   DESKTOP_NATIVE_LOCALE_TAGS,
   detectDesktopNativeLocale,
   DESKTOP_NATIVE_MAX_PAYLOAD_BYTES,
+  formatDesktopCloseClients,
   formatDesktopNativeMessage,
   parseDesktopNativeBundle,
 } from "./desktop-native"
@@ -40,6 +41,20 @@ describe("desktop native translations", () => {
 
   test("interpolates native templates without changing unknown placeholders", () => {
     expect(formatDesktopNativeMessage("{{known}} {{unknown}}", { known: "yes" })).toBe("yes {{unknown}}")
+  })
+
+  test("lists each remaining client and numbers multiple clients of the same kind", () => {
+    const label = formatDesktopCloseClients([{ kind: "tui" }, { kind: "web" }, { kind: "tui" }, { kind: "unknown" }], (key, params) =>
+      formatDesktopNativeMessage(DESKTOP_NATIVE_ENGLISH[key], params),
+    )
+
+    expect(label.split("\n")).toEqual([
+      "These clients are still connected",
+      "Terminal interface 1",
+      "Browser 1",
+      "Terminal interface 2",
+      "Unknown client 1",
+    ])
   })
 })
 

@@ -191,3 +191,110 @@ test("a reconnect does not ask the volatile event stream to replay", async () =>
     ctx.dispose()
   }
 })
+
+test.each(["connected", "already stopping"] as const)(
+  "a passive browser resubscribes after shutdown (%s)",
+  async (kind) => {
+    const fake = server()
+    const events: OpenCodeEvent[] = []
+    const ctx = createRoot((dispose) => ({
+      dispose,
+      connection: createClientConnection(fake.api, {
+        retryAfterShutdown: true,
+        onEvent: (event) => events.push(event),
+      }),
+    }))
+    try {
+      await until(() => fake.streams.length === 1)
+      const data = { instanceID: "old" }
+      if (kind === "connected") {
+        fake.streams[0].write(`data: ${JSON.stringify({ ...connected, data })}\n\n`)
+        await until(() => ctx.connection.status() === "connected")
+      }
+      const notice = { id: "evt_stop", created: 2, type: "server.shutdown", data }
+      fake.streams[0].write(`data: ${JSON.stringify(notice)}\n\n`)
+      await until(() => ctx.connection.status() === "reconnecting")
+      ctx.connection.wake()
+      await until(() => fake.streams.length === 2)
+      const next = { ...connected, id: "evt_new", data: { instanceID: "new" } }
+      fake.streams[1].write(`data: ${JSON.stringify(next)}\n\n`)
+      await until(() => events.some((event) => event.id === next.id))
+      expect(ctx.connection.status()).toBe("connected")
+      expect(fake.streams[0].aborted).toBe(true)
+    } finally {
+      ctx.dispose()
+    }
+  },
+)
+
+test.each(["notice", "lost notice", "already stopping"] as const)(
+  "intentional shutdown (%s) closes the client without trying to restart the server",
+  async (kind) => {
+    const fake = server()
+    const shutdown = Promise.withResolvers<void>()
+    const instanceID = "service-instance"
+    const checked: string[] = []
+    let reconnects = 0
+    const ctx = createRoot((dispose) => ({
+      dispose,
+      connection: createClientConnection(fake.api, {
+        onEvent() {},
+        onShutdown: shutdown.resolve,
+        didShutdown: async (id) => {
+          checked.push(id)
+          return kind === "lost notice"
+        },
+        reconnect: async () => {
+          reconnects++
+          return fake.api
+        },
+      }),
+    }))
+    try {
+      await until(() => fake.streams.length === 1)
+      const stream = fake.streams[0]
+      if (kind !== "already stopping") {
+        stream.write(`data: ${JSON.stringify({ ...connected, data: { instanceID } })}\n\n`)
+        await until(() => ctx.connection.status() === "connected")
+      }
+      if (kind === "lost notice") stream.close()
+      else
+        stream.write(
+          `data: ${JSON.stringify({ id: "evt_stop", created: 1, type: "server.shutdown", data: { instanceID } })}\n\n`,
+        )
+      await shutdown.promise
+      expect(ctx.connection.status()).toBe("closed")
+      expect(checked).toEqual(kind === "lost notice" ? [instanceID] : [])
+      expect(reconnects).toBe(0)
+      expect(fake.streams).toHaveLength(1)
+    } finally {
+      ctx.dispose()
+    }
+  },
+)
+
+test("client classification is sent only on the event stream", async () => {
+  const seen: [string, string | null][] = []
+  const api = OpenCode.make({
+    baseUrl: "http://opencode.local",
+    eventHeaders: { "x-opencode-client-kind": "tui" },
+    fetch: async (input, init) => {
+      const request = input instanceof Request ? input : new Request(input, init)
+      const path = new URL(request.url).pathname
+      seen.push([path, request.headers.get("x-opencode-client-kind")])
+      if (path === "/api/event")
+        return new Response(`data: ${JSON.stringify(connected)}\n\n`, {
+          headers: { "Content-Type": "text/event-stream" },
+        })
+      return Response.json({})
+    },
+  })
+  const stream = api.event.subscribe()[Symbol.asyncIterator]()
+  await stream.next()
+  await stream.return?.()
+  await api.server.info()
+  expect(seen).toEqual([
+    ["/api/event", "tui"],
+    ["/api/info", null],
+  ])
+})

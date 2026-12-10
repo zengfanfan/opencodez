@@ -2197,6 +2197,7 @@ export type EventSubscribeInput = {
         | "form.cancelled"
         | "websearch.updated"
         | "artifact.updated"
+        | "server.shutdown"
         | "session.status"
         | "session.idle"
         | "tui.prompt.append"

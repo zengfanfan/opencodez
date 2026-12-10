@@ -42,7 +42,9 @@ type Trace = {
 
 type StreamInput = {
   sdk: OpenCodeClient
-  reconnect?: (signal: AbortSignal) => Promise<OpenCodeClient>
+  reconnect?: (signal: AbortSignal, previousInstanceID?: string) => Promise<OpenCodeClient>
+  didShutdown?: (id: string) => Promise<boolean>
+  onShutdown?: () => void
   onClient?: (sdk: OpenCodeClient) => void
   readTextFile?: (url: string) => Promise<string>
   location?: LocationRef
@@ -1494,6 +1496,11 @@ export async function createSessionTransport(input: StreamInput): Promise<Sessio
   }
 
   const connect = async () => {
+    let instanceID: string | undefined
+    const shutdown = () => {
+      controller.abort()
+      input.onShutdown?.()
+    }
     while (!controller.signal.aborted && !input.footer.isClosed) {
       const client = sdk
       const error = await (async () => {
@@ -1505,13 +1512,16 @@ export async function createSessionTransport(input: StreamInput): Promise<Sessio
         activeAttempt = attempt
         try {
           const first = await nextEvent(stream, connection.signal)
+          if (!first.done && first.value.type === "server.shutdown") return shutdown()
           if (first.done || first.value.type !== "server.connected") throw new Error("Event stream disconnected")
+          instanceID = first.value.data.instanceID
           const buffered: RunV2Event[] = []
           let booting = true
           const consume = (async () => {
             while (true) {
               const next = await nextEvent(stream, connection.signal)
               if (next.done) throw new Error("Event stream disconnected")
+              if (next.value.type === "server.shutdown" && next.value.data.instanceID === instanceID) return shutdown()
               if (booting) buffered.push(next.value)
               else receive(attempt, next.value)
             }
@@ -1545,11 +1555,16 @@ export async function createSessionTransport(input: StreamInput): Promise<Sessio
       })().catch((error) => error)
       state.connected = false
       if (controller.signal.aborted || input.footer.isClosed) return
+      if (instanceID && input.didShutdown && (await input.didShutdown(instanceID).catch(() => false))) {
+        if (controller.signal.aborted || input.footer.isClosed) return
+        return shutdown()
+      }
+      if (controller.signal.aborted || input.footer.isClosed) return
       input.trace?.write("recv.reconnect", { error: formatUnknownError(error) })
       write([], { phase: "running", status: "reconnecting" })
       if (input.reconnect) {
         try {
-          const next = await input.reconnect(controller.signal)
+          const next = await input.reconnect(controller.signal, instanceID)
           if (controller.signal.aborted || input.footer.isClosed) return
           sdk = next
           input.onClient?.(next)

@@ -1,6 +1,7 @@
 import type { BrowserWindow, Session } from "electron"
+import { desktopInstanceProof } from "../service/desktop-instance"
 import { SidecarCredentials } from "../service/sidecar-credentials"
-import { addRendererHeaders, hasHeader, upsertHeader } from "./headers"
+import { addRendererHeaders, hasHeader, isSidecarEventRequest, upsertHeader } from "./headers"
 import { isRendererUrl } from "./scheme"
 
 const rendererPermissions = new Set(["clipboard-sanitized-write", "notifications"])
@@ -97,15 +98,34 @@ export function wireRendererHeaders(win: BrowserWindow) {
   // Only the renderer's own top-level frame is credentialed. Other content in this session (web views,
   // embedded pages) can reach the same loopback origin and must not inherit its access. Requests with
   // no frame, such as from a service worker, are not credentialed either; the renderer registers none.
+  const identifiesClients = process.platform === "win32"
   session.webRequest.onBeforeSendHeaders(
-    { urls: ["http://127.0.0.1/*", "http://localhost/*"] },
+    { urls: identifiesClients ? ["<all_urls>"] : ["http://127.0.0.1/*", "http://localhost/*"] },
     (details, callback) => {
       const frame = details.frame
       const renderer = !!frame && frame.parent === null && isRendererUrl(frame.url)
-      const authorization = renderer && SidecarCredentials.authorization(SidecarCredentials.get(), details.url)
+      const sidecar = renderer ? SidecarCredentials.get() : undefined
+      const authorization = SidecarCredentials.authorization(sidecar, details.url)
 
       if (authorization && !hasHeader(details.requestHeaders, "Authorization")) {
         upsertHeader(details.requestHeaders, "Authorization", authorization)
+      }
+
+      if (identifiesClients) {
+        const kind = "x-opencode-client-kind"
+        const instance = "x-opencode-desktop-instance"
+
+        if (isSidecarEventRequest(sidecar?.url, details.url, details.method)) {
+          upsertHeader(details.requestHeaders, kind, "desktop")
+          upsertHeader(details.requestHeaders, instance, desktopInstanceProof)
+        } else if (hasHeader(details.requestHeaders, instance)) {
+          // A redirected request must not take this app's instance proof to another origin.
+          for (const key of Object.keys(details.requestHeaders)) {
+            const normalized = key.toLowerCase()
+
+            if (normalized === instance || normalized === kind) delete details.requestHeaders[key]
+          }
+        }
       }
 
       callback({ requestHeaders: details.requestHeaders })

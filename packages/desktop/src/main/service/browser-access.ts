@@ -1,9 +1,8 @@
-import { app, type BrowserWindow, dialog, shell, type WebContents } from "electron"
+import { type BrowserWindow, dialog, shell, type WebContents } from "electron"
 import { readFile } from "node:fs/promises"
 import type { BuiltinMainContext } from "@opencode/plugin/gui/builtin"
 import { nativeT } from "../native/translations"
-import { homedir } from "node:os"
-import { join } from "node:path"
+import { desktopServiceFile } from "./close-control"
 import { SidecarCredentials } from "./sidecar-credentials"
 import {
   browserPath,
@@ -165,15 +164,4 @@ export function watchBrowserAccess(active: () => BrowserWindow | undefined | nul
     prompt?.abort()
     clearTimeout(timer)
   }
-}
-
-function desktopServiceFile() {
-  const local = process.env.OPENCODE_DESKTOP_SERVER_CHANNEL === "local"
-  const isolated = !app.isPackaged && process.env.OPENCODE_DESKTOP_ISOLATED_SERVER === "1"
-
-  const state = isolated
-    ? app.getPath("userData")
-    : (process.env.XDG_STATE_HOME ?? join(local ? app.getPath("home") : homedir(), ".local", "state"))
-
-  return join(state, "opencode", local ? "service-local.json" : "service.json")
 }

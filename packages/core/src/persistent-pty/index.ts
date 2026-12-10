@@ -170,6 +170,8 @@ export interface Interface {
   readonly read: (sessionID: Session.ID, lines?: number) => Effect.Effect<ReadResult | null, UnavailableError>
   readonly remove: (id: Pty.ID) => Effect.Effect<void, NotFoundError | UnavailableError>
   readonly shutdown: () => Effect.Effect<void, UnavailableError>
+  /** Finish any pending owner claim and freeze future claims until the stop commits or rolls back. */
+  readonly prepareShutdown: Effect.Effect<{ readonly pid?: number; readonly resume: () => void }>
   readonly handoff: () => Effect.Effect<Handoff | null, UnavailableError>
   /**
    * Whether a handoff to the next server is prepared and its ticket still valid: this server is being replaced, so
@@ -524,6 +526,7 @@ const makeLayer = (options: Options = {}) =>
         read,
         remove,
         shutdown,
+        prepareShutdown: daemon.prepareShutdown,
         handoff,
         handoffPrepared: () => Date.now() < handoffExpiresAt,
         attach,

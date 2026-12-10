@@ -106,8 +106,9 @@ export default Runtime.handler(Commands, (input) =>
         local: requestedServer === undefined,
         service: service
           ? {
-              reconnect: (signal) => runServicePromise(service.reconnect(), { signal }),
+              reconnect: (signal, instanceID) => runServicePromise(service.reconnect(instanceID), { signal }),
               restart: () => runServicePromise(service.restart()),
+              didShutdown: service.didShutdown,
             }
           : undefined,
       },

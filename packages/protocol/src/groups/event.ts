@@ -1,15 +1,19 @@
 import { Event } from "@opencode/schema/event"
 import { EventManifest } from "@opencode/schema/event-manifest"
 import { Location } from "@opencode/schema/location"
+import { ServerEvent } from "@opencode/schema/server-event"
 import type { Definition } from "@opencode/schema/event"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
-const fields = {
+// Legacy servers omit created from the initial handshake, so keep its existing envelope.
+const connected = Schema.Struct({
   id: Event.ID,
   metadata: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
   location: Schema.optional(Location.PublicRef),
-}
+  type: Schema.Literal("server.connected"),
+  data: ServerEvent.Connected.data,
+}).annotate({ identifier: "V2Event.server.connected" })
 
 const rpcEvent = Schema.Struct({
   id: Event.ID,
@@ -24,15 +28,7 @@ const schema = <const Definitions extends ReadonlyArray<Definition>>(definitions
   Schema.Union([
     ...definitions,
     rpcEvent,
-    ...(definitions.some((definition) => definition.type === "server.connected")
-      ? []
-      : [
-          Schema.Struct({
-            ...fields,
-            type: Schema.Literal("server.connected"),
-            data: Schema.Struct({}),
-          }).annotate({ identifier: "V2Event.server.connected" }),
-        ]),
+    ...(definitions.some((definition) => definition.type === "server.connected") ? [] : [connected]),
   ]).annotate({ identifier: "V2Event" })
 
 const query = <const Definitions extends ReadonlyArray<Definition>>(definitions: Definitions) =>
@@ -48,7 +44,7 @@ const query = <const Definitions extends ReadonlyArray<Definition>>(definitions:
       ),
     ).annotate({
       description:
-        "Only send events of these types, plus the initial server.connected event. When omitted, all events are sent.",
+        "Only send events of these types, plus server connection lifecycle events. When omitted, all events are sent.",
     }),
   }).annotate({ identifier: "EventSubscribeQuery" })
 

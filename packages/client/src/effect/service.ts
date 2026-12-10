@@ -51,6 +51,14 @@ export const ensure = Effect.fn("service.ensure")(function* (options: EnsureOpti
   const pool = contenderPool(timing)
   let timeouts: { readonly info: Info; readonly count: number } | undefined
   let announced = false
+  const canStart = options.canStart
+  const checkStart = canStart
+    ? Effect.tryPromise(() => Promise.resolve(canStart())).pipe(
+        Effect.flatMap((allowed) =>
+          allowed ? Effect.void : Effect.fail(new Error("Background service startup is paused")),
+        ),
+      )
+    : Effect.void
   const announce = (reason: "missing" | "version-mismatch", previousVersion?: string) =>
     Effect.sync(() => {
       if (announced) return
@@ -61,15 +69,20 @@ export const ensure = Effect.fn("service.ensure")(function* (options: EnsureOpti
     const [command, ...args] = options.command ?? ["opencode", "serve", "--service"]
     if (command === undefined) return yield* Effect.fail(new Error("Missing service command"))
     const env = yield* Effect.tryPromise(() => PtyHandoff.environment(options.file ?? fallback(), options.env))
+    yield* checkStart
     return yield* Effect.try({
       try: () => {
-        return spawnServiceContender(command, args, env)
+        const contender = spawnServiceContender(command, args, env)
+        options.onSpawn?.(contender.child)
+        return contender
       },
       catch: (cause) => new Error("Failed to start server", { cause }),
     })
   })
   const found = yield* Effect.gen(function* () {
+    yield* checkStart
     const registration = yield* registered(options.file, timing.requestTimeout)
+    yield* checkStart
     const info = registration.info
     const service = registration.service
     if (registration.timedOut && info !== undefined) {
@@ -79,9 +92,10 @@ export const ensure = Effect.fn("service.ensure")(function* (options: EnsureOpti
       }
       if (timeouts.count >= 3) {
         yield* announce("missing")
+        yield* checkStart
         yield* Effect.logWarning("Background service is unresponsive; recovery cannot preserve persistent terminals")
         yield* Effect.tryPromise(() => PtyHandoff.clear(options.file ?? fallback()))
-        yield* terminate(info, options, timing)
+        yield* terminate(info, options, timing, checkStart)
         pool.evict(info.pid)
         pool.recruitNow()
         timeouts = undefined
@@ -99,7 +113,7 @@ export const ensure = Effect.fn("service.ensure")(function* (options: EnsureOpti
         yield* announce("version-mismatch", service.version)
         if (service.state !== "ready")
           yield* Effect.logWarning("Background service is not ready; replacement cannot preserve persistent terminals")
-        yield* stop({ file: options.file, pty: decision.pty }).pipe(Effect.ignore)
+        yield* stopRegistered({ file: options.file, pty: decision.pty }, checkStart).pipe(Effect.ignore)
         pool.evict(service.info.pid)
       }
       return Option.none()
@@ -127,15 +141,18 @@ export const ensure = Effect.fn("service.ensure")(function* (options: EnsureOpti
 })
 
 /** Stop the registered local service. */
-export const stop = Effect.fn("service.stop")(function* (options: StopOptions = {}) {
+export const stop = Effect.fn("service.stop")((options: StopOptions = {}) => stopRegistered(options, Effect.void))
+
+const stopRegistered = Effect.fnUntraced(function* <E>(options: StopOptions, checkStart: Effect.Effect<void, E>) {
   const info = yield* read(options.file)
+  yield* checkStart
   // Terminal handoff is best-effort; it must never keep the old service running.
   yield* Effect.tryPromise(() =>
     options.pty === "handoff" && info !== undefined
       ? PtyHandoff.prepare(options.file ?? fallback(), info, defaultEnsureTiming.requestTimeout)
       : PtyHandoff.clear(options.file ?? fallback()),
   ).pipe(Effect.catch((cause) => Effect.logWarning("Failed to prepare persistent terminals for replacement", cause)))
-  if (info !== undefined) yield* terminate(info, options, ensureTiming(options))
+  if (info !== undefined) yield* terminate(info, options, ensureTiming(options), checkStart)
 })
 
 /** Schema for the local service registration file. */
@@ -145,6 +162,7 @@ export const Info = Schema.Struct({
   url: Schema.String,
   pid: Schema.Int.check(Schema.isGreaterThan(0)),
   password: Schema.optional(Schema.String),
+  controlToken: Schema.optional(Schema.String),
   browserToken: Schema.optional(Schema.String),
 })
 
@@ -180,9 +198,15 @@ const stopped = Effect.fnUntraced(function* (pid: number) {
   return yield* Effect.fail(new Error(`Server process ${pid} is still running`))
 })
 
-const terminate = Effect.fnUntraced(function* (info: Info, options: { readonly file?: string }, timing: EnsureTiming) {
+const terminate = Effect.fnUntraced(function* <E>(
+  info: Info,
+  options: { readonly file?: string },
+  timing: EnsureTiming,
+  checkStart: Effect.Effect<void, E>,
+) {
   const current = yield* read(options.file)
   if (current === undefined || !same(current, info)) return
+  yield* checkStart
   yield* signal(info.pid, "SIGTERM")
   const done = yield* stopped(info.pid).pipe(Effect.retry(poll(timing)), Effect.option)
   // The registration can disappear or change hands before this process exits. Only the PID we

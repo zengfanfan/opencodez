@@ -2,6 +2,7 @@
 import { marks } from "./lifecycle/marks"
 import { app } from "electron"
 import { acquireApplicationLock, configureApplication } from "./lifecycle/configure"
+import { installWindowsClose, windowsExitCommitted } from "./lifecycle/windows-close"
 import { startSidecarProbe } from "./service/sidecar-probe"
 import { registerStorageSnapshotHandler } from "./storage/snapshot"
 import { createEarlyWindow, earlyWindowClosed } from "./windows/early"
@@ -21,6 +22,7 @@ if (acquireApplicationLock()) {
   void app.whenReady().then(async () => {
     marks.ready = Date.now()
     registerStorageSnapshotHandler()
+    installWindowsClose()
     createEarlyWindow()
     marks.window = Date.now()
     startSidecarProbe()
@@ -31,7 +33,7 @@ if (acquireApplicationLock()) {
     marks.served = Date.now()
 
     // Closing the first window before now quit the app; loading the layers would only start work it interrupts.
-    if (earlyWindowClosed()) return
+    if (earlyWindowClosed() || windowsExitCommitted()) return
 
     return import("./desktop")
   })

@@ -11,7 +11,8 @@ import { Env } from "./env"
 export type MiniCommandInput = {
   server: {
     endpoint: Endpoint
-    reconnect?: (signal: AbortSignal) => Promise<Endpoint>
+    reconnect?: (signal: AbortSignal, previousInstanceID?: string) => Promise<Endpoint>
+    didShutdown?: (id: string) => Promise<boolean>
   }
   continue?: boolean
   session?: string
@@ -34,6 +35,7 @@ class MiniInputError extends Error {}
 export async function runMini(input: MiniCommandInput) {
   try {
     validate(input)
+    let serverShutdown = false
     await usingInteractiveStdin(async (terminal) => {
       const initialInput = mergeInput(process.stdin.isTTY ? undefined : await readStdin(), input.prompt)
       const frontendTask = import("@opencode/tui/mini")
@@ -115,6 +117,8 @@ export async function runMini(input: MiniCommandInput) {
         directory,
         target: resolveTarget,
         reconnect: connection.reconnect,
+        didShutdown: input.server.didShutdown,
+        onShutdown: () => (serverShutdown = true),
         createSession: create,
         agent: input.agent,
         model,
@@ -128,6 +132,7 @@ export async function runMini(input: MiniCommandInput) {
         config: input.config,
       })
     })
+    if (serverShutdown) process.stderr.write("OpenCode Desktop chose to quit completely.\n")
   } catch (error) {
     if (error instanceof MiniInputError || (error instanceof Error && error.message === INTERACTIVE_INPUT_ERROR))
       fail(error.message)
@@ -141,6 +146,7 @@ export function createMiniConnection(input: MiniCommandInput["server"]) {
     OpenCode.make({
       baseUrl: endpoint.url,
       headers: Service.headers(endpoint),
+      eventHeaders: { "x-opencode-client-kind": "tui" },
       // Session waits can remain idle until background work finishes.
       fetch: noTimeoutFetch,
     })
@@ -148,8 +154,8 @@ export function createMiniConnection(input: MiniCommandInput["server"]) {
   return {
     sdk: make(input.endpoint),
     reconnect: reconnect
-      ? async (signal: AbortSignal) => {
-          const endpoint = await reconnect(signal)
+      ? async (signal: AbortSignal, previousInstanceID?: string) => {
+          const endpoint = await reconnect(signal, previousInstanceID)
           return make(endpoint)
         }
       : undefined,

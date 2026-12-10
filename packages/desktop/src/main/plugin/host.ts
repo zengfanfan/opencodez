@@ -49,6 +49,7 @@ import { CHANNEL, VERSION } from "../constants"
 import { emitIpcEvent } from "../ipc-events"
 import { isQuitting, type Handoff, type State } from "../lifecycle/machine"
 import { refreshMenu, setMenubarProvider } from "../native/menu"
+import { desktopInstanceProof } from "../service/desktop-instance"
 import {
   formatNativeTemplate,
   nativeLocale,
@@ -417,6 +418,24 @@ export function createHost(input: {
     return client
   }
 
+  const watchClient = (module: NonNullable<SidecarClient["module"]>, endpoint: HostEndpoint) => {
+    if (process.platform !== "win32") return clientFor(module, endpoint)
+
+    const headers = new Headers({
+      "x-opencode-client-kind": "desktop",
+      "x-opencode-desktop-instance": desktopInstanceProof,
+    })
+
+    if (endpoint.authorization) headers.set("authorization", endpoint.authorization)
+
+    // This client is used only for the local SSE watch. Never forward the instance proof through a redirect.
+    return module.OpenCode.make({
+      baseUrl: endpoint.url,
+      headers,
+      fetch: (input, init) => fetch(input, { ...init, redirect: "error" }),
+    })
+  }
+
   const sidecarClient = () => {
     const endpoint = sidecarEndpoint()
 
@@ -530,7 +549,7 @@ export function createHost(input: {
     })
 
     if (module && !controller.signal.aborted && isCurrentHostWatch(following, attempt))
-      await readEvents(clientFor(module, endpoint), attempt, controller.signal).catch(() => undefined)
+      await readEvents(watchClient(module, endpoint), attempt, controller.signal).catch(() => undefined)
 
     if (!controller.signal.aborted) dispatch({ type: "watch.ended", attempt, quitting: quitting() })
   }

@@ -47,7 +47,7 @@ type CreateSessionInput = {
 }
 
 type CreateSession = (sdk: RunInput["sdk"], input: CreateSessionInput, signal?: AbortSignal) => Promise<ResolvedSession>
-type Reconnect = (signal: AbortSignal) => Promise<RunInput["sdk"]>
+type Reconnect = (signal: AbortSignal, previousInstanceID?: string) => Promise<RunInput["sdk"]>
 
 type RunRuntimeInput = {
   host: MiniHost
@@ -56,6 +56,8 @@ type RunRuntimeInput = {
   resolveSession: (sdk: RunInput["sdk"], signal: AbortSignal) => Promise<ResolvedSession>
   createSession?: CreateSession
   reconnect?: Reconnect
+  didShutdown?: (id: string) => Promise<boolean>
+  onShutdown?: () => void
   files: RunInput["files"]
   initialInput?: string
   replay?: boolean
@@ -69,6 +71,8 @@ export type RunDeferredInput = {
   host: MiniHost
   sdk: RunInput["sdk"]
   reconnect?: Reconnect
+  didShutdown?: (id: string) => Promise<boolean>
+  onShutdown?: () => void
   directory: string
   target: (sdk: RunInput["sdk"], signal: AbortSignal) => Promise<ResolvedSession>
   createSession?: CreateSession
@@ -786,6 +790,11 @@ async function runInteractiveRuntime(input: RunRuntimeInput, deps: RunRuntimeDep
       const handle = await mod.createSessionTransport({
         sdk: state.sdk,
         reconnect: input.reconnect,
+        didShutdown: input.didShutdown,
+        onShutdown: () => {
+          input.onShutdown?.()
+          footer.close()
+        },
         onClient: updateClient,
         readTextFile: input.host.files.readText,
         location: state.location,
@@ -1100,6 +1109,8 @@ export async function runInteractiveDeferredMode(input: RunDeferredInput, deps?:
       tuiConfig: input.tuiConfig,
       config: input.config,
       reconnect: input.reconnect,
+      didShutdown: input.didShutdown,
+      onShutdown: input.onShutdown,
       resolveSession: input.target,
       createSession: input.createSession,
       boot: async () => {

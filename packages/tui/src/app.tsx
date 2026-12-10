@@ -190,8 +190,9 @@ export type TuiInput = {
     endpoint: Endpoint
     local?: boolean
     service?: {
-      reconnect: (signal: AbortSignal) => Promise<Endpoint>
+      reconnect: (signal: AbortSignal, previousInstanceID?: string) => Promise<Endpoint>
       restart: () => Promise<void>
+      didShutdown?: (id: string) => Promise<boolean>
     }
   }
   args: Args
@@ -222,7 +223,8 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
     headers,
     fetch: noTimeoutFetch,
   }
-  const api = OpenCode.make(options)
+  const eventHeaders = { "x-opencode-client-kind": "tui" }
+  const api = OpenCode.make({ ...options, eventHeaders })
   const location = yield* Effect.tryPromise(() => api.file.list({ location: { directory: process.cwd() } })).pipe(
     Effect.map((response) => response.location),
     Effect.catch(() => Effect.tryPromise(() => api.location.get())),
@@ -233,10 +235,10 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
   const managed = input.server.service
   const service = managed
     ? {
-        reconnect: async (signal: AbortSignal) => {
-          const endpoint = await managed.reconnect(signal)
+        reconnect: async (signal: AbortSignal, previousInstanceID?: string) => {
+          const endpoint = await managed.reconnect(signal, previousInstanceID)
           const next = { baseUrl: endpoint.url, headers: Service.headers(endpoint), fetch: noTimeoutFetch }
-          return { api: OpenCode.make(next), url: endpoint.url, headers: next.headers }
+          return { api: OpenCode.make({ ...next, eventHeaders }), url: endpoint.url, headers: next.headers }
         },
         restart: managed.restart,
       }
@@ -245,8 +247,9 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
     session: undefined as SessionEpilogue | undefined,
     updatedVersion: undefined as string | undefined,
     reason: undefined as unknown,
+    serverShutdown: false,
   }
-  const result = yield* Effect.scoped(
+  yield* Effect.scoped(
     Effect.gen(function* () {
       const options = {
         externalOutputMode: "passthrough",
@@ -407,6 +410,11 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
                                               url={input.server.endpoint.url}
                                               headers={headers}
                                               service={service}
+                                              didShutdown={managed?.didShutdown}
+                                              onShutdown={() => {
+                                                exit.serverShutdown = true
+                                                destroyRenderer(renderer)
+                                              }}
                                             >
                                               <PermissionProvider>
                                                 <DataProvider directory={directory}>
@@ -478,13 +486,13 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
         }
       })
       yield* shutdown.await
-      return { session: exit.session, updatedVersion: exit.updatedVersion, reason: exit.reason }
     }),
   )
   yield* Effect.sync(() => {
-    if (result.reason !== undefined)
-      process.stderr.write((cliErrorMessage(result.reason) ?? errorFormat(result.reason)) + "\n")
-    const text = epilogue({ session: result.session, updatedVersion: result.updatedVersion })
+    if (exit.serverShutdown) process.stderr.write("OpenCode Desktop chose to quit completely.\n")
+    if (exit.reason !== undefined)
+      process.stderr.write((cliErrorMessage(exit.reason) ?? errorFormat(exit.reason)) + "\n")
+    const text = epilogue({ session: exit.session, updatedVersion: exit.updatedVersion })
     if (text) process.stdout.write(text + "\n")
   })
 })

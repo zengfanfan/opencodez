@@ -564,6 +564,7 @@ test("browser recovery sends the saved draft and receives completion after a ser
   })
   await editor.fill("Keep this draft")
   access.offline = true
+  await push([{ id: "evt_restart", created: T0, type: "server.shutdown", data: { instanceID: SERVER } }])
   const notice = page.getByText("Connection interrupted. Reconnecting…")
   await expect(notice).toBeVisible({ timeout: 30000 })
   await editor.press("Enter")

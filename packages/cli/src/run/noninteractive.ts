@@ -32,6 +32,7 @@ type Input = {
   standalone: boolean
   /** Aborted on SIGINT or SIGTERM: the run cancels its Session and background jobs, then returns. */
   signal: AbortSignal
+  didShutdown?: (instanceID: string) => Promise<boolean>
   renderTool: (part: SessionMessageAssistantTool) => Promise<void>
   renderToolError: (part: SessionMessageAssistantTool) => Promise<void>
 }
@@ -66,8 +67,12 @@ const PERMISSION_REJECTED_FEEDBACK =
 export async function runNonInteractivePrompt(input: Input) {
   const controller = new AbortController()
   const stream = input.client.event.subscribe({ signal: controller.signal })[Symbol.asyncIterator]()
-  if ((await stream.next()).done) throw new Error("Event stream disconnected before prompt admission")
-
+  const stopped = Symbol("server shut down")
+  const shutdown = Promise.withResolvers<typeof stopped>()
+  let instanceID: string | undefined
+  const didShutdown = () =>
+    instanceID && input.didShutdown ? input.didShutdown(instanceID).catch(() => false) : Promise.resolve(false)
+  const reportShutdown = () => process.stderr.write("OpenCode Desktop chose to quit completely." + EOL)
   const messageID = SessionMessage.ID.create()
   const render = renderer(input)
   const state = {
@@ -150,6 +155,10 @@ export async function runNonInteractivePrompt(input: Input) {
         throw new Error("Event stream disconnected during prompt execution")
       }
       const event = next.value
+      if (event.type === "server.shutdown" && event.data.instanceID === instanceID) {
+        shutdown.resolve(stopped)
+        return
+      }
       if (event.type === "permission.asked") {
         if (await ownsSession(event.data.sessionID)) await replyPermission(event.data)
         continue
@@ -212,8 +221,6 @@ export async function runNonInteractivePrompt(input: Input) {
     if (input.agent) await input.client.session.switchAgent({ sessionID: input.sessionID, agent: input.agent })
     if (input.model) await input.client.session.switchModel({ sessionID: input.sessionID, model: input.model })
     if (input.signal.aborted) return
-    // A failed stream rejects whatever wait is pending, since no further end could be seen.
-    consume().catch((error) => state.ended.reject(error))
     state.admission = input.client.session.prompt({
       sessionID: input.sessionID,
       id: messageID,
@@ -285,11 +292,27 @@ export async function runNonInteractivePrompt(input: Input) {
   }
 
   try {
+    const first = await stream.next()
+    if (first.done) throw new Error("Event stream disconnected before prompt admission")
+    if (first.value.type === "server.shutdown") {
+      reportShutdown()
+      return
+    }
+    if (first.value.type === "server.connected") instanceID = first.value.data.instanceID
+    // A failed stream rejects the current wait, unless the server recorded an intentional stop.
+    void consume().catch(async (error) => {
+      if (await didShutdown()) shutdown.resolve(stopped)
+      else state.ended.reject(error)
+    })
     const running = lifecycle()
     const aborted = new Promise<undefined>((resolve) =>
       input.signal.addEventListener("abort", () => resolve(undefined), { once: true }),
     )
-    const settled = await Promise.race([running, aborted])
+    const settled = await Promise.race([running, aborted, shutdown.promise])
+    if (settled === stopped) {
+      reportShutdown()
+      return
+    }
     // Requests failing during or after cancellation (e.g. the private server shutting down) are ignored.
     if (!settled) {
       running.catch(() => {})
@@ -301,6 +324,9 @@ export async function runNonInteractivePrompt(input: Input) {
     if (!error) return
     process.exitCode = 1
     render.error(error)
+  } catch (error) {
+    if (!(await didShutdown())) throw error
+    reportShutdown()
   } finally {
     controller.abort()
     void stream.return?.(undefined).catch(() => {})

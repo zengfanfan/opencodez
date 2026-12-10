@@ -7,7 +7,10 @@ import { createMediaCache } from "../util/media"
 import { useLog } from "./log"
 
 type ManagedService = {
-  reconnect: (signal: AbortSignal) => Promise<{ api: OpenCodeClient; url?: string; headers?: Record<string, string> }>
+  reconnect: (
+    signal: AbortSignal,
+    previousInstanceID?: string,
+  ) => Promise<{ api: OpenCodeClient; url?: string; headers?: Record<string, string> }>
   restart: () => Promise<void>
 }
 
@@ -19,7 +22,14 @@ export const {
   context: ClientContext,
 } = createSimpleContext({
   name: "Client",
-  init: (props: { api: OpenCodeClient; url?: string; headers?: Record<string, string>; service?: ManagedService }) => {
+  init: (props: {
+    api: OpenCodeClient
+    url?: string
+    headers?: Record<string, string>
+    service?: ManagedService
+    didShutdown?: (id: string) => Promise<boolean>
+    onShutdown?: () => void
+  }) => {
     const log = useLog({ component: "client" })
     const service = props.service
     const events = createGlobalEmitter<ClientEventMap>()
@@ -30,9 +40,11 @@ export const {
     const media = createMediaCache(() => api)
 
     const connection = createClientConnection(api, {
+      didShutdown: props.didShutdown,
+      onShutdown: props.onShutdown,
       reconnect: service
-        ? async (signal) => {
-            const next = await service.reconnect(signal)
+        ? async (signal, previousInstanceID) => {
+            const next = await service.reconnect(signal, previousInstanceID)
             api = next.api
             if (next.url) url = next.url
             headers = next.headers

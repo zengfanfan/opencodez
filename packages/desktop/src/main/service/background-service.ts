@@ -10,6 +10,7 @@ import { getMainWindows } from "../windows"
 import { BackgroundServiceMachine } from "./background-service-machine"
 import { cleanStages } from "./cli-stages"
 import { keptStages, parseServicePort, serviceVersion, shouldRetryEnsure } from "./cli-version"
+import { desktopServiceFile, trackDesktopServiceEnsure } from "./close-control"
 import { DesktopCli } from "./desktop-cli"
 import { SidecarCredentials } from "./sidecar-credentials"
 import { takeSidecarProbe } from "./sidecar-probe"
@@ -63,15 +64,18 @@ const ensure = Effect.fn("BackgroundService.ensure")(function* (mode: Background
   const setup = yield* prepare(mode)
 
   const run = (version = setup.version) =>
-    setup.client.Service.ensure({
-      file: setup.file,
-      version,
-      // Use the configured port on startup and on pairing restarts.
-      expectedPort: setup.expectedPort,
-      command: [...setup.cli.command, "serve", "--service"],
-      onStart: (reason, previousVersion) =>
-        runFork(Effect.logInfo("v2 CLI background service starting", { reason, previousVersion })),
-    })
+    trackDesktopServiceEnsure((startup) =>
+      setup.client.Service.ensure({
+        ...startup,
+        file: setup.file,
+        version,
+        // Let the same CLI resolve its configuration on both initial startup and a pairing restart.
+        expectedPort: setup.expectedPort,
+        command: [...setup.cli.command, "serve", "--service"],
+        onStart: (reason, previousVersion) =>
+          runFork(Effect.logInfo("v2 CLI background service starting", { reason, previousVersion })),
+      }),
+    )
 
   const service = yield* Effect.tryPromise(() =>
     run().catch((error) => {
@@ -98,7 +102,6 @@ const ensure = Effect.fn("BackgroundService.ensure")(function* (mode: Background
 
 const prepare = Effect.fn("BackgroundService.prepare")(function* (mode: BackgroundServiceMachine.ConnectMode) {
   yield* Effect.logInfo("starting v2 background service")
-  const path = yield* Path.Path
   const desktopCli = yield* DesktopCli.Service
   const isolated = !app.isPackaged && process.env.OPENCODE_DESKTOP_ISOLATED_SERVER === "1"
   const cli = yield* desktopCli.resolve
@@ -107,14 +110,7 @@ const prepare = Effect.fn("BackgroundService.prepare")(function* (mode: Backgrou
   if (isolated) process.env.XDG_STATE_HOME = app.getPath("userData")
   const client = yield* Effect.promise(() => import("@opencode/client/service"))
 
-  const file =
-    process.env.OPENCODE_DESKTOP_SERVER_CHANNEL === "local"
-      ? path.join(
-          process.env.XDG_STATE_HOME ?? path.join(app.getPath("home"), ".local", "state"),
-          "opencode",
-          "service-local.json",
-        )
-      : undefined
+  const file = desktopServiceFile()
 
   // A reconnect must stay on the known origin. Re-read configuration only at desktop startup.
   const current = SidecarCredentials.get()

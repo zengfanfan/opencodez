@@ -40,6 +40,30 @@ it.live("rediscovers a same-protocol daemon after its registration rotates", () 
   }),
 )
 
+it.live("prevents new daemon claims while preparing to shut down", () =>
+  Effect.gen(function* () {
+    const { root, directory } = yield* temporaryRuntime()
+    const socketPath = path.join(directory, "daemon.sock")
+    let requests = 0
+    yield* listen(socketPath, (_socket, request) => {
+      requests++
+      if (request.op === "ping") return pong
+      return { type: "ok" }
+    })
+    yield* Effect.promise(() => writeRegistration(directory, socketPath))
+    const daemon = yield* makeDaemonTransport(root, "daemon")
+    const unused = yield* daemon.prepareShutdown
+    expect(unused.pid).toBeUndefined()
+    expect((yield* Effect.flip(daemon.request({ op: "create" }, true))).kind).toBe("connect")
+    expect(requests).toBe(0)
+    unused.resume()
+    yield* daemon.request({ op: "create" }, true)
+    expect(requests).toBe(2)
+    const owned = yield* daemon.prepareShutdown
+    expect(owned.pid).toBe(pong.pid)
+  }),
+)
+
 it.live("rediscovers a rotated registration when acquiring a subscription", () =>
   Effect.gen(function* () {
     const { root, directory } = yield* temporaryRuntime()

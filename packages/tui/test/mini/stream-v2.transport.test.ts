@@ -1962,6 +1962,35 @@ describe("V2 mini transport", () => {
     await transport.close()
   })
 
+  test.each([false, true])("does not reconnect after an intentional shutdown (lost frame: %s)", async (lost) => {
+    const first = feed()
+    const instanceID = "service-instance"
+    first.push({ ...connected(), data: { instanceID } })
+    const client = sdk({ streams: [first] })
+    const ui = footer()
+    const closed = Promise.withResolvers<void>()
+    const reconnect = mock(async () => client)
+    const didShutdown = mock(async (id: string) => id === instanceID)
+    const transport = await createSessionTransport({
+      sdk: client,
+      sessionID: "ses_1",
+      thinking: false,
+      footer: ui.api,
+      reconnect,
+      didShutdown,
+      onShutdown: closed.resolve,
+    })
+    try {
+      if (!lost) first.push({ id: "evt_stop", created: 1, type: "server.shutdown", data: { instanceID } })
+      first.close()
+      await closed.promise
+      expect(reconnect).not.toHaveBeenCalled()
+      expect(didShutdown.mock.calls).toEqual(lost ? [[instanceID]] : [])
+    } finally {
+      await transport.close()
+    }
+  })
+
   test("sends a prompt after the event stream reconnects", async () => {
     const first = feed()
     const second = feed()

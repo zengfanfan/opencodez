@@ -79,6 +79,7 @@ async function execute(input: RunCommandInput, prepared: Prepared, endpoint: End
   const client = OpenCode.make({
     baseUrl: endpoint.url,
     headers: Service.headers(endpoint),
+    eventHeaders: { "x-opencode-client-kind": "run" },
     // Bun's default five-minute deadline terminates the event stream used by long-running sessions.
     fetch: noTimeoutFetch,
   })
@@ -138,6 +139,7 @@ async function execute(input: RunCommandInput, prepared: Prepared, endpoint: End
     auto: input.auto ?? false,
     standalone: input.server.standalone ?? false,
     signal,
+    didShutdown: input.server.service?.didShutdown,
     renderTool: (part) => renderTool(part, target.location.directory),
     renderToolError: (part) => renderToolError(part, target.location.directory),
   }).catch((error) => reportRunError(input, errorMessage(error), target.session.id))

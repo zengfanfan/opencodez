@@ -27,6 +27,13 @@ export function hasHeader(headers: Record<string, string | string[]>, key: strin
   return Object.keys(headers).some((header) => header.toLowerCase() === key.toLowerCase())
 }
 
+export function isSidecarEventRequest(origin: string | undefined, url: string, method: string) {
+  if (method !== "GET" || !origin || !URL.canParse(url)) return false
+  const target = new URL(url)
+
+  return target.origin === origin && target.pathname === "/api/event"
+}
+
 export function upsertHeader(headers: Record<string, string | string[]>, key: string, value: string | string[]) {
   const current = Object.keys(headers).find((header) => header.toLowerCase() === key.toLowerCase())
   headers[current ?? key] = value

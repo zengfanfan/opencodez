@@ -3,7 +3,7 @@ export * as ApplicationLifecycle from "./index"
 import { app, BrowserWindow } from "electron"
 import type { Event } from "electron"
 import { Context, Effect, Layer } from "effect"
-import { watchBrowserAccess } from "../service/browser-access"
+import { openInBrowser, watchBrowserAccess } from "../service/browser-access"
 import { DeepLinks } from "../deep-links"
 import { DesktopLogging, scoped } from "../native/logging"
 import { DesktopStorage } from "../storage"
@@ -13,6 +13,7 @@ import type { Scope } from "@opencode/plugin/gui/host"
 import { marks } from "./marks"
 import {
   createDriver,
+  isQuitting,
   preventsQuit,
   quitsWhenAllWindowsClosed,
   restoresWindows,
@@ -21,6 +22,14 @@ import {
 } from "./machine"
 import { initializeFirstLaunchOnboarding } from "./onboarding"
 import { Shutdown } from "./shutdown"
+import {
+  bindWindowsClose,
+  openWindowsFromTray,
+  requestWindowsQuit,
+  usesWindowsClose,
+  windowsCloseInProgress,
+  windowsExitCommitted,
+} from "./windows-close"
 
 export interface Interface {
   readonly relaunch: () => void
@@ -32,7 +41,7 @@ export interface Interface {
    * handoff fails, the stopped plugins start again before the promise rejects.
    */
   readonly restart: (keep: Scope, handoff?: Handoff) => Promise<void>
-  readonly createWindow: () => BrowserWindow
+  readonly createWindow: () => BrowserWindow | undefined
   readonly restoreWindows: () => BrowserWindow[]
 }
 
@@ -82,7 +91,9 @@ const runtime = Layer.effect(
       },
     })
 
-    const relaunch = () => driver.dispatch({ type: "exit.requested", mode: "relaunch" })
+    const relaunch = () => {
+      if (!windowsCloseInProgress()) driver.dispatch({ type: "exit.requested", mode: "relaunch" })
+    }
 
     const windows = yield* mainWindows({
       appState: driver.state,
@@ -90,7 +101,10 @@ const runtime = Layer.effect(
       sessionEnding: () => driver.dispatch({ type: "session.ending" }),
     })
 
-    const createWindow = windows.create
+    const createWindow = () => {
+      if (!windowsCloseInProgress()) return windows.create()
+    }
+
     const restoreWindows = windows.restore
 
     const focusWindow = (win: BrowserWindow | null) => {
@@ -104,6 +118,19 @@ const runtime = Layer.effect(
     const active = () => getLastFocusedWindow() ?? getMainWindows()[0]
     const stopBrowserAccess = watchBrowserAccess(active)
 
+    bindWindowsClose({
+      browser: () => void openInBrowser(active()),
+      quit: () => driver.dispatch({ type: "exit.requested", mode: "quit" }),
+      open: () => {
+        if (!restoresWindows(driver.state())) return
+        const win = getLastFocusedWindow() ?? getMainWindows()[0]
+
+        if (win) focusWindow(win)
+        else restoreWindows()
+      },
+      bypass: () => isQuitting(driver.state()),
+    })
+
     const deepLinks = yield* DeepLinks.make(focusWindow)
 
     const secondInstance = (_event: Event, argv: string[]) => {
@@ -114,7 +141,8 @@ const runtime = Layer.effect(
         deepLinks.receive(urls)
       }
 
-      if (!urls.length) focusWindow(getLastFocusedWindow())
+      if (usesWindowsClose && (!urls.length || getMainWindows().length === 0)) openWindowsFromTray()
+      else if (!urls.length) focusWindow(getLastFocusedWindow())
     }
 
     const openUrl = (event: Event, url: string) => {
@@ -124,6 +152,13 @@ const runtime = Layer.effect(
     }
 
     const beforeQuit = (event: Event) => {
+      if (usesWindowsClose && !windowsExitCommitted() && !isQuitting(driver.state())) {
+        event.preventDefault()
+        requestWindowsQuit()
+
+        return
+      }
+
       if (preventsQuit(driver.state())) event.preventDefault()
       driver.dispatch({ type: "before.quit" })
     }
@@ -144,7 +179,10 @@ const runtime = Layer.effect(
       )
     }
 
-    const signal = () => driver.dispatch({ type: "exit.requested", mode: "quit" })
+    const signal = () => {
+      if (usesWindowsClose) requestWindowsQuit()
+      else driver.dispatch({ type: "exit.requested", mode: "quit" })
+    }
 
     const windowAllClosed = () => {
       if (quitsWhenAllWindowsClosed(driver.state(), process.platform)) app.quit()
@@ -188,7 +226,8 @@ const runtime = Layer.effect(
       relaunch,
       deepLinks,
       state: driver.state,
-      restart: driver.restart,
+      restart: (keep, handoff) =>
+        windowsCloseInProgress() ? Promise.reject(new Error("A window close is in progress")) : driver.restart(keep, handoff),
       createWindow,
       restoreWindows: () => {
         // A quit that started while the layers loaded (the user closed the first window) opens no new window.
@@ -196,7 +235,8 @@ const runtime = Layer.effect(
 
         if (!windowsWired) {
           windowsWired = true
-          app.on("window-all-closed", windowAllClosed)
+
+          if (!usesWindowsClose) app.on("window-all-closed", windowAllClosed)
           app.on("activate", activate)
         }
 

@@ -30,6 +30,7 @@ export const dict = {
   "session.location.moveFailed": "Failed to move session",
   "server.action.authenticate": "Authenticate",
   "server.status.connecting": "Connecting over SSH…",
+  "server.status.closed": "The OpenCode server was shut down from the desktop app.",
   "server.thisComputer": "This computer",
   "server.status.authentication": "Authentication required",
   "command.category.suggested": "Suggested",

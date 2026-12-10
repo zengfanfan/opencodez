@@ -23,7 +23,10 @@ export default Runtime.handler(Commands.commands.mini, (input) =>
       runMini({
         server: {
           endpoint: server.endpoint,
-          reconnect: service ? (signal) => runServicePromise(service.reconnect(), { signal }) : undefined,
+          reconnect: service
+            ? (signal, instanceID) => runServicePromise(service.reconnect(instanceID), { signal })
+            : undefined,
+          didShutdown: service?.didShutdown,
         },
         continue: input.continue,
         session: Option.getOrUndefined(input.session),

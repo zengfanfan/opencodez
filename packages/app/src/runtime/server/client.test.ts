@@ -130,6 +130,41 @@ test("rotates the HTTP client with the endpoint", async () => {
   ])
 })
 
+test("retains web event identity when a server endpoint changes", async () => {
+  const subscriptions: [string, string | null][] = []
+
+  const transport = createServerTransport({
+    http: { url: "http://127.0.0.1:4100" },
+    eventHeaders: { "x-opencode-client-kind": "web" },
+    // The transport calls fetch with a request and options; no Bun fetch statics are used.
+    fetch: Object.assign(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = input instanceof Request ? input : new Request(input, init)
+        subscriptions.push([request.url, request.headers.get("x-opencode-client-kind")])
+
+        return new Response('data: {"id":"evt_connected","type":"server.connected","data":{}}\n\n', {
+          headers: { "Content-Type": "text/event-stream" },
+        })
+      },
+      { preconnect() {} },
+    ),
+  })
+
+  try {
+    for await (const _event of transport.api.event.subscribe()) break
+    const next = transport.update({ url: "http://127.0.0.1:4200" })
+
+    for await (const _event of next.event.subscribe()) break
+
+    expect(subscriptions).toEqual([
+      ["http://127.0.0.1:4100/api/event", "web"],
+      ["http://127.0.0.1:4200/api/event", "web"],
+    ])
+  } finally {
+    transport.dispose()
+  }
+})
+
 test.each([401, 403, 500])("only event stream 401 requests an identity check (HTTP %d)", async (status) => {
   let checks = 0
   const transport = createServerTransport({

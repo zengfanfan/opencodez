@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { app, BrowserWindow, screen, shell } from "electron"
+import { usesWindowsClose, wireWindowsClose } from "../lifecycle/windows-close"
 import { resolveExternalURL } from "../files/external-url"
 import { windowArguments } from "./bootstrap"
 import { WINDOW_IDS_KEY } from "../storage/keys"
@@ -117,7 +118,8 @@ export function createEarlyWindow() {
   const entry: EarlyWindow = { id, win, state, shownAt: Date.now() }
 
   dispatch({ type: "early.created", id, entry })
-  win.once("closed", () => dispatch({ type: "early.closed", entry }))
+  wireWindowsClose(win)
+  win.once("closed", () => dispatch({ type: "early.closed", entry, managed: usesWindowsClose }))
   // The renderer boots while the main bundle and layers load, instead of after them. Everything the
   // page needs before its first request is wired here; the IPC port arrives once the layers are up.
   registerRendererProtocol(path.join(root, "../renderer"))

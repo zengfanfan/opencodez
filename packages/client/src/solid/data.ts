@@ -3,6 +3,7 @@
 // response cannot commit after its replacement. Reconnect invalidates cached reads;
 // active UI owners decide what to sync again.
 
+import type { ClientConnectionStatus } from "./connection"
 import type {
   AgentInfo,
   CommandInfo,
@@ -79,7 +80,7 @@ export type CreateDataInput = {
     readonly listen: (handler: (event: { name: OpenCodeEvent["type"]; details: OpenCodeEvent }) => void) => () => void
   }
   readonly connection?: {
-    readonly status: () => "connected" | "connecting" | "reconnecting"
+    readonly status: () => ClientConnectionStatus
   }
   /** Receives failed event-driven reads. Explicit reads still reject to their caller. */
   readonly onError?: (error: unknown) => void

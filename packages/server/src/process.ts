@@ -2,6 +2,7 @@ export * as ServerProcess from "./process"
 
 import { NodeHttpServer } from "@effect/platform-node"
 import { Bus } from "@opencode/core/bus"
+import { PersistentPty } from "@opencode/core/persistent-pty"
 import { SessionRestart } from "@opencode/core/session/execution/restart"
 import { Automation } from "@opencode/core/automation"
 import { InstallationEvent } from "@opencode/schema/installation-event"
@@ -24,14 +25,17 @@ import { withoutParentSpan } from "./request-tracing"
 import { RequestSite } from "./request-site"
 import { createRoutes } from "./routes"
 import { ServerInfo } from "./server-info"
+import { ManagedSessions } from "./managed-sessions"
 import { Status } from "./service-status"
 import type { ServerOptions } from "./options"
 
 export interface Lifecycle<E = never, R = never> {
   readonly browser?: { readonly token: string; readonly file: string }
+  readonly instanceID?: string
   readonly onListen: (
     address: NetAddress.SocketAddress,
     shutdown: Effect.Effect<void>,
+    sessions?: ReturnType<typeof ManagedSessions.make>,
   ) => Effect.Effect<Effect.Effect<void>, E, R>
 }
 
@@ -63,6 +67,7 @@ export const start = Effect.fn("ServerProcess.start")(function* <E, R>(
   const port = Option.fromNullishOr(options.port)
   const shutdown = yield* Latch.make()
   const status = yield* Status.make()
+  const sessions = lifecycle?.instanceID === undefined ? undefined : ManagedSessions.make(lifecycle.instanceID)
   const bound = yield* listen({ hostname, port })
   const localURLs = () => {
     const address = bound.server.address()
@@ -93,6 +98,7 @@ export const start = Effect.fn("ServerProcess.start")(function* <E, R>(
     options.app?.version ?? "unknown",
     urls,
     Global.Path.tmp,
+    sessions,
     devices,
     access,
   )
@@ -112,7 +118,7 @@ export const start = Effect.fn("ServerProcess.start")(function* <E, R>(
     yield* Effect.promise(lan.restore)
   }
   if (lifecycle)
-    yield* lifecycle.onListen(bound.http.address, shutdown.open.pipe(Effect.asVoid)).pipe(
+    yield* lifecycle.onListen(bound.http.address, shutdown.open.pipe(Effect.asVoid), sessions).pipe(
       Effect.flatMap((cleanup) =>
         Effect.addFinalizer(() => Scope.close(bound.scope, Exit.void).pipe(Effect.andThen(cleanup))),
       ),
@@ -140,7 +146,10 @@ export const start = Effect.fn("ServerProcess.start")(function* <E, R>(
         urls,
         [],
         devices,
-      ).pipe(Layer.provideMerge(NodeHttpServer.layerHttpServices)),
+      ).pipe(
+        Layer.provide(Layer.succeed(ManagedSessions.Service, sessions)),
+        Layer.provideMerge(NodeHttpServer.layerHttpServices),
+      ),
       applicationScope,
     )
     if (lifecycle) {
@@ -152,6 +161,11 @@ export const start = Effect.fn("ServerProcess.start")(function* <E, R>(
     yield* Effect.forkIn(Context.get(context, Automation.Service).run, applicationScope)
     yield* Ref.set(application, Option.some(Context.get(context, HttpRouter.HttpRouter).asHttpEffect()))
     yield* status.ready
+    if (sessions) {
+      const runPromise = Effect.runPromiseWith(yield* Effect.context())
+      const terminal = Context.get(context, PersistentPty.Service)
+      sessions.ready(() => runPromise(terminal.prepareShutdown))
+    }
     const bus = Context.get(context, Bus.Service)
     return {
       address: bound.http.address,
@@ -219,6 +233,7 @@ function dispatch(
   version: string,
   urls: () => ReadonlyArray<string>,
   tmp: string,
+  sessions?: ReturnType<typeof ManagedSessions.make>,
   devices?: BrowserDevices,
   access?: ReturnType<typeof browserAccess>,
 ): App {
@@ -230,7 +245,7 @@ function dispatch(
     const app = yield* Ref.get(application)
     const ready = state.type === "ready" && Option.isSome(app)
     if (access && url.pathname.startsWith("/auth/browser/")) {
-      if (!ready) return unavailable(state)
+      if (!ready || sessions?.isClosing()) return unavailable(state)
       return yield* access.handle(request, url.pathname.slice("/auth/browser/".length))
     }
     if (request.method === "GET" && url.pathname === "/api/info" && !ready) {
@@ -244,6 +259,10 @@ function dispatch(
       !(yield* authorizedRequest(request, auth))
     )
       return unauthorizedResponse(request)
+    // Let the event route tell a late client why it cannot join. Other new requests must not
+    // start work during the graceful shutdown drain. Keep health available until actual teardown.
+    if (sessions?.isClosing() && url.pathname !== "/api/event" && url.pathname !== "/api/info")
+      return unavailable({ type: "stopping" })
     if (ready) return yield* app.value
     return unavailable(state)
   })

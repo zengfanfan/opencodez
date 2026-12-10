@@ -1055,7 +1055,7 @@ export type V2EventServerConnected = {
   metadata?: { [x: string]: any } | undefined
   location?: LocationPublicRef | undefined
   type: "server.connected"
-  data: {}
+  data: { instanceID?: string }
 }
 
 export type ReferenceSource = ReferenceLocalSource | ReferenceGitSource
@@ -2039,6 +2039,15 @@ export type ArtifactUpdated = {
   type: "artifact.updated"
   location?: LocationRef
   data: {}
+}
+
+export type ServerShutdown = {
+  id: EventID
+  created: number
+  metadata?: { [x: string]: any }
+  type: "server.shutdown"
+  location?: LocationRef
+  data: { instanceID: string }
 }
 
 export type SessionStatusUpdated = {
@@ -3047,6 +3056,7 @@ export type V2Event =
   | FormCancelled
   | WebsearchUpdated
   | ArtifactUpdated
+  | ServerShutdown
   | SessionStatusUpdated
   | SessionIdle
   | TuiPromptAppend
@@ -4594,6 +4604,7 @@ export type EventSubscribeInput = {
         | "form.cancelled"
         | "websearch.updated"
         | "artifact.updated"
+        | "server.shutdown"
         | "session.status"
         | "session.idle"
         | "tui.prompt.append"

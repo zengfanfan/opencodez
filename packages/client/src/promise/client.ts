@@ -7,9 +7,11 @@ import { makeRpc } from "./rpc.js"
 
 export type { ClientOptions, RequestOptions } from "./generated/client.js"
 
-export function make(options: ClientOptions) {
+export function make(options: ClientOptions & { readonly eventHeaders?: RequestInit["headers"] }) {
   const raw = OpenCode.make(options)
-  const events = SharedEvents.make((signal, onActivity) => raw.event.subscribe(undefined, { signal, onActivity }))
+  const events = SharedEvents.make((signal, onActivity) =>
+    raw.event.subscribe(undefined, { signal, onActivity, headers: options.eventHeaders }),
+  )
   return {
     ...raw,
     rpc: Object.assign(makeRpc(raw, events), raw.rpc),

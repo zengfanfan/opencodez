@@ -10370,6 +10370,7 @@
                     "form.cancelled",
                     "websearch.updated",
                     "artifact.updated",
+                    "server.shutdown",
                     "session.status",
                     "session.idle",
                     "tui.prompt.append",
@@ -10481,6 +10482,7 @@
                           "form.cancelled",
                           "websearch.updated",
                           "artifact.updated",
+                          "server.shutdown",
                           "session.status",
                           "session.idle",
                           "tui.prompt.append",
@@ -10503,7 +10505,7 @@
                   }
                 }
               ],
-              "description": "Only send events of these types, plus the initial server.connected event. When omitted, all events are sent."
+              "description": "Only send events of these types, plus server connection lifecycle events. When omitted, all events are sent."
             },
             "required": false
           }
@@ -26123,6 +26125,9 @@
             "$ref": "#/components/schemas/artifact.updated"
           },
           {
+            "$ref": "#/components/schemas/server.shutdown"
+          },
+          {
             "$ref": "#/components/schemas/SessionStatusUpdated"
           },
           {
@@ -26230,9 +26235,13 @@
             "enum": ["server.connected"]
           },
           "data": {
-            "not": {
-              "type": "null"
-            }
+            "type": "object",
+            "properties": {
+              "instanceID": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
           }
         },
         "required": ["id", "type", "data"],
@@ -27822,6 +27831,39 @@
             "not": {
               "type": "null"
             }
+          }
+        },
+        "required": ["id", "created", "type", "data"],
+        "additionalProperties": false
+      },
+      "server.shutdown": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Event.ID"
+          },
+          "created": {
+            "type": "number"
+          },
+          "metadata": {
+            "type": "object"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["server.shutdown"]
+          },
+          "location": {
+            "$ref": "#/components/schemas/Location.Ref"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "instanceID": {
+                "type": "string"
+              }
+            },
+            "required": ["instanceID"],
+            "additionalProperties": false
           }
         },
         "required": ["id", "created", "type", "data"],

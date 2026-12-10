@@ -77,6 +77,13 @@ describe("early window", () => {
     },
   )
 
+  test("restores a new window on request after the Windows coordinator closed the early one", () => {
+    const result = replay([created("a"), { type: "early.closed", entry, managed: true }, restore(["a"])])
+
+    expect(result.commands[1]).toEqual([])
+    expect(result.commands[2]).toEqual([{ type: "restore-windows", plan: [{ kind: "create", id: "a" }] }])
+  })
+
   test("opens external links directly, then through the logged handler once adopted", () => {
     const pending = replay([created("a"), { type: "external.opened", entry, url: "https://a.test" }])
 

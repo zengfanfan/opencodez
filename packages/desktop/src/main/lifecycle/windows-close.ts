@@ -1,0 +1,277 @@
+import { app, BrowserWindow, dialog, Menu, nativeImage, Tray } from "electron"
+import { fileURLToPath } from "node:url"
+import path from "node:path"
+import { nativeT, onNativeTranslations } from "../native/translations"
+import { formatDesktopCloseClients } from "@opencode/app/i18n/desktop-native"
+import { setDesktopServiceClosing, stopDesktopService } from "../service/close-control"
+import { initialCloseState, transitionClose, type Choice, type Command, type Event } from "./close-machine"
+
+export const usesWindowsClose = process.platform === "win32"
+
+const windows = new Map<number, BrowserWindow>()
+
+const startup = new Set<(open: boolean) => void>()
+
+let state = initialCloseState()
+
+let tray: Tray | undefined
+
+let allowed: number | undefined
+
+let startupRestored = false
+
+let openAfterStartup = false
+
+let lifecycle:
+  | { readonly quit: () => void; readonly open: () => void; readonly browser: () => void; readonly bypass: () => boolean }
+  | undefined
+
+/** Takes over the last-window behavior before Electron shows the early window. */
+export function installWindowsClose() {
+  if (!usesWindowsClose) return
+
+  // Electron otherwise exits automatically when the early window closes before the layers initialize.
+  app.on("window-all-closed", keepApplicationOpen)
+
+  const earlyQuit = (event: Electron.Event) => {
+    if (lifecycle || shouldBypass()) return
+    event.preventDefault()
+    requestWindowsQuit()
+  }
+
+  app.on("before-quit", earlyQuit)
+  app.once("will-quit", () => {
+    app.off("before-quit", earlyQuit)
+    app.off("window-all-closed", keepApplicationOpen)
+    stopTranslations?.()
+    tray?.destroy()
+    tray = undefined
+  })
+
+  let stopTranslations: (() => void) | undefined
+
+  try {
+    const icons = app.isPackaged
+      ? path.join(process.resourcesPath, "icons")
+      : fileURLToPath(new URL("../../resources/icons", import.meta.url))
+
+    const icon = nativeImage.createFromPath(path.join(icons, "icon.ico"))
+
+    if (icon.isEmpty()) throw new Error("OpenCode tray icon is missing")
+    tray = new Tray(icon)
+    tray.on("click", openWindowsFromTray)
+
+    const translate = () => {
+      tray?.setToolTip(nativeT("desktop.menu.app"))
+      tray?.setContextMenu(
+        Menu.buildFromTemplate([
+          { label: nativeT("desktop.tray.open"), click: openWindowsFromTray },
+          { label: nativeT("desktop.menu.openBrowser"), click: () => lifecycle?.browser() },
+          { label: nativeT("desktop.close.quit"), click: () => requestWindowsQuit("force") },
+        ]),
+      )
+    }
+
+    translate()
+    stopTranslations = onNativeTranslations(translate)
+  } catch (error) {
+    tray?.destroy()
+    tray = undefined
+    console.error("Failed to create the OpenCode tray", error)
+  }
+}
+
+function keepApplicationOpen() {}
+
+export function bindWindowsClose(input: NonNullable<typeof lifecycle>) {
+  if (!usesWindowsClose) return
+  lifecycle = input
+}
+
+export function windowsExitCommitted() {
+  return usesWindowsClose && state.status === "committed"
+}
+
+export function windowsCloseInProgress() {
+  return usesWindowsClose && state.status !== "ready"
+}
+
+export function windowsClosingToBackground() {
+  return usesWindowsClose && "background" in state && state.background
+}
+
+/** The early window may already be making a decision, so startup waits to restore the other windows. */
+export function restoreWindowsAtStartup(): Promise<boolean> {
+  const open = startupDisposition()
+
+  if (open !== undefined) return Promise.resolve(open)
+
+  return new Promise((resolve) => startup.add(resolve))
+}
+
+export function finishWindowsStartup() {
+  if (!usesWindowsClose) return
+  startupRestored = true
+
+  if (openAfterStartup && !focusedWindow()) openWindowsFromTray()
+  openAfterStartup = false
+}
+
+function startupDisposition() {
+  if (!usesWindowsClose) return true
+
+  if (state.status === "ready") return !state.background
+
+  if (state.status === "committed") return false
+}
+
+export function wireWindowsClose(win: BrowserWindow) {
+  if (!usesWindowsClose || windows.has(win.id)) return
+  const id = win.id
+  windows.set(id, win)
+
+  win.on("close", (event) => {
+    if (shouldBypass()) return
+
+    if (allowed === id) {
+      allowed = undefined
+
+      return
+    }
+
+    event.preventDefault()
+    dispatch({ type: "requested", request: { kind: "window", id } })
+  })
+
+  win.webContents.on("will-prevent-unload", () => dispatch({ type: "window.finished", id, closed: false }))
+  win.once("closed", () => {
+    windows.delete(id)
+    dispatch({ type: "window.finished", id, closed: true })
+  })
+}
+
+export function requestWindowsQuit(kind: "quit" | "force" = "quit") {
+  if (shouldBypass()) return
+  dispatch({ type: "requested", request: { kind } })
+}
+
+export function openWindowsFromTray() {
+  if (shouldBypass()) return
+  dispatch({ type: "show" })
+}
+
+function shouldBypass() {
+  return windowsExitCommitted() || lifecycle?.bypass() === true
+}
+
+function dispatch(event: Event) {
+  const result = transitionClose(state, event)
+  state = result.state
+  result.commands.forEach(perform)
+  const disposition = startupDisposition()
+
+  if (disposition === undefined) return
+
+  for (const resolve of startup) resolve(disposition)
+  startup.clear()
+}
+
+function perform(command: Command) {
+  switch (command.type) {
+    case "next":
+      return dispatch({ type: "next", windows: [...windows.keys()], parent: focusedWindow()?.id })
+    case "close":
+      // The original Electron close event must finish before the replayed close can be allowed.
+      setImmediate(() => {
+        const win = windows.get(command.id)
+
+        if (!win || win.isDestroyed()) return dispatch({ type: "window.finished", id: command.id, closed: true })
+        allowed = command.id
+        win.close()
+      })
+
+      return
+    case "suspend-service":
+      return setDesktopServiceClosing(command.suspended)
+    case "check":
+      void Promise.resolve()
+        .then(() => stopDesktopService(command.mode))
+        .then(
+          (result) => dispatch({ type: "service.checked", attempt: command.attempt, result }),
+          () => dispatch({ type: "service.checked", attempt: command.attempt, result: { status: "pending" } }),
+        )
+
+      return
+    case "ask":
+      void ask(command).then(
+        (choice) => dispatch({ type: "choice.made", choice, attempt: command.attempt, tray: !!tray }),
+        () => dispatch({ type: "choice.made", choice: "cancel", attempt: command.attempt, tray: !!tray }),
+      )
+
+      return
+    case "quit":
+      if (lifecycle) return lifecycle.quit()
+
+      return app.quit()
+    case "report-failure":
+      void showMessage(focusedWindow(), {
+        type: "error",
+        message: nativeT("desktop.close.failed"),
+        detail: nativeT("desktop.close.failed.detail"),
+      }).catch(() => undefined)
+
+      return
+    case "open":
+      if (lifecycle && startupRestored) return lifecycle.open()
+      const win = focusedWindow()
+
+      if (!win) {
+        openAfterStartup = true
+
+        return
+      }
+
+      if (win.isMinimized()) win.restore()
+      win.show()
+      win.focus()
+  }
+}
+
+function focusedWindow() {
+  return [...windows.values()].find((win) => win.isFocused()) ?? windows.values().next().value
+}
+
+async function ask(command: Extract<Command, { type: "ask" }>) {
+  const available = !!tray && windows.size > 0
+  const choices: Choice[] = available ? ["background", "quit", "cancel"] : ["quit", "cancel"]
+  const cancel = choices.indexOf("cancel")
+
+  const labels = {
+    background: nativeT("desktop.close.background"),
+    quit: nativeT("desktop.close.quit"),
+    cancel: nativeT("desktop.close.cancel"),
+  }
+
+  const detail =
+    command.result.status === "busy"
+      ? formatDesktopCloseClients(command.result.clients, nativeT)
+      : nativeT("desktop.close.unknown")
+
+  const parent = command.parent === undefined ? focusedWindow() : windows.get(command.parent)
+
+  const { response } = await showMessage(parent, {
+    type: "question",
+    message: nativeT("desktop.close.confirm"),
+    detail: available ? detail : `${detail}\n\n${nativeT("desktop.close.noTray")}`,
+    buttons: choices.map((choice) => labels[choice]),
+    defaultId: cancel,
+    cancelId: cancel,
+    noLink: true,
+  })
+
+  return choices[response] ?? "cancel"
+}
+
+function showMessage(parent: BrowserWindow | undefined, options: Electron.MessageBoxOptions) {
+  return parent && !parent.isDestroyed() ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options)
+}

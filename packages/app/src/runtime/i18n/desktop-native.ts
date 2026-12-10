@@ -295,6 +295,22 @@ export const DESKTOP_NATIVE_ENGLISH = {
   "desktop.browser.deny": "Deny",
   "desktop.browser.allow": "Allow access",
   "desktop.browser.failed": "Could not open OpenCode in your browser. Check the local service and try again.",
+  "desktop.tray.open": "Open OpenCode",
+  "desktop.close.confirm": "Close OpenCode?",
+  "desktop.close.background": "Close Window and Keep Running",
+  "desktop.close.quit": "Quit Completely",
+  "desktop.close.cancel": "Cancel",
+  "desktop.close.connections": "These clients are still connected",
+  "desktop.close.client.desktop": "Desktop app {{number}}",
+  "desktop.close.client.tui": "Terminal interface {{number}}",
+  "desktop.close.client.web": "Browser {{number}}",
+  "desktop.close.client.run": "Command-line task {{number}}",
+  "desktop.close.client.unknown": "Unknown client {{number}}",
+  "desktop.close.unknown": "OpenCode could not confirm which clients are connected.",
+  "desktop.close.noTray": "The system tray icon is unavailable. OpenCode can only keep running with a window open.",
+  "desktop.close.failed": "OpenCode could not finish quitting",
+  "desktop.close.failed.detail": "OpenCode is still open. You can choose Quit Completely to try again.",
+
   "desktop.cli.installed.title": "CLI Installed",
   "desktop.cli.installed.message": "CLI installed to {{path}}\n\nRestart your terminal to use the 'opencode' command.",
   "desktop.cli.failed.title": "Installation Failed",
@@ -326,6 +342,24 @@ export const DESKTOP_NATIVE_ENGLISH = {
 } as const
 
 export type DesktopNativeKey = keyof typeof DESKTOP_NATIVE_ENGLISH
+
+type CloseClientKind = "desktop" | "tui" | "web" | "run" | "unknown"
+
+export function formatDesktopCloseClients(
+  clients: readonly { readonly kind: CloseClientKind }[],
+  translate: (key: DesktopNativeKey, params?: Record<string, number>) => string,
+): string {
+  const seen: Partial<Record<CloseClientKind, number>> = {}
+
+  const names = clients.map(({ kind }) => {
+    const number = (seen[kind] ?? 0) + 1
+    seen[kind] = number
+
+    return translate(`desktop.close.client.${kind}`, { number })
+  })
+
+  return [translate("desktop.close.connections"), ...names].join("\n")
+}
 
 export type DesktopNativeMessages = Record<DesktopNativeKey, string>
 

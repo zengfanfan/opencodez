@@ -237,6 +237,10 @@ function createServerController(
   const currentRoute = useCurrentRoute()
   const connKey = ServerConnection.key(conn)
   const sdk = createServerSdkContext(conn, scope, onStreamUnauthorized)
+  createEffect(() => {
+    if (sdk.connection.status() !== "closed") return
+    untrack(() => showToast({ title: language.t("server.status.closed"), persistent: true }))
+  })
 
   const source = createData({
     api: () => sdk.api,

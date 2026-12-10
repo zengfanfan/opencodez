@@ -269,13 +269,17 @@ async function run(input: {
   active?: () => SessionActiveOutput
   terminalDelay?: number
   signal?: AbortSignal
+  instanceID?: string
+  dropStreamOnPrompt?: boolean
+  didShutdown?: (instanceID: string) => Promise<boolean>
 }) {
   const sdk = OpenCode.make({ baseUrl: "https://opencode.test" })
-  const values: V2Event[] = [{ id: "evt_connected", type: "server.connected", data: {} }]
+  const values: V2Event[] = [{ id: "evt_connected", type: "server.connected", data: { instanceID: input.instanceID } }]
+  let closed = false
   let wake: (() => void) | undefined
   const wait = Promise.withResolvers<void>()
   const stream = (async function* (): AsyncGenerator<V2Event, void, unknown> {
-    while (true) {
+    while (!closed || values.length > 0) {
       const value = values.shift()
       if (!value) {
         await new Promise<void>((resolve) => {
@@ -326,6 +330,7 @@ async function run(input: {
     const messageID = request.id ?? "msg_prompt"
     promptID = messageID
     values.push(...input.turn(messageID))
+    closed = input.dropStreamOnPrompt ?? false
     wake?.()
     wake = undefined
     return ok({ id: messageID, sessionID: "ses_1", time: { created: 1 } }) as never
@@ -341,6 +346,7 @@ async function run(input: {
     auto: false,
     standalone: input.standalone ?? false,
     signal: input.signal ?? new AbortController().signal,
+    didShutdown: input.didShutdown,
     renderTool: input.renderTool ?? (() => Promise.resolve()),
     renderToolError: input.renderToolError ?? (() => Promise.resolve()),
   })
@@ -373,6 +379,26 @@ afterEach(() => {
   mock.restore()
   process.exitCode = 0
 })
+
+test.each([false, true])(
+  "reports intentional shutdown with or without the final event (%s)",
+  async (dropStreamOnPrompt) => {
+    process.exitCode = 0
+    const didShutdown = mock(async (id: string) => id === "service-instance")
+    const result = await capture({
+      instanceID: "service-instance",
+      dropStreamOnPrompt,
+      didShutdown,
+      turn: () =>
+        dropStreamOnPrompt
+          ? []
+          : [{ id: "evt_stop", created: 1, type: "server.shutdown", data: { instanceID: "service-instance" } }],
+    })
+    expect(result.stderr.trim()).toBe("OpenCode Desktop chose to quit completely.")
+    expect(result.exitCode).toBe(0)
+    expect(didShutdown.mock.calls).toEqual(dropStreamOnPrompt ? [["service-instance"]] : [])
+  },
+)
 
 function shellJob(id: string, command: string): ExperimentalJobListOutput[number] {
   return { kind: "shell", id, sessionID: "ses_1", status: "running", shellID: id, command, time: { started: 1 } }

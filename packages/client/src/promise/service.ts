@@ -31,6 +31,9 @@ export async function ensure(options: EnsureOptions = {}): Promise<Endpoint> {
   const pool = contenderPool(timing)
   let timeouts: { readonly info: Info; readonly count: number } | undefined
   let announced = false
+  const checkStart = async () => {
+    if ((await options.canStart?.()) === false) throw new Error("Background service startup is paused")
+  }
 
   const announce = (reason: "missing" | "version-mismatch", previousVersion?: string) => {
     if (announced) return
@@ -40,8 +43,12 @@ export async function ensure(options: EnsureOptions = {}): Promise<Endpoint> {
   const spawnContender = async () => {
     const [command, ...args] = options.command ?? ["opencode", "serve", "--service"]
     if (command === undefined) throw new Error("Missing service command")
+    const env = await PtyHandoff.environment(options.file ?? fallback(), options.env)
+    await checkStart()
     try {
-      return spawnServiceContender(command, args, await PtyHandoff.environment(options.file ?? fallback(), options.env))
+      const contender = spawnServiceContender(command, args, env)
+      options.onSpawn?.(contender.child)
+      return contender
     } catch (cause) {
       throw new Error("Failed to start server", { cause })
     }
@@ -49,9 +56,11 @@ export async function ensure(options: EnsureOptions = {}): Promise<Endpoint> {
 
   try {
     while (true) {
+      await checkStart()
       if (Date.now() >= deadline)
         throw pool.failure() ?? new Error("Timed out waiting for the background service to start")
       const registration = await registered(options.file, timing.requestTimeout)
+      await checkStart()
       if (registration.timedOut && registration.info !== undefined) {
         timeouts = {
           info: registration.info,
@@ -59,8 +68,10 @@ export async function ensure(options: EnsureOptions = {}): Promise<Endpoint> {
         }
         if (timeouts.count >= 3) {
           announce("missing")
+          await checkStart()
           console.warn("Background service is unresponsive; recovery cannot preserve persistent terminals")
           await PtyHandoff.clear(options.file ?? fallback())
+          await checkStart()
           await terminate(registration.info, options, timing)
           pool.evict(registration.info.pid)
           pool.recruitNow()
@@ -81,7 +92,7 @@ export async function ensure(options: EnsureOptions = {}): Promise<Endpoint> {
           announce("version-mismatch", service.version)
           if (service.state !== "ready")
             console.warn("Background service is not ready; replacement cannot preserve persistent terminals")
-          await stop({ file: options.file, pty: decision.pty }).catch(() => undefined)
+          await stopRegistered({ file: options.file, pty: decision.pty }, checkStart).catch(() => undefined)
           pool.evict(service.info.pid)
         }
       } else {
@@ -100,15 +111,20 @@ export async function ensure(options: EnsureOptions = {}): Promise<Endpoint> {
 }
 
 /** Stop the registered local service. */
-export async function stop(options: StopOptions = {}) {
+export function stop(options: StopOptions = {}) {
+  return stopRegistered(options)
+}
+
+async function stopRegistered(options: StopOptions, checkStart?: () => Promise<void>) {
   const info = await read(options.file)
+  await checkStart?.()
   // Terminal handoff is best-effort; it must never keep the old service running.
   await (
     options.pty === "handoff" && info !== undefined
       ? PtyHandoff.prepare(options.file ?? fallback(), info, defaultEnsureTiming.requestTimeout)
       : PtyHandoff.clear(options.file ?? fallback())
   ).catch((cause: unknown) => console.warn("Failed to prepare persistent terminals for replacement", cause))
-  if (info !== undefined) await terminate(info, options, ensureTiming(options))
+  if (info !== undefined) await terminate(info, options, ensureTiming(options), checkStart)
 }
 
 async function read(file?: string) {
@@ -150,9 +166,15 @@ async function waitUntilStopped(pid: number, timing: EnsureTiming) {
   return false
 }
 
-async function terminate(info: Info, options: { readonly file?: string }, timing: EnsureTiming) {
+async function terminate(
+  info: Info,
+  options: { readonly file?: string },
+  timing: EnsureTiming,
+  checkStart?: () => Promise<void>,
+) {
   const current = await read(options.file)
   if (current === undefined || !same(current, info)) return
+  await checkStart?.()
   signal(info.pid, "SIGTERM")
   // The registration can disappear or change hands before this process exits. Only the PID we
   // signalled can tell us whether it has stopped, so escalate based on that process.

@@ -20,7 +20,7 @@ export type EarlyWindowState<T> =
 
 export type EarlyWindowEvent<T> =
   | { readonly type: "early.created"; readonly id: string; readonly entry: T }
-  | { readonly type: "early.closed"; readonly entry: T }
+  | { readonly type: "early.closed"; readonly entry: T; readonly managed?: boolean }
   | { readonly type: "external.opened"; readonly entry: T; readonly url: string }
   | {
       readonly type: "restore.requested"
@@ -76,8 +76,8 @@ export function transitionEarlyWindow<T>(
         : [{ type: "open-external-adopted", url: event.url, openExternal: state.openExternal }],
     )
 
-  // Closing the only window before the rest of the app has adopted it is a quit.
-  if (state.status === "pending") return { state: CLOSED, commands: [{ type: "quit" }] }
+  // On Windows the close coordinator already decided whether to quit or keep running in the tray.
+  if (state.status === "pending" && !event.managed) return { state: CLOSED, commands: [{ type: "quit" }] }
 
   return { state: NONE, commands: [] }
 }
