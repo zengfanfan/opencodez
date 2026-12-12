@@ -1,5 +1,6 @@
 import type { PromptAgentAttachment, PromptAttachment } from "@opencode/client/promise"
 import { createEffect, createMemo, For, onCleanup, type JSX } from "solid-js"
+import { Dynamic } from "solid-js/web"
 import { MarkdownCodeBlock } from "../components/markdown"
 import { sessionReferenceText, setupSessionLinks } from "../components/markdown-session-links"
 import { useMarkdown } from "../context/markdown"
@@ -25,6 +26,24 @@ function UserMessageSegments(props: { segments: UserMessageSegment[] }): JSX.Ele
     <For each={props.segments}>
       {(segment) => {
         switch (segment.type) {
+          case "list":
+            return (
+              <Dynamic component={segment.ordered ? "ol" : "ul"} data-slot="user-message-list" start={segment.start}>
+                <For each={segment.items}>
+                  {(item) => (
+                    <li>
+                      <UserMessageSegments segments={item} />
+                    </li>
+                  )}
+                </For>
+              </Dynamic>
+            )
+          case "quote":
+            return (
+              <blockquote data-slot="user-message-quote">
+                <UserMessageSegments segments={segment.children} />
+              </blockquote>
+            )
           case "strong":
             return (
               <strong>

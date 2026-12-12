@@ -1,4 +1,4 @@
-import { createMarkdownStream, parseInlines, type InlineNode } from "@opencode/patchmark"
+import { createMarkdownStream, parseInlines, type InlineNode, type MarkdownBlock } from "@opencode/patchmark"
 import { Lexer, type Token } from "marked"
 import { linkSegments } from "../components/link-segments"
 
@@ -9,6 +9,8 @@ export type UserMessageSegment =
   | { type: "code"; text: string; language?: string }
   | { type: "link"; text: string; href: string }
   | { type: "strong" | "em"; children: UserMessageSegment[] }
+  | { type: "quote"; children: UserMessageSegment[] }
+  | { type: "list"; ordered: boolean; start?: number; items: UserMessageSegment[][] }
 
 export function formatUserMessage(text: string, references: readonly UserMessageReference[]): UserMessageSegment[] {
   const result: UserMessageSegment[] = []
@@ -86,18 +88,18 @@ export function formatUserMessage(text: string, references: readonly UserMessage
     }
   }
 
-  // Only fences are rendered as blocks. Everything outside them retains its original whitespace and offsets.
-  if (/```|~~~/.test(text)) {
+  // Other block syntax and whitespace retain their original source.
+  if (/```|~~~|^ {0,3}(?:>|(?:[-+*]|\d{1,9}[.)])(?:[ \t]|\r?$))/m.test(text)) {
     const blocks = createMarkdownStream({ gfm: false, math: false, heal: false, renderHtml: false }).update(text, {
       streaming: false,
     }).blocks
 
     for (const block of blocks) {
-      const kind = block.kind
+      const segment = blockSegment(block, mentions)
 
-      if (kind.type !== "mermaid" && (kind.type !== "code" || !kind.fence)) continue
+      if (!segment) continue
       appendInline(block.start)
-      result.push({ type: "code", text: kind.source, language: kind.type === "mermaid" ? "mermaid" : kind.language })
+      result.push(segment)
       cursor = block.end
     }
   }
@@ -105,6 +107,116 @@ export function formatUserMessage(text: string, references: readonly UserMessage
   appendInline(text.length)
 
   return result
+}
+
+type SourceLine = { text: string; ending: string; start: number }
+
+function blockSegment(
+  block: MarkdownBlock,
+  references: readonly UserMessageReference[],
+): UserMessageSegment | undefined {
+  const kind = block.kind
+
+  if (kind.type === "mermaid" || (kind.type === "code" && kind.fence)) {
+    return { type: "code", text: kind.source, language: kind.type === "mermaid" ? "mermaid" : kind.language }
+  }
+
+  if (kind.type !== "list" && kind.type !== "blockquote") return
+
+  const lines = sourceLines(block)
+  const containedReferences = references.filter((ref) => ref.start >= block.start && ref.end <= block.end)
+
+  if (kind.type === "blockquote") {
+    const content = lines.map((line) => {
+      const marker = /^ {0,3}>/.exec(line.text)?.[0].length
+
+      // A lazy continuation is already content and does not have a quote marker to remove.
+      if (!marker) return line.text
+
+      if (line.text[marker] === " ") return line.text.slice(marker + 1)
+
+      if (line.text[marker] !== "\t") return line.text.slice(marker)
+
+      return " ".repeat(3 - (marker % 4)) + line.text.slice(marker + 1)
+    })
+
+    return { type: "quote", children: formatContainer(lines, content, containedReferences) }
+  }
+
+  const normalized = lines.map((line) => line.text + (line.ending ? "\n" : "")).join("")
+  const token = Lexer.lex(normalized, { gfm: false })[0]
+
+  // Marked supplies each item's original and de-indented lines. Patchmark owns the enclosing range.
+  if (token?.type !== "list" || token.items.length !== kind.items.length) return
+
+  const items: UserMessageSegment[][] = []
+  let lineOffset = 0
+
+  for (const item of token.items) {
+    const itemLineCount = item.raw.split("\n").length - Number(item.raw.endsWith("\n"))
+    const itemLines = lines.slice(lineOffset, lineOffset + itemLineCount)
+    const raw = itemLines.map((line) => line.text + (line.ending ? "\n" : "")).join("")
+    const content = item.text.split("\n")
+
+    // Marked trims the last item's trailing whitespace, including the padding of an empty marker.
+    if (raw.trimEnd() !== item.raw.trimEnd() || content.length > itemLines.length) return
+    items.push(formatContainer(itemLines, content, containedReferences))
+    lineOffset += itemLineCount
+  }
+
+  return { type: "list", ordered: kind.ordered, start: kind.start, items }
+}
+
+function sourceLines(block: MarkdownBlock): SourceLine[] {
+  return Array.from(block.raw.matchAll(/([^\r\n]*)(\r\n|\r|\n|$)/g)).flatMap((line) => {
+    if (!line[0]) return []
+
+    return [{ text: line[1]!, ending: line[2]!, start: block.start + line.index }]
+  })
+}
+
+function formatContainer(
+  lines: readonly SourceLine[],
+  content: readonly string[],
+  references: readonly UserMessageReference[],
+) {
+  const mapped: UserMessageReference[] = []
+  let referenceIndex = 0
+  let length = 0
+
+  const text = content
+    .map((value, index) => {
+      const line = lines[index]!
+      const end = line.start + line.text.length
+      let first = referenceIndex
+
+      while (referenceIndex < references.length && references[referenceIndex]!.start < end) referenceIndex++
+
+      while (first < referenceIndex && references[first]!.start < line.start) first++
+
+      if (first < referenceIndex) {
+        // Container prefixes can expand part of a tab. Only the unchanged suffix maps to the original.
+        let tail = 0
+
+        while (tail < line.text.length && tail < value.length && line.text.at(-tail - 1) === value.at(-tail - 1)) tail++
+        const start = end - tail
+        const offset = length + value.length - tail - start
+
+        for (const reference of references.slice(first, referenceIndex)) {
+          if (reference.start >= start && reference.end <= end) {
+            mapped.push({ ...reference, start: reference.start + offset, end: reference.end + offset })
+          }
+        }
+      }
+
+      const projected = value + (index + 1 < content.length ? line.ending : "")
+      length += projected.length
+
+      return projected
+    })
+    .join("")
+
+  return formatUserMessage(text, mapped)
 }
 
 function inlineSegment(token: Token): UserMessageSegment | undefined {

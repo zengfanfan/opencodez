@@ -221,6 +221,35 @@
       font-style: italic;
     }
 
+    [data-slot="user-message-list"] {
+      margin-block: 4px;
+      padding-inline-start: 1.4em;
+      list-style: disc outside;
+
+      &:is(ol) {
+        padding-inline-start: 1.75em;
+        list-style-type: decimal;
+      }
+
+      > li + li {
+        margin-block-start: 2px;
+      }
+
+      [data-slot="user-message-list"] {
+        margin-block: 2px 0;
+      }
+
+      ul[data-slot="user-message-list"] {
+        list-style-type: circle;
+      }
+    }
+
+    [data-slot="user-message-quote"] {
+      margin-block: 4px;
+      padding-inline-start: 8px;
+      border-inline-start: 2px solid var(--v2-border-border-base);
+    }
+
     [data-slot="user-message-inline-code"] {
       direction: ltr;
       unicode-bidi: isolate;

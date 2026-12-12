@@ -152,6 +152,76 @@ story("formats sent user code and named links while keeping whole-message copy v
   await expect.poll(copiedText).toBe(userText)
 })
 
+story("renders nested sent lists and quotes inside a narrow, foldable user bubble", async ({ page }) => {
+  const id = "ses_0123456789abcdefghijklmnop"
+  const url = "https://example.com/checklist"
+  const userText = [
+    "3. Read [the checklist](" + url + ").",
+    "   - Run `bun test` for @session:" + id + ".",
+    "4. Review the result.",
+    "",
+    "> Quoted instructions",
+    ">",
+    "> ```",
+    ">   @session:" + id,
+    "> ```",
+    ">",
+    ...Array.from({ length: 12 }, (_, index) => "> Note " + (index + 1)),
+    "",
+    "After the quote.",
+  ].join("\n")
+
+  await page.setViewportSize({ width: 390, height: 800 })
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+  await page.evaluate(
+    async ({ fixture, id, userText }) => {
+      const { mountMarkdown } = await import(fixture)
+      await mountMarkdown({
+        text: "Fixture mounted",
+        userText,
+        foldUserText: true,
+        sessionTitles: { [id]: "Release notes" },
+      })
+    },
+    { fixture, id, userText },
+  )
+
+  const message = page.getByTestId("markdown-fixture").locator('[data-component="user-message"]')
+  const bubble = message.locator('[data-slot="user-message-text"]')
+  const ordered = bubble.locator("ol")
+  await expect(ordered).toHaveAttribute("start", "3")
+  await expect(ordered).toHaveCSS("list-style-type", "decimal")
+  await expect(ordered.locator(":scope > li")).toHaveCount(2)
+  const nested = ordered.locator("li > ul")
+  await expect(nested).toHaveCSS("list-style-type", "circle")
+  await expect(nested.locator("code")).toHaveText("bun test")
+  await expect(nested.getByRole("button", { name: "@Release notes" })).toBeVisible()
+
+  const link = ordered.getByRole("link", { name: "the checklist" })
+  await link.hover()
+  await expect(link).toHaveAccessibleDescription(url)
+
+  const more = message.getByRole("button", { name: "Read more" })
+  await expect(more).toHaveAttribute("aria-expanded", "false")
+  await more.click()
+  await expect(message.getByRole("button", { name: "Show less" })).toHaveAttribute("aria-expanded", "true")
+  const tail = bubble.getByText("After the quote.")
+  await tail.scrollIntoViewIfNeeded()
+  await expect(tail).toBeInViewport()
+
+  const quote = bubble.locator("blockquote")
+  await expect(quote).toHaveCSS("border-inline-start-width", "2px")
+  await expect(quote.getByText("Quoted instructions")).toBeVisible()
+  await expect(quote.locator("pre code")).toHaveText("@session:" + id)
+  await expect(quote.getByRole("button", { name: "@Release notes" })).toHaveCount(0)
+  expect(await bubble.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+
+  await message.getByRole("button", { name: "Copy message", exact: true }).click()
+  await expect
+    .poll(() => page.evaluate(async () => (await navigator.clipboard.readText()).replaceAll("\r\n", "\n")))
+    .toBe(userText)
+})
+
 story("keeps Markdown text selectable inside a container that disables selection", async ({ page }) => {
   await page.evaluate(async (fixture) => {
     document.body.style.userSelect = "none"

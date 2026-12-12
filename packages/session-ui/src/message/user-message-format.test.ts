@@ -99,4 +99,98 @@ describe("formatUserMessage", () => {
       { type: "literal", text: html },
     ])
   })
+
+  test("keeps list numbering and preserves file and agent positions in nested items and quotes", () => {
+    const text = "7) 🙂 @file\r\n   - **bold @agent**\r\n8) > [docs](https://example.com)\r\n\r\n@file"
+
+    const refs = [...text.matchAll(/@file|@agent/g)].map((match) => ({
+      start: match.index,
+      end: match.index + match[0].length,
+      type: match[0] === "@file" ? ("file" as const) : ("agent" as const),
+    }))
+
+    expect(formatUserMessage(text, refs)).toEqual([
+      {
+        type: "list",
+        ordered: true,
+        start: 7,
+        items: [
+          [
+            { type: "text", text: "🙂 " },
+            { type: "file", text: "@file" },
+            { type: "text", text: "\r\n" },
+            {
+              type: "list",
+              ordered: false,
+              items: [
+                [
+                  {
+                    type: "strong",
+                    children: [
+                      { type: "text", text: "bold " },
+                      { type: "agent", text: "@agent" },
+                    ],
+                  },
+                ],
+              ],
+            },
+          ],
+          [{ type: "quote", children: [{ type: "link", text: "docs", href: "https://example.com" }] }],
+        ],
+      },
+      { type: "text", text: "\r\n" },
+      { type: "file", text: "@file" },
+    ])
+  })
+
+  test("keeps lazy quote continuations and fenced and inline code inside their nested containers", () => {
+    const text =
+      "> intro\r\nlazy @agent\r\n> - `@agent`\r\n>   ```ts\r\n>     @agent https://example.com\r\n>   ```\r\n\r\n@agent"
+
+    const refs = [...text.matchAll(/@agent/g)].map((match) => ({
+      start: match.index,
+      end: match.index + match[0].length,
+      type: "agent" as const,
+    }))
+
+    expect(formatUserMessage(text, refs)).toEqual([
+      {
+        type: "quote",
+        children: [
+          { type: "text", text: "intro\r\nlazy " },
+          { type: "agent", text: "@agent" },
+          { type: "text", text: "\r\n" },
+          {
+            type: "list",
+            ordered: false,
+            items: [
+              [
+                { type: "inline-code", text: "@agent" },
+                { type: "text", text: "\r\n" },
+                { type: "code", text: "  @agent https://example.com", language: "ts" },
+              ],
+            ],
+          },
+        ],
+      },
+      { type: "text", text: "\r\n" },
+      { type: "agent", text: "@agent" },
+    ])
+  })
+
+  test("keeps unsupported list item syntax visible and recognizes a padded empty item", () => {
+    const text = "- [ ] Keep these brackets\n  ## Keep the heading marker\n-  "
+    expect(formatUserMessage(text, [])).toEqual([
+      {
+        type: "list",
+        ordered: false,
+        items: [[{ type: "text", text: "[ ] Keep these brackets\n## Keep the heading marker" }], []],
+      },
+    ])
+  })
+
+  test("leaves a numbered line that does not start a CommonMark list in the original text", () => {
+    const text = "Keep this sentence\n2. This does not interrupt the paragraph."
+    expect(formatUserMessage(text, [])).toEqual([{ type: "text", text }])
+  })
 })
