@@ -38,17 +38,19 @@ story("renders small completed Markdown immediately without skipping sanitizatio
 
 story("uses shared hover hints for hidden link destinations and session IDs", async ({ page }) => {
   const url = "https://example.com/docs"
+  const site = "https://example.com"
   const id = "ses_0123456789abcdefghijklmnop"
   await page.evaluate(
-    async ({ fixture, url, id }) => {
+    async ({ fixture, url, site, id }) => {
       const { mountMarkdown } = await import(fixture)
+      const homepage = `[${site}](${site}/)`
       await mountMarkdown({
-        text: `[Read **the docs**](${url} "Documentation") · <${url}> · ${id}`,
+        text: `[Read **the docs**](${url} "Documentation") · <${url}> · ${homepage} · ${id}`,
         sessionTitles: { [id]: "Release notes" },
-        userText: `Check @session:${id}`,
+        userText: `${homepage} · Check @session:${id}`,
       })
     },
-    { fixture, url, id },
+    { fixture, url, site, id },
   )
 
   const harness = page.getByTestId("markdown-fixture")
@@ -71,6 +73,15 @@ story("uses shared hover hints for hidden link destinations and session IDs", as
   await page.clock.runFor(650)
   await expect(tooltip).toHaveCount(0)
 
+  const userMessage = harness.locator('[data-component="user-message"]')
+  for (const message of [markdown, userMessage]) {
+    const homepage = message.getByRole("link", { name: site, exact: true })
+    await expect(homepage).toHaveAttribute("href", site + "/")
+    await homepage.hover()
+    await page.clock.runFor(650)
+    await expect(tooltip).toHaveCount(0)
+  }
+
   await reference.hover()
   await page.clock.runFor(650)
   await expect(tooltip).toHaveText(id)
@@ -79,9 +90,7 @@ story("uses shared hover hints for hidden link destinations and session IDs", as
   await page.keyboard.press("Escape")
   await expect(tooltip).toHaveCount(0)
 
-  const userReference = harness
-    .locator('[data-component="user-message"]')
-    .getByRole("button", { name: "@Release notes" })
+  const userReference = userMessage.getByRole("button", { name: "@Release notes" })
   await userReference.hover()
   await page.clock.runFor(650)
   await expect(tooltip).toHaveText(id)

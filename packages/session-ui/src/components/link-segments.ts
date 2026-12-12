@@ -18,3 +18,9 @@ export function linkSegments(text: string) {
 
   return result
 }
+
+/** Compare a URL label to the same normalized destination the browser will open. */
+export function linkLabelMatchesDestination(label: string, address: string, resolved?: string) {
+  if (label === address || label === resolved) return true
+  return resolved !== undefined && /^https?:\/\//i.test(label) && URL.parse(label)?.href === resolved
+}

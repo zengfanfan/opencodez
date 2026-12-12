@@ -1,5 +1,6 @@
 import { Tooltip } from "@opencode/ui/tooltip"
 import { createEffect, createSignal, onCleanup, Show } from "solid-js"
+import { linkLabelMatchesDestination } from "./link-segments"
 
 type Tip = { anchor: HTMLElement; value: string }
 type Hover = { status: "waiting"; tip: Tip; timer: number } | { status: "open"; tip: Tip }
@@ -108,9 +109,10 @@ function tooltipValue(anchor: HTMLElement) {
     anchor.removeAttribute("title")
   }
 
-  const address = anchor.getAttribute("href") ?? anchor.dataset.localLink
-  const label = anchor.textContent?.trim()
-  if (address && address !== label && (!anchor.hasAttribute("href") || anchor.href !== label)) return address
+  const href = anchor.getAttribute("href")
+  const address = href ?? anchor.dataset.localLink
+  const label = anchor.textContent?.trim() ?? ""
+  if (address && !linkLabelMatchesDestination(label, address, href === null ? undefined : anchor.href)) return address
 
   return linkTitles.get(anchor)
 }
