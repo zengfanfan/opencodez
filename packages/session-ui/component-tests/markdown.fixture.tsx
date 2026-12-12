@@ -45,6 +45,7 @@ export async function mountMarkdown(options: {
   disableLocalFileMenu?: boolean
   sessionTitles?: Record<string, string>
   userText?: string
+  foldUserText?: boolean
 }) {
   if (options.cached) await preloadMarkdown(options.text, "markdown-test")
   const host = document.createElement("div")
@@ -59,6 +60,7 @@ export async function mountMarkdown(options: {
     const [text, setText] = createSignal(options.text)
     const [streaming, setStreaming] = createSignal(options.streaming ?? false)
     const [visible, setVisible] = createSignal(true)
+    const [userExpanded, setUserExpanded] = createSignal(false)
     const [german, setGerman] = createSignal(false)
     const english = useI18n()
 
@@ -125,6 +127,9 @@ export async function mountMarkdown(options: {
                     agent="build"
                     model={STORY_MODEL}
                     showAgent={false}
+                    fold={options.foldUserText}
+                    expanded={userExpanded()}
+                    onExpandedChange={setUserExpanded}
                     message={{
                       id: "msg_link_tooltip",
                       type: "user",

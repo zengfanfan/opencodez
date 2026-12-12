@@ -203,7 +203,11 @@ function createCopyButton(labels: CodeLabels) {
   return host
 }
 
-function MarkdownCopyButton(props: { labels: CodeLabels; copied: boolean }) {
+function MarkdownCopyButton(props: {
+  labels: Pick<CodeLabels, "copy" | "copied">
+  copied: boolean
+  onClick?: () => void
+}) {
   const label = () => (props.copied ? props.labels.copied : props.labels.copy)
 
   return (
@@ -213,6 +217,7 @@ function MarkdownCopyButton(props: { labels: CodeLabels; copied: boolean }) {
         size="normal"
         variant="ghost-muted"
         aria-label={label()}
+        onClick={props.onClick}
         icon={
           <>
             <Icon name="copy" data-copy-icon />
@@ -221,6 +226,51 @@ function MarkdownCopyButton(props: { labels: CodeLabels; copied: boolean }) {
         }
       />
     </Tooltip>
+  )
+}
+
+/** Render a literal code fence with the transcript's highlighting and copy control. */
+export function MarkdownCodeBlock(props: { text: string; language?: string }) {
+  const i18n = useI18n()
+  const copy = createCopyFeedback()
+  const key = createUniqueId()
+  const [highlighted] = createResource(
+    () => {
+      if (isServer || !props.language) return
+      return { text: props.text, language: props.language }
+    },
+    async (source) => {
+      const result = await code(source.text, source.language, key, true)
+      return { ...source, tokens: [...result.stable, ...result.unstable] }
+    },
+  )
+  const tokens = () => {
+    if (highlighted.state !== "ready") return
+    const value = highlighted.latest
+    if (value?.text === props.text && value.language === props.language) return value.tokens
+  }
+  onCleanup(() => disposeCode(key))
+
+  return (
+    // Literal code is measurable immediately. The timeline can reveal it while highlighting loads.
+    <div data-component="markdown" data-slot="user-message-code-block" data-markdown-ready="">
+      <div data-component="markdown-code">
+        <pre class="highlights" data-scrollable>
+          <code>
+            <For each={tokens()} fallback={props.text}>
+              {(token) => <span style={token[1]}>{token[0]}</span>}
+            </For>
+          </code>
+        </pre>
+        <div data-slot="markdown-copy-button" data-copied={copy.copied() ? "true" : undefined}>
+          <MarkdownCopyButton
+            labels={{ copy: i18n.t("ui.message.copy"), copied: i18n.t("ui.message.copied") }}
+            copied={copy.copied()}
+            onClick={() => copy.copy(props.text)}
+          />
+        </div>
+      </div>
+    </div>
   )
 }
 

@@ -88,6 +88,70 @@ story("uses shared hover hints for hidden link destinations and session IDs", as
   await expect(userReference).not.toHaveAttribute("title", /.+/)
 })
 
+story("formats sent user code and named links while keeping whole-message copy verbatim", async ({ page }) => {
+  const id = "ses_0123456789abcdefghijklmnop"
+  const url = "https://example.com/docs"
+  const code = [
+    `const sample = "${url} @session:${id}"`,
+    ...Array.from({ length: 12 }, (_, index) => `  // source line ${index}`),
+    `const long = "${"x".repeat(120)}"`,
+  ].join("\n")
+  const userText = [`Run \`bun test\` and open [the docs](${url}).`, "```ts", code, "```", "That is all."].join("\n")
+  await page.setViewportSize({ width: 390, height: 800 })
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+  await page.evaluate(
+    async ({ fixture, id, userText }) => {
+      const { mountMarkdown } = await import(fixture)
+      await mountMarkdown({
+        text: "Fixture mounted",
+        userText,
+        foldUserText: true,
+        sessionTitles: { [id]: "Release notes" },
+      })
+    },
+    { fixture, id, userText },
+  )
+
+  const message = page.getByTestId("markdown-fixture").locator('[data-component="user-message"]')
+  const bubble = message.locator('[data-slot="user-message-text"]')
+  await expect(bubble.locator('[data-slot="user-message-code-block"]')).toHaveCount(1)
+  expect(await bubble.locator('[data-component="markdown"]:not([data-markdown-ready])').count()).toBe(0)
+  await expect(bubble.locator("code").filter({ hasText: "bun test" })).toHaveText("bun test")
+  const link = bubble.getByRole("link", { name: "the docs" })
+  await expect(link).toHaveAttribute("href", url)
+  await link.hover()
+  await expect(link).toHaveAccessibleDescription(url)
+
+  const more = message.getByRole("button", { name: "Read more" })
+  await expect(more).toHaveAttribute("aria-expanded", "false")
+  await more.click()
+  await expect(message.getByRole("button", { name: "Show less" })).toHaveAttribute("aria-expanded", "true")
+  const tail = bubble.getByText("That is all.")
+  await tail.scrollIntoViewIfNeeded()
+  await expect(tail).toBeInViewport()
+
+  const pre = bubble.locator("pre")
+  await expect
+    .poll(() =>
+      pre
+        .locator("code span[style]")
+        .evaluateAll((spans) => new Set(spans.map((node) => getComputedStyle(node).color)).size),
+    )
+    .toBeGreaterThan(1)
+  expect(await pre.locator("code").textContent()).toBe(code)
+  await expect(pre.getByRole("link")).toHaveCount(0)
+  await expect(pre.getByRole("button")).toHaveCount(0)
+  expect(await pre.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true)
+  expect(await bubble.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+
+  // Chromium uses the platform line endings when it hands text to the native clipboard.
+  const copiedText = () => page.evaluate(async () => (await navigator.clipboard.readText()).replaceAll("\r\n", "\n"))
+  await pre.locator("..").getByRole("button", { name: "Copy", exact: true }).click()
+  await expect.poll(copiedText).toBe(code)
+  await message.getByRole("button", { name: "Copy message", exact: true }).click()
+  await expect.poll(copiedText).toBe(userText)
+})
+
 story("keeps Markdown text selectable inside a container that disables selection", async ({ page }) => {
   await page.evaluate(async (fixture) => {
     document.body.style.userSelect = "none"
