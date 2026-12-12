@@ -140,6 +140,13 @@ story("formats sent user code and named links while keeping whole-message copy v
   await expect(tail).toBeInViewport()
 
   const pre = bubble.locator("pre")
+  const block = bubble.locator('[data-component="markdown-code"]')
+  expect(await block.evaluate((node) => getComputedStyle(node, "::before").content)).toBe('"ts"')
+  expect(await block.evaluate((node) => getComputedStyle(node, "::after").maskImage)).toContain("data:image/svg+xml")
+  await expect(pre).toHaveCSS("font-size", "11px")
+  await expect(pre).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+  const copyBox = (await block.getByRole("button", { name: "Copy", exact: true }).boundingBox())!
+  expect(copyBox.y + copyBox.height).toBeLessThanOrEqual((await pre.boundingBox())!.y)
   await expect
     .poll(() =>
       pre
@@ -229,6 +236,180 @@ story("renders nested sent lists and quotes inside a narrow, foldable user bubbl
   await expect
     .poll(() => page.evaluate(async () => (await navigator.clipboard.readText()).replaceAll("\r\n", "\n")))
     .toBe(userText)
+})
+
+story("scrolls chat code after 20 lines and copies the entire block", async ({ page }) => {
+  const lines = Array.from({ length: 21 }, (_, index) => `line ${index + 1}`)
+  const fence = (count: number) => ["```text", ...lines.slice(0, count), "```"].join("\n")
+  const text = [fence(20), fence(21)].join("\n\n")
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+  await page.evaluate(async ({ fixture, text }) => {
+    const { mountMarkdown } = await import(fixture)
+    await mountMarkdown({ text, userText: text, assistantReply: true })
+  }, { fixture, text })
+
+  const harness = page.getByTestId("markdown-fixture")
+  for (const slot of ["user-message-text", "text-part-body"]) {
+    const blocks = harness.locator(`[data-slot="${slot}"] [data-component="markdown-code"]`)
+    await expect(blocks).toHaveCount(2)
+    const short = blocks.first().locator("pre")
+    const long = blocks.last().locator("pre")
+    expect(await short.evaluate((node) => node.scrollHeight - node.clientHeight)).toBe(0)
+    await expect(long).toHaveCSS("overflow-y", "auto")
+    expect(await long.evaluate((node) => node.clientHeight)).toBe(await short.evaluate((node) => node.clientHeight))
+    expect(await long.evaluate((node) => {
+      node.scrollTop = node.scrollHeight
+      return node.scrollTop
+    })).toBe(16)
+    await blocks.last().getByRole("button", { name: "Copy", exact: true }).click()
+    await expect.poll(() => page.evaluate(async () => (await navigator.clipboard.readText()).trimEnd().replaceAll("\r\n", "\n"))).toBe(lines.join("\n"))
+  }
+})
+
+story("keeps assistant prose readable and code controls clear of long commands", async ({ page }) => {
+  const command = "printf '%s\\n' " + "x".repeat(180)
+  const shortCode = "echo done"
+  const replyText = [
+    "The checks passed. " + "Use the steps below to reproduce the result. ".repeat(8).trim(),
+    "",
+    "## Checks",
+    "",
+    "Run the checks in this order.",
+    "",
+    "- Check the settings.",
+    "- Keep the terminal open.",
+    "",
+    "```bash",
+    command,
+    "```",
+    "",
+    "```",
+    shortCode,
+    "```",
+  ].join("\n")
+
+  await page.setViewportSize({ width: 1200, height: 900 })
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+  await page.evaluate(
+    async ({ fixture, replyText }) => {
+      const { mountMarkdown } = await import(fixture)
+      await mountMarkdown({ text: replyText, assistantReply: true })
+    },
+    { fixture, replyText },
+  )
+
+  const body = page.getByTestId("markdown-fixture").locator('[data-slot="text-part-body"]')
+  const intro = body.getByText(/^The checks passed\./)
+  await expect(intro).toBeVisible()
+  await page.evaluate(() => document.fonts.ready.then(() => undefined))
+  const spacing = await body.evaluate((node) => {
+    const heading = node.querySelector("h2")!.getBoundingClientRect()
+    const paragraphs = node.querySelectorAll("p")
+    const intro = paragraphs[0]!.getBoundingClientRect()
+    const section = paragraphs[1]!.getBoundingClientRect()
+    return {
+      width: node.getBoundingClientRect().width,
+      introWidth: intro.width,
+      beforeHeading: heading.top - intro.bottom,
+      afterHeading: section.top - heading.bottom,
+    }
+  })
+  expect(spacing.introWidth).toBeCloseTo(spacing.width)
+  expect(spacing.beforeHeading).toBeGreaterThan(spacing.afterHeading)
+  await expect(body.getByRole("listitem")).toHaveCount(2)
+
+  await page.setViewportSize({ width: 390, height: 800 })
+  const bash = body.locator('[data-component="markdown-code"][data-language="bash"]')
+  const plain = body.locator('[data-component="markdown-code"]').filter({ hasText: shortCode })
+  const copy = bash.getByRole("button", { name: "Copy", exact: true })
+  const scroll = bash.locator("pre")
+  await expect(scroll).toHaveText(command)
+  await expect(scroll).toHaveAttribute("data-scrollable", "")
+  await expect(copy).toBeVisible()
+  await expect(bash.locator('[data-slot="markdown-copy-button"]')).toHaveCSS("opacity", "1")
+  expect(await bash.evaluate((node) => getComputedStyle(node, "::before").content)).toBe('"bash"')
+  expect(await plain.evaluate((node) => getComputedStyle(node, "::before").content)).toBe('"text"')
+  expect(await bash.evaluate((node) => getComputedStyle(node, "::after").maskImage)).toContain("data:image/svg+xml")
+  expect(await body.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+  expect(await scroll.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true)
+  expect(await plain.locator("pre").evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+  await expect(scroll).toHaveCSS("scrollbar-width", "thin")
+  await expect(scroll).toHaveCSS("font-size", "11px")
+  await expect(scroll).toHaveCSS("border-block-start-width", "0px")
+  await expect(scroll).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+  await expect(plain.locator("pre")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+  const backgrounds = await body.evaluate((node) => {
+    const sample = document.createElement("span")
+    node.append(sample)
+    try {
+      sample.style.backgroundColor = "var(--v2-background-bg-base)"
+      const prose = getComputedStyle(sample).backgroundColor
+      sample.style.backgroundColor = "var(--v2-background-bg-layer-01)"
+      return { prose, code: getComputedStyle(sample).backgroundColor }
+    } finally {
+      sample.remove()
+    }
+  })
+  expect(backgrounds.code).not.toBe(backgrounds.prose)
+  await expect(bash).toHaveCSS("background-color", backgrounds.code)
+  await expect(plain).toHaveCSS("background-color", backgrounds.code)
+  const blockBox = (await bash.boundingBox())!
+  const scrollBox = (await scroll.boundingBox())!
+  expect(scrollBox.y - blockBox.y).toBeLessThan(27)
+  const copyBox = (await copy.boundingBox())!
+  expect(copyBox.y + copyBox.height).toBeLessThanOrEqual(scrollBox.y)
+
+  await copy.focus()
+  await copy.press("Enter")
+  await expect
+    .poll(() =>
+      page.evaluate(async () => (await navigator.clipboard.readText()).replaceAll("\r\n", "\n").replace(/\n$/, "")),
+    )
+    .toBe(command)
+})
+
+story("keeps the assistant heading and code toolbar in place while a fence streams", async ({ page }) => {
+  const opening = "## Follow the output\n\n```bash\nprintf '%s' first\n"
+  await page.setViewportSize({ width: 390, height: 800 })
+  await page.evaluate(
+    async ({ fixture, opening }) => {
+      const { mountMarkdown } = await import(fixture)
+      await mountMarkdown({ text: opening, streaming: true, assistantReply: true })
+    },
+    { fixture, opening },
+  )
+
+  const harness = page.getByTestId("markdown-fixture")
+  const body = harness.locator('[data-slot="text-part-body"]')
+  const heading = body.getByRole("heading", { name: "Follow the output" })
+  const block = body.locator('[data-component="markdown-code"][data-language="bash"]')
+  const copy = block.getByRole("button", { name: "Copy", exact: true })
+  await expect(heading).toBeVisible()
+  await expect(copy).toBeVisible()
+  await expect(block.locator("pre")).toContainText("first")
+  const background = await block.evaluate((node) => getComputedStyle(node).backgroundColor)
+  await expect(block.locator("pre")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+  await page.evaluate(() => document.fonts.ready.then(() => undefined))
+
+  const positions = () =>
+    body.evaluate((node) => {
+      const top = node.getBoundingClientRect().top
+      return Array.from(node.querySelectorAll('h2, [data-slot="markdown-copy-button"], pre'), (element) =>
+        Math.round(element.getBoundingClientRect().top - top),
+      )
+    })
+  const before = await positions()
+  await harness.getByLabel("Markdown text").fill(opening + "printf '%s' second\n")
+  await expect(block.locator("pre")).toContainText("second")
+  expect(await positions()).toEqual(before)
+
+  await harness.getByLabel("Markdown text").fill(opening + "printf '%s' second\n```")
+  await harness.getByLabel("Streaming").uncheck()
+  await expect(body.locator('[data-component="markdown"]')).toHaveAttribute("data-markdown-ready", "")
+  await expect(block.locator("pre")).toContainText("second")
+  expect(await positions()).toEqual(before)
+  await expect(block.locator("pre")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+  await expect(block).toHaveCSS("background-color", background)
 })
 
 story("keeps Markdown text selectable inside a container that disables selection", async ({ page }) => {
@@ -1284,6 +1465,51 @@ story("relabels streamed code copy actions when the language changes", async ({ 
   await harness.getByLabel("German").check()
   await expect(markdown.getByRole("button", { name: "Kopieren" })).toHaveCount(1)
   await expect(markdown.getByRole("button", { name: "Copy" })).toHaveCount(0)
+})
+
+story("matches the user bubble's Bash syntax colors before and after remounting", async ({ page }) => {
+  const shell = '# Read the value\nprintf "%s\\n" "$value"'
+  const opening = "```bash\n" + shell + "\n"
+  const complete = opening + "```"
+  await page.evaluate(
+    async ({ fixture, opening, complete }) => {
+      const { mountMarkdown } = await import(fixture)
+      await mountMarkdown({ text: opening, streaming: true, assistantReply: true, userText: complete })
+    },
+    { fixture, opening, complete },
+  )
+
+  const harness = page.getByTestId("markdown-fixture")
+  const user = harness.locator('[data-slot="user-message-code-block"] pre code')
+  const reply = harness.locator('[data-slot="text-part-body"] pre code')
+  // Full Markdown and streaming can split spans differently, so compare colors character by character.
+  const colors = (code: Locator) =>
+    code.locator("span[style]").evaluateAll((spans) =>
+      spans.flatMap((span) => {
+        const color = getComputedStyle(span).color
+        return Array.from(span.textContent ?? "").filter((char) => char.trim()).map(() => color)
+      }),
+    )
+  await expect(user).toHaveText(shell)
+  await expect.poll(async () => new Set(await colors(user)).size).toBeGreaterThan(1)
+  const expected = await colors(user)
+  await expect(reply).toHaveText(shell)
+  await expect.poll(() => colors(reply)).toEqual(expected)
+
+  await harness.getByLabel("Markdown text").fill(complete)
+  await harness.getByLabel("Streaming").uncheck()
+  await expect(harness.locator('[data-slot="text-part-body"] [data-markdown-complete]')).toHaveAttribute(
+    "data-markdown-complete",
+    "true",
+  )
+  await expect.poll(() => colors(reply)).toEqual(expected)
+
+  const toggle = harness.getByRole("button", { name: "Toggle Markdown" })
+  await toggle.click()
+  await expect(reply).toHaveCount(0)
+  await toggle.click()
+  await expect(reply).toHaveText(shell)
+  await expect.poll(() => colors(reply)).toEqual(expected)
 })
 
 story("highlights streamed code across comment and string boundaries", async ({ page }) => {

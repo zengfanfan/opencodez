@@ -369,7 +369,8 @@
     color: var(--markdown-shell-code-color);
   }
 
-  [data-component="markdown-code"][data-code-kind="shell"] code span {
+  /* Assistant replies use the highlighter's token colors. */
+  &:not(:where([data-slot="text-part-body"] > *)) [data-component="markdown-code"][data-code-kind="shell"] code span {
     color: var(--markdown-shell-code-token-color) !important;
   }
 
@@ -535,6 +536,111 @@
     border-radius: 4px;
     margin: 1.5rem 0;
     display: block;
+  }
+}
+
+/* Chat code uses a toolbar row above its own horizontal scrollport. Keep the existing child nodes so stream
+   updates, copying and code plugins have the same targets. */
+[data-slot="text-part-body"] > [data-component="markdown"],
+[data-component="markdown"][data-slot="user-message-code-block"] {
+  &[data-slot="user-message-code-block"] {
+    --code-block-background: var(--color-background-stronger);
+  }
+
+  [data-component="markdown-code"]:not(:where([data-mermaid-pending], [data-mermaid-ready], [data-code-content])) {
+    --code-toolbar-border: var(--v2-border-border-base);
+
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto;
+    align-items: center;
+    min-width: 0;
+    margin-block: 12px 24px;
+    border: 0.5px solid var(--code-toolbar-border);
+    border-radius: 6px;
+    background: var(--code-block-background, var(--v2-background-bg-layer-01));
+
+    :is(h1, h2, h3, h4, h5, h6) + & {
+      margin-block-start: 0;
+    }
+
+    &[data-code-kind="shell"] {
+      --code-toolbar-border: var(--markdown-shell-code-border);
+    }
+
+    &::before {
+      content: "text";
+      grid-area: 1 / 1;
+      min-width: 0;
+      padding-inline: 28px 4px;
+      overflow: hidden;
+      color: var(--v2-text-text-muted);
+      font-size: var(--font-size-small);
+      line-height: var(--line-height-compact);
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    &[data-language]::before {
+      content: attr(data-language);
+    }
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset-block-start: 6px;
+      inset-inline-start: 10px;
+      width: 12px;
+      height: 12px;
+      background: var(--v2-text-text-muted);
+      mask: var(--code-toolbar-icon) center / contain no-repeat;
+      pointer-events: none;
+    }
+
+    > pre,
+    &[data-code-kind="shell"] > pre {
+      grid-area: 2 / 1 / 3 / -1;
+      min-width: 0;
+      margin: 0;
+      /* Count only code lines, excluding the toolbar and the highlighter's padding. */
+      box-sizing: content-box;
+      max-block-size: 20lh;
+      overflow: auto;
+      border: 0;
+      border-radius: 0 0 6px 6px;
+      background: transparent;
+      font-size: 11px;
+      line-height: var(--line-height-compact);
+      white-space: pre;
+      overflow-wrap: normal;
+      word-break: normal;
+      scrollbar-width: thin;
+      scrollbar-color: var(--v2-border-border-muted) transparent;
+
+      &::-webkit-scrollbar {
+        display: initial;
+      }
+    }
+
+    > [data-slot="markdown-code-actions"],
+    > [data-slot="markdown-copy-button"] {
+      position: static;
+      margin-block: 0;
+    }
+
+    > [data-slot="markdown-code-actions"] {
+      grid-area: 1 / 2;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      margin-inline-end: 2px;
+    }
+
+    > [data-slot="markdown-copy-button"] {
+      grid-area: 1 / 3;
+      margin-inline-end: 4px;
+      opacity: 1;
+    }
   }
 }
 

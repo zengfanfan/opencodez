@@ -17,6 +17,7 @@ import {
 } from "solid-js"
 import { isServer, render } from "solid-js/web"
 import { Icon } from "@opencode/ui/icon"
+import { getIcon } from "@opencode/ui/icons/catalog"
 import { IconButton } from "@opencode/ui/icon-button"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { canReusePendingBlock, completedProjection } from "./markdown-projection"
@@ -254,7 +255,11 @@ export function MarkdownCodeBlock(props: { text: string; language?: string }) {
   return (
     // Literal code is measurable immediately. The timeline can reveal it while highlighting loads.
     <div data-component="markdown" data-slot="user-message-code-block" data-markdown-ready="">
-      <div data-component="markdown-code">
+      <div
+        data-component="markdown-code"
+        data-language={props.language || undefined}
+        style={{ "--code-toolbar-icon": codeToolbarIcon }}
+      >
         <pre class="highlights" data-scrollable>
           <code>
             <For each={tokens()} fallback={props.text}>
@@ -359,6 +364,19 @@ function applyCodeMetadata(wrapper: HTMLElement, language: string | undefined) {
 
   if (kind) wrapper.dataset.codeKind = kind
   else delete wrapper.dataset.codeKind
+}
+
+const codeToolbarGlyph = getIcon("code")
+const codeToolbarIcon = `url("data:image/svg+xml,${encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${codeToolbarGlyph.viewBox}" fill="none">${codeToolbarGlyph.body}</svg>`,
+)}")`
+
+function prepareAssistantCodeBlock(container: HTMLElement, wrapper: HTMLElement, pre: HTMLElement) {
+  if (container.parentElement?.dataset.slot !== "text-part-body") return
+  // Completed Markdown can carry a highlighter background. The wrapper paints both the toolbar and the code.
+  pre.style.removeProperty("background-color")
+  pre.dataset.scrollable = ""
+  wrapper.style.setProperty("--code-toolbar-icon", codeToolbarIcon)
 }
 
 type CodePlugins = { blocks: MarkdownCodeBlocks; match: MarkdownCodeBlockMatch }
@@ -1354,6 +1372,7 @@ function updateBlock(
           ?.slice(9),
       )
       pre.replaceWith(wrapper)
+      prepareAssistantCodeBlock(container, wrapper, pre)
       wrapper.appendChild(pre)
       wrapper.appendChild(createCopyButton(labels))
       decorateCode(wrapper, code, true, plugins, labels)
@@ -1439,6 +1458,7 @@ function updateCodeBlock(
   applyCodeMetadata(wrapper, block.language)
   const pre = document.createElement("pre")
   pre.className = "highlights"
+  prepareAssistantCodeBlock(container, wrapper, pre)
   const codeElement = document.createElement("code")
   codeElement.className = `language-${block.language}`
   ;[...block.stable, ...block.unstable].map(createTokenSpan).forEach((span) => codeElement.appendChild(span))

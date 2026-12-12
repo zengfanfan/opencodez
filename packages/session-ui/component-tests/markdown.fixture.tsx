@@ -3,7 +3,7 @@ import { render } from "solid-js/web"
 import { DialogProvider } from "@opencode/ui/context/dialog"
 import { I18nProvider, useI18n } from "@opencode/ui/context/i18n"
 import { Markdown } from "../src/components/markdown"
-import { CurrentUserMessageDisplay } from "../src/message/message-content"
+import { AssistantTextContent, CurrentUserMessageDisplay } from "../src/message/message-content"
 import { CurrentSessionProviders } from "../src/storybook/current-session-story"
 import { CURRENT_SESSION_ID, STORY_MODEL, STORY_TIME } from "../src/storybook/current-session-fixtures"
 import { preloadMarkdown } from "../src/components/markdown-cache"
@@ -46,6 +46,7 @@ export async function mountMarkdown(options: {
   sessionTitles?: Record<string, string>
   userText?: string
   foldUserText?: boolean
+  assistantReply?: boolean
 }) {
   if (options.cached) await preloadMarkdown(options.text, "markdown-test")
   const host = document.createElement("div")
@@ -66,12 +67,35 @@ export async function mountMarkdown(options: {
 
     const body = () => (
       <Show when={visible()}>
-        <Markdown
-          text={text()}
-          streaming={streaming()}
-          cacheKey={options.cached ? "markdown-test" : undefined}
-          deferUntilReady
-        />
+        <Show
+          when={options.assistantReply}
+          fallback={
+            <Markdown
+              text={text()}
+              streaming={streaming()}
+              cacheKey={options.cached ? "markdown-test" : undefined}
+              deferUntilReady
+            />
+          }
+        >
+          <CurrentSessionProviders
+            document={{ sessionID: CURRENT_SESSION_ID, messages: [], status: { type: "idle" }, diffs: [] }}
+          >
+            <AssistantTextContent
+              id="msg_assistant_markdown"
+              text={text()}
+              showCopy
+              message={{
+                id: "msg_assistant_markdown",
+                type: "assistant",
+                agent: "build",
+                model: STORY_MODEL,
+                content: [{ type: "text", text: text() }],
+                time: { created: STORY_TIME, completed: streaming() ? undefined : STORY_TIME },
+              }}
+            />
+          </CurrentSessionProviders>
+        </Show>
       </Show>
     )
 
