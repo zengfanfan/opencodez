@@ -1,5 +1,20 @@
 import { expect, story } from "../../stories/playwright/story"
 
+for (const [storyID, gap] of [
+  ["current-session-part-time--current-prose", 26],
+  ["next-session-part-time--prose", 30],
+] as const) {
+  story(`keeps the reply close to the user bubble in ${storyID}`, async ({ mount }) => {
+    const root = await mount(storyID)
+    const bubble = root.locator('[data-component="user-message"] [data-slot="user-message-text"]')
+    const reply = root.locator('[data-timeline-row="AssistantPart"] [data-component="text-part"]')
+    await expect(bubble).toBeVisible()
+    await expect(reply).toBeVisible()
+    const [bubbleBox, replyBox] = await Promise.all([bubble.boundingBox(), reply.boundingBox()])
+    expect(replyBox!.y - (bubbleBox!.y + bubbleBox!.height)).toBe(gap)
+  })
+}
+
 story("spaces an error between a shell result and expanded updates", async ({ mount }) => {
   const timeline = await mount("current-session-error-spacing--error-and-updates")
   const shell = timeline.locator('[data-component="bash-output"]')

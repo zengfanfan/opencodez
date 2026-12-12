@@ -347,13 +347,17 @@
   }
 }
 
-/* Rows are spaced by block: rows that continue a block sit the small gap below the one above, and a
-   row starting a block (the user's message, the agent's work in reply, an interruption) sits the large gap below.
+/* Rows are spaced by block. A reply after a user bubble sits just below its footer, and other new blocks use the large gap.
    The gap is the frame's only space above its content; rows add none of their own. */
 [data-timeline="next"] {
+  --timeline-gap-reply: 4px;
   --timeline-gap-s: 16px;
   --timeline-gap-m: 20px;
   --timeline-gap-l: 32px;
+}
+
+[data-timeline="next"][data-timeline-gap="reply"] {
+  padding-top: var(--timeline-gap-reply);
 }
 
 [data-timeline="next"][data-timeline-gap="s"] {
@@ -552,6 +556,10 @@
   padding-top: var(--timeline-status-space);
 
   /* The timeline's gaps between rows, which the lane sits outside of. */
+  &[data-spacing="reply"] {
+    --timeline-status-space: var(--timeline-gap-reply);
+  }
+
   &[data-spacing="s"] {
     --timeline-status-space: var(--timeline-gap-s);
   }

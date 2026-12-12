@@ -17,9 +17,12 @@ export type TimelineItem = "prose" | "line"
 
 /**
  * The space above a row: small between rows of activity in a reply or a run of session events, medium between the
- * agent's words and its activity, and large around each thing the user did and wherever a new block starts.
+ * agent's words and its activity, and large at other block boundaries. A reply directly after the user's bubble uses a
+ * compact gap since the bubble already reserves space for its footer.
  */
-export type TimelineGap = "s" | "m" | "l"
+export type TimelineGap = "reply" | "s" | "m" | "l"
+
+type RowSpacing = { block: TimelineBlock; item: TimelineItem; userBubble?: boolean }
 
 /**
  * Each row's gap above it, by key; the first row gets none. Background work reporting back always starts a block, which
@@ -33,7 +36,7 @@ export function timelineGaps(
 ) {
   const gaps = new Map<string, TimelineGap>()
 
-  rows.reduce<{ block: TimelineBlock; item: TimelineItem } | undefined>((previous, row) => {
+  rows.reduce<RowSpacing | undefined>((previous, row) => {
     const block = rowBlock(row, messageByID)
 
     if (!block) return previous
@@ -41,7 +44,7 @@ export function timelineGaps(
 
     if (previous) gaps.set(TimelineRow.key(row), gap(previous, { block, item }, reportsBack(row)))
 
-    return { block, item }
+    return { block, item, userBubble: Predicate.isTagged(row, "UserMessage") }
   }, undefined)
 
   return gaps
@@ -65,14 +68,16 @@ export function laneGap(
 
   if (!last || !block) return undefined
 
-  return gap({ block, item: rowItem(last, messageByID) }, { block: "agent", item: "line" }, false)
+  return gap(
+    { block, item: rowItem(last, messageByID), userBubble: Predicate.isTagged(last, "UserMessage") },
+    { block: "agent", item: "line" },
+    false,
+  )
 }
 
-function gap(
-  previous: { block: TimelineBlock; item: TimelineItem },
-  current: { block: TimelineBlock; item: TimelineItem },
-  starts: boolean,
-): TimelineGap {
+function gap(previous: RowSpacing, current: RowSpacing, starts: boolean): TimelineGap {
+  if (!starts && previous.userBubble && current.block === "agent") return "reply"
+
   // Each thing the user did stands on its own, apart from the reply before it and the one after.
   if (starts || previous.block !== current.block || current.block === "user") return "l"
 

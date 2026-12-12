@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import type { SessionMessageAssistant, SessionMessageInfo } from "@opencode/client/promise"
 import { TimelineRow } from "../timeline/timeline-row"
-import { timelineGaps } from "./spacing"
+import { laneGap, timelineGaps } from "./spacing"
 
 const assistant = {
   id: "assistant",
@@ -84,7 +84,14 @@ describe("timelineGaps", () => {
         context("context:edited"),
         part("part:text-1", "assistant:text:1"),
       ]),
-    ).toEqual(["-", "l", "m", "m", "m"])
+    ).toEqual(["-", "reply", "m", "m", "m"])
+  })
+
+  test("working status takes the same gap as a reply after a user bubble", () => {
+    const user = new TimelineRow.UserMessage({ userMessageID: "user" })
+    const shell = new TimelineRow.Shell({ userMessageID: "user", messageID: "user-shell" })
+    expect(laneGap([user], "user", messages)).toBe("reply")
+    expect(laneGap([shell], "user", messages)).toBe("l")
   })
 
   test("the agent's words sit a little apart from its activity, a command included", () => {

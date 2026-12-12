@@ -490,6 +490,15 @@
   margin-top: 0;
 }
 
+/* The user footer already reserves room between the bubble and the reply in the default timeline. */
+[data-timeline-row="UserMessage"] [data-slot="user-message-footer"] {
+  margin-top: 6px;
+}
+
+[data-timeline-row="AssistantPart"]:not([data-timeline], [data-timeline-spacing]) [data-component="text-part"] {
+  margin-top: 0;
+}
+
 [data-component="reasoning-part"] {
   width: 100%;
   color: var(--v2-text-text-muted);
