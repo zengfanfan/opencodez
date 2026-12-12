@@ -266,6 +266,46 @@ story("scrolls chat code after 20 lines and copies the entire block", async ({ p
   }
 })
 
+story("keeps wide assistant tables scrollable and separates headings, quotes and nested lists", async ({ page }) => {
+  const text = [
+    "# 发布计划",
+    "## 检查结果",
+    "",
+    "| 项目 | 状态 | 负责人 | 开始日期 | 完成日期 | 备注 |",
+    "| --- | --- | --- | --- | --- | --- |",
+    "| 登录 | 完成 | 小李 | 周一 | 周二 | 通过 |",
+    "",
+    "> 先在测试环境验证。",
+    "",
+    "### 下一步",
+    "",
+    "- 检查日志",
+    "  - 核对时间",
+    "- 部署",
+  ].join("\n")
+  await page.setViewportSize({ width: 390, height: 800 })
+  await page.evaluate(
+    async ({ fixture, text }) => {
+      const { mountMarkdown } = await import(fixture)
+      await mountMarkdown({ text, assistantReply: true })
+    },
+    { fixture, text },
+  )
+  const body = page.getByTestId("markdown-fixture").locator('[data-slot="text-part-body"]')
+  const table = body.locator('[data-component="markdown-table"]')
+  await expect(table).toBeVisible()
+  expect(await table.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true)
+  expect(await body.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+  await expect(table.locator("th").first()).toHaveCSS("font-weight", "600")
+  await expect(body.locator("blockquote")).toHaveCSS("border-inline-start-width", "3px")
+  await expect(body.locator("ul ul")).toHaveCSS("list-style-type", "circle")
+  await expect(body.locator("h1")).toHaveCSS("font-size", "18px")
+  await expect(body.locator("h2")).toHaveCSS("font-size", "16px")
+  await expect(body.locator("h3")).toHaveCSS("font-size", "15px")
+  await page.setViewportSize({ width: 1000, height: 800 })
+  expect(await table.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+})
+
 story("keeps assistant prose readable and code controls clear of long commands", async ({ page }) => {
   const command = "printf '%s\\n' " + "x".repeat(180)
   const shortCode = "echo done"
