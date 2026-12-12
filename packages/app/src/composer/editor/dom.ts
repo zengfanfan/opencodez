@@ -173,7 +173,23 @@ export function getCursorPosition(parent: HTMLElement) {
   const anchor = selection?.anchorNode
 
   if (!selection?.isCollapsed || !anchor || !parent.contains(anchor)) return
-  const offset = selection.anchorOffset
+  return readEditorPoint(parent, anchor, selection.anchorOffset)
+}
+
+export function getEditorSelection(parent: HTMLElement) {
+  const selection = window.getSelection()
+  if (!selection?.rangeCount) return
+
+  const range = selection.getRangeAt(0)
+  if (!parent.contains(range.startContainer) || !parent.contains(range.endContainer)) return
+
+  return {
+    start: readEditorPoint(parent, range.startContainer, range.startOffset),
+    end: readEditorPoint(parent, range.endContainer, range.endOffset),
+  }
+}
+
+function readEditorPoint(parent: HTMLElement, anchor: Node, offset: number) {
   let position = 0
   let index = 0
 
@@ -218,6 +234,24 @@ export function caretRangeAtPoint(x: number, y: number) {
 }
 
 export function setCursorPosition(parent: HTMLElement, position: number) {
+  setEditorSelection(parent, position, position)
+}
+
+export function setEditorSelection(parent: HTMLElement, start: number, end: number) {
+  const selection = window.getSelection()
+  if (!selection) return
+
+  const range = editorPoint(parent, start)
+  if (start !== end) {
+    const tail = editorPoint(parent, end)
+    range.setEnd(tail.startContainer, tail.startOffset)
+  }
+  selection.removeAllRanges()
+  selection.addRange(range)
+}
+
+function editorPoint(parent: HTMLElement, position: number) {
+  const range = document.createRange()
   let remaining = position
   let node = parent.firstChild
 
@@ -228,20 +262,13 @@ export function setCursorPosition(parent: HTMLElement, position: number) {
     const isBreak = node instanceof Element && node.tagName === "BR"
 
     if (isText && remaining <= length) {
-      const range = document.createRange()
-      const selection = window.getSelection()
       range.setStart(node, remaining)
       range.collapse(true)
-      selection?.removeAllRanges()
-      selection?.addRange(range)
 
-      return
+      return range
     }
 
     if ((isPill || isBreak) && remaining <= length) {
-      const range = document.createRange()
-      const selection = window.getSelection()
-
       if (remaining === 0) {
         range.setStartBefore(node)
       }
@@ -263,30 +290,25 @@ export function setCursorPosition(parent: HTMLElement, position: number) {
       }
 
       range.collapse(true)
-      selection?.removeAllRanges()
-      selection?.addRange(range)
 
-      return
+      return range
     }
 
     remaining -= length
     node = node.nextSibling
   }
 
-  const fallbackRange = document.createRange()
-  const fallbackSelection = window.getSelection()
   const last = parent.lastChild
 
   if (last && last.nodeType === Node.TEXT_NODE) {
     const len = last.textContent ? last.textContent.length : 0
-    fallbackRange.setStart(last, len)
+    range.setStart(last, len)
   }
 
   if (!last || last.nodeType !== Node.TEXT_NODE) {
-    fallbackRange.selectNodeContents(parent)
+    range.selectNodeContents(parent)
   }
 
-  fallbackRange.collapse(false)
-  fallbackSelection?.removeAllRanges()
-  fallbackSelection?.addRange(fallbackRange)
+  range.collapse(false)
+  return range
 }

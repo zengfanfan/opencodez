@@ -5,6 +5,36 @@ import { mockPluginsActivating, type MockServerConfig } from "../utils/mock-serv
 
 test.use({ permissions: ["clipboard-read", "clipboard-write"] })
 
+test("sends shortcut and typed emphasis as Markdown and displays both in the user bubble", async ({ page }) => {
+  const prompts: string[] = []
+  const view = await openSession(page, {
+    name: "MessageEmphasis",
+    sessions: [{ id: "ses_emphasis", title: "Message emphasis" }],
+    onPrompt: (input) => void prompts.push(input.body.text),
+  })
+  const modifier = await page.evaluate(() => (navigator.platform.includes("Mac") ? "Meta" : "Control"))
+
+  await view.editor.fill("Shortcut bold")
+  await view.editor.press(`${modifier}+a`)
+  await view.editor.press(`${modifier}+b`)
+  await view.editor.press("End")
+  await page.keyboard.insertText(" then ")
+  await view.editor.press(`${modifier}+i`)
+  await page.keyboard.insertText("shortcut italic")
+  await view.editor.press("End")
+  await page.keyboard.insertText(" plus **typed bold** and *typed italic*")
+
+  const source = "**Shortcut bold** then *shortcut italic* plus **typed bold** and *typed italic*"
+  await expect(view.editor).toHaveText(source)
+  await view.editor.press("Enter")
+  await expect.poll(() => prompts).toEqual([source])
+
+  const bubble = page.locator('[data-timeline-row="UserMessage"] [data-slot="user-message-text"]')
+  await expect(bubble).toHaveText("Shortcut bold then shortcut italic plus typed bold and typed italic")
+  await expect(bubble.locator("strong")).toHaveText(["Shortcut bold", "typed bold"])
+  await expect(bubble.locator("em")).toHaveText(["shortcut italic", "typed italic"])
+})
+
 test("mention a session by title, send its stable token, and open its own tab", async ({ page }) => {
   const target = "ses_0123456789abcdefghijklmnop"
   const prompts: Parameters<NonNullable<MockServerConfig["onPrompt"]>>[0]["body"][] = []

@@ -10,6 +10,7 @@ import { useSettings } from "@/settings/model"
 import { keybindRenames } from "@/settings/keybinds/migration"
 import en from "@/runtime/i18n/en"
 import { Persist, persisted } from "@/runtime/persistence/storage"
+import { isComposerEmphasisEvent } from "@/composer/editor/emphasis"
 import { INITIAL_KEYBIND_SUSPEND_STATE, selectKeybindsSuspended, transitionKeybindSuspend } from "./suspend-machine"
 
 const IS_MAC = typeof navigator !== "undefined" && /(Mac|iPod|iPhone|iPad)/.test(navigator.platform)
@@ -515,6 +516,9 @@ export const { use: useCommand, provider: CommandProvider } = createSimpleContex
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (suspended() || dialog.active) return
+
+      // Give a focused authoring composer the formatting shortcuts before resolving global commands.
+      if (isComposerEmphasisEvent(event)) return
 
       const sig = signatureFromEvent(event)
       const isPalette = palette().has(sig)

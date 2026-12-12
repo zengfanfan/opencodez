@@ -3,8 +3,8 @@ import { formatUserMessage } from "./user-message-format"
 
 describe("formatUserMessage", () => {
   test("keeps plain text and whitespace while marking existing bare links", () => {
-    expect(formatUserMessage("  一行\r\nnext **with stars** https://example.com/a.\r\n", [])).toEqual([
-      { type: "text", text: "  一行\r\nnext **with stars** " },
+    expect(formatUserMessage("  一行\r\nnext + with spaces https://example.com/a.\r\n", [])).toEqual([
+      { type: "text", text: "  一行\r\nnext + with spaces " },
       { type: "link", text: "https://example.com/a", href: "https://example.com/a" },
       { type: "text", text: ".\r\n" },
     ])
@@ -27,12 +27,36 @@ describe("formatUserMessage", () => {
     ).toEqual([
       { type: "text", text: "🙂 " },
       { type: "file", text: "@file" },
-      { type: "text", text: " **" },
-      { type: "inline-code", text: "@agent https://example.com" },
-      { type: "text", text: "**\r\n" },
+      { type: "text", text: " " },
+      { type: "strong", children: [{ type: "inline-code", text: "@agent https://example.com" }] },
+      { type: "text", text: "\r\n" },
       { type: "code", text: "  @file\n    https://example.com", language: "ts" },
       { type: "agent", text: "@agent" },
     ])
+  })
+
+  test("keeps nested emphasis and reference offsets inside the formatted text", () => {
+    const text = "🙂 **重点 _细节_ @agent** *后续*"
+    const start = text.indexOf("@agent")
+    expect(formatUserMessage(text, [{ start, end: start + 6, type: "agent" }])).toEqual([
+      { type: "text", text: "🙂 " },
+      {
+        type: "strong",
+        children: [
+          { type: "text", text: "重点 " },
+          { type: "em", children: [{ type: "text", text: "细节" }] },
+          { type: "text", text: " " },
+          { type: "agent", text: "@agent" },
+        ],
+      },
+      { type: "text", text: " " },
+      { type: "em", children: [{ type: "text", text: "后续" }] },
+    ])
+  })
+
+  test("leaves unmatched emphasis markers and markers across blank lines in the original text", () => {
+    const text = "**start\r\n \r\nend** and _unfinished"
+    expect(formatUserMessage(text, [])).toEqual([{ type: "text", text }])
   })
 
   test("handles inline code containing a backtick and fences containing shorter fences", () => {

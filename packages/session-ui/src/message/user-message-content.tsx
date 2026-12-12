@@ -1,9 +1,9 @@
 import type { PromptAgentAttachment, PromptAttachment } from "@opencode/client/promise"
-import { createEffect, createMemo, For, onCleanup } from "solid-js"
+import { createEffect, createMemo, For, onCleanup, type JSX } from "solid-js"
 import { MarkdownCodeBlock } from "../components/markdown"
 import { sessionReferenceText, setupSessionLinks } from "../components/markdown-session-links"
 import { useMarkdown } from "../context/markdown"
-import { formatUserMessage } from "./user-message-format"
+import { formatUserMessage, type UserMessageSegment } from "./user-message-format"
 
 export function UserMessageContent(props: {
   text: string
@@ -17,10 +17,26 @@ export function UserMessageContent(props: {
     ]),
   )
 
+  return <UserMessageSegments segments={segments()} />
+}
+
+function UserMessageSegments(props: { segments: UserMessageSegment[] }): JSX.Element {
   return (
-    <For each={segments()}>
+    <For each={props.segments}>
       {(segment) => {
         switch (segment.type) {
+          case "strong":
+            return (
+              <strong>
+                <UserMessageSegments segments={segment.children} />
+              </strong>
+            )
+          case "em":
+            return (
+              <em>
+                <UserMessageSegments segments={segment.children} />
+              </em>
+            )
           case "code":
             return <MarkdownCodeBlock text={segment.text} language={segment.language} />
           case "inline-code":

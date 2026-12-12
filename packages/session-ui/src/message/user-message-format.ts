@@ -8,6 +8,7 @@ export type UserMessageSegment =
   | { type: "text" | "literal" | "file" | "agent" | "inline-code"; text: string }
   | { type: "code"; text: string; language?: string }
   | { type: "link"; text: string; href: string }
+  | { type: "strong" | "em"; children: UserMessageSegment[] }
 
 export function formatUserMessage(text: string, references: readonly UserMessageReference[]): UserMessageSegment[] {
   const result: UserMessageSegment[] = []
@@ -15,9 +16,9 @@ export function formatUserMessage(text: string, references: readonly UserMessage
   let cursor = 0
   let referenceIndex = 0
 
-  function appendText(end: number) {
+  function appendText(end: number, output: UserMessageSegment[]) {
     for (const segment of linkSegments(text.slice(cursor, end))) {
-      result.push(
+      output.push(
         segment.href ? { type: "link", text: segment.text, href: segment.href } : { type: "text", text: segment.text },
       )
     }
@@ -25,35 +26,64 @@ export function formatUserMessage(text: string, references: readonly UserMessage
     cursor = end
   }
 
-  function appendPlain(end: number) {
+  function appendPlain(end: number, output: UserMessageSegment[]) {
     while (referenceIndex < mentions.length) {
       const mention = mentions[referenceIndex]!
 
       if (mention.start >= end) break
       referenceIndex++
 
-      // References use original UTF-16 offsets. Markup owns any range it consumes.
+      // References retain their original UTF-16 offsets inside formatted text.
       if (mention.start < cursor || mention.end > end || mention.start >= mention.end) continue
-      appendText(mention.start)
-      result.push({ type: mention.type, text: text.slice(mention.start, mention.end) })
+      appendText(mention.start, output)
+      output.push({ type: mention.type, text: text.slice(mention.start, mention.end) })
       cursor = mention.end
     }
 
-    appendText(end)
+    appendText(end, output)
   }
 
   function appendInline(end: number) {
-    const source = text.slice(cursor, end)
-
-    if (/[<`]/.test(source) || source.includes("](")) {
-      visitInline(Lexer.lexInline(source, { gfm: false }), cursor, (segment, start, end) => {
-        appendPlain(start)
-        result.push(segment)
-        cursor = end
-      })
+    const start = cursor
+    const source = text.slice(start, end)
+    if (/[<`*_]/.test(source) || source.includes("](")) {
+      // Inline formatting stays within its paragraph. Preserve the blank lines as typed.
+      let offset = 0
+      for (const blank of source.matchAll(/\r?\n[ \t]*\r?\n/g)) {
+        appendTokens(Lexer.lexInline(source.slice(offset, blank.index), { gfm: false }), start + offset, result)
+        offset = blank.index + blank[0].length
+      }
+      appendTokens(Lexer.lexInline(source.slice(offset), { gfm: false }), start + offset, result)
     }
 
-    appendPlain(end)
+    appendPlain(end, result)
+  }
+
+  function appendTokens(tokens: readonly Token[], sourceStart: number, output: UserMessageSegment[]) {
+    let offset = sourceStart
+    for (const token of tokens) {
+      const start = offset
+      offset += token.raw.length
+
+      if ((token.type === "strong" || token.type === "em") && token.tokens) {
+        appendPlain(start, output)
+        const delimiter = token.type === "strong" ? 2 : 1
+        const children: UserMessageSegment[] = []
+        cursor = start + delimiter
+        appendTokens(token.tokens, cursor, children)
+        appendPlain(offset - delimiter, children)
+        output.push({ type: token.type, children })
+        cursor = offset
+        continue
+      }
+
+      const segment = inlineSegment(token)
+      if (!segment) continue
+
+      appendPlain(start, output)
+      output.push(segment)
+      cursor = offset
+    }
   }
 
   // Only fences are rendered as blocks. Everything outside them retains its original whitespace and offsets.
@@ -77,29 +107,14 @@ export function formatUserMessage(text: string, references: readonly UserMessage
   return result
 }
 
-function visitInline(
-  tokens: readonly Token[],
-  start: number,
-  emit: (segment: UserMessageSegment, start: number, end: number) => void,
-) {
-  for (const token of tokens) {
-    const end = start + token.raw.length
-
-    if (token.type === "codespan") {
-      // Marked's standalone inline lexer leaves CR in code spans. Parse those spans with normalized line endings.
-      const normalized = token.raw.includes("\r") ? parseInlines(token.raw.replace(/\r\n?/g, "\n"))[0] : undefined
-      emit({ type: "inline-code", text: normalized?.type === "code" ? normalized.text : token.text }, start, end)
-    } else if (token.type === "link" && token.raw.startsWith("[")) {
-      emit(namedLink(token.raw), start, end)
-    } else if (token.type === "image" || token.type === "html") {
-      emit({ type: "literal", text: token.raw }, start, end)
-    } else if ((token.type === "strong" || token.type === "em") && token.tokens) {
-      // Keep the emphasis delimiters as typed while still picking up supported syntax inside them.
-      visitInline(token.tokens, start + (token.raw.length - token.text.length) / 2, emit)
-    }
-
-    start = end
+function inlineSegment(token: Token): UserMessageSegment | undefined {
+  if (token.type === "codespan") {
+    // Marked's standalone inline lexer leaves CR in code spans. Parse those spans with normalized line endings.
+    const normalized = token.raw.includes("\r") ? parseInlines(token.raw.replace(/\r\n?/g, "\n"))[0] : undefined
+    return { type: "inline-code", text: normalized?.type === "code" ? normalized.text : token.text }
   }
+  if (token.type === "link" && token.raw.startsWith("[")) return namedLink(token.raw)
+  if (token.type === "image" || token.type === "html") return { type: "literal", text: token.raw }
 }
 
 function namedLink(raw: string): UserMessageSegment {

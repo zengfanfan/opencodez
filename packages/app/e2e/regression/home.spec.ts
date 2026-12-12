@@ -473,7 +473,9 @@ test("Escape cancels an inline rename whose save does not answer", async ({ page
   save.release()
 })
 
-test("the Home shortcut focuses session search, and the Home button leaves focus alone", async ({ page }) => {
+test("the Home shortcut focuses session search outside the composer, and the Home button leaves focus alone", async ({
+  page,
+}) => {
   await mockStressTimeline(page)
   await seed(page, {
     tabs: [fixture.sourceID],
@@ -482,6 +484,9 @@ test("the Home shortcut focuses session search, and the Home button leaves focus
   const editor = page.locator('[data-component="composer-editor"]')
   await expect(editor).toBeEditable({ timeout: APP_READY_TIMEOUT })
   await editor.click()
+  await editor.press("ControlOrMeta+b")
+  await expect(editor).toHaveText("****")
+  await editor.blur()
 
   await page.keyboard.press("ControlOrMeta+b")
   const search = page.getByRole("textbox", { name: /Search sessions/ })

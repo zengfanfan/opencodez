@@ -52,6 +52,7 @@ import type {
 import type { ComposerEditorModel, ComposerSelectControl } from "./interaction"
 import { isAttachment, promptLength } from "../prompt-parts"
 import { caretRangeAtPoint, editorMatchesPrompt, getCursorPosition, isEditorDomBlank, isPromptInlineBlank } from "./dom"
+import { composerEmphasisShortcut, formatComposerEmphasis } from "./emphasis"
 import {
   INITIAL_EDITOR_SYNC_STATE,
   INPUT_PARSED,
@@ -240,6 +241,32 @@ export function ComposerEditor(props: ComposerEditorProps) {
 
   const mode = createMemo(() => props.controller.mode())
 
+  const applyEmphasis = (element: HTMLElement, marker: "*" | "**") => {
+    const mentions = Array.from(element.querySelectorAll<HTMLElement>("[data-mention]"), (node) =>
+      mentionParts.get(node),
+    )
+    const restoreMentions = () => {
+      const current = element.querySelectorAll<HTMLElement>("[data-mention]")
+      if (current.length !== mentions.length) return
+
+      // insertHTML can recreate selected mention nodes. Restore their prompt metadata before onInput reads them.
+      current.forEach((node, index) => {
+        const part = mentions[index]
+        if (part) mentionParts.set(node, part)
+      })
+    }
+
+    if (mentions.length) element.addEventListener("input", restoreMentions, { capture: true, once: true })
+    try {
+      if (formatComposerEmphasis(element, props.controller.value(), marker)) {
+        updateCursor()
+        revealCaret()
+      }
+    } finally {
+      if (mentions.length) element.removeEventListener("input", restoreMentions, true)
+    }
+  }
+
   const buttons = createMemo(() => ({
     opacity: mode() === "normal" ? 1 : 0,
     "pointer-events": mode() === "normal" ? ("auto" as const) : ("none" as const),
@@ -392,6 +419,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
                 props.controller.setEditor(element)
               }}
               data-component="composer-editor"
+              data-markdown-format={mode() === "normal" ? "" : undefined}
               role="textbox"
               aria-multiline="true"
               aria-label={i18n.t("ui.promptInput.label")}
@@ -450,6 +478,13 @@ export function ComposerEditor(props: ComposerEditorProps) {
 
                 if (!view.draftOnly && props.controller.onKeyDown(event, height)) return
 
+                const emphasis = mode() === "normal" && composerEmphasisShortcut(event)
+                if (emphasis) {
+                  event.preventDefault()
+                  if (!event.repeat) applyEmphasis(event.currentTarget, emphasis)
+                  return
+                }
+
                 const mod = event.metaKey || event.ctrlKey
 
                 if (mod && event.key === "ArrowUp" && !event.shiftKey && !event.altKey) {
@@ -479,6 +514,13 @@ export function ComposerEditor(props: ComposerEditorProps) {
               // with the line break Shift+Enter inserts. Only beforeinput is cancelled, so iOS still applies its
               // autocorrection and capitalization around the Return.
               onBeforeInput={(event) => {
+                if (mode() === "normal" && (event.inputType === "formatBold" || event.inputType === "formatItalic")) {
+                  if (event.isComposing) return
+                  event.preventDefault()
+                  applyEmphasis(event.currentTarget, event.inputType === "formatBold" ? "**" : "*")
+                  return
+                }
+
                 if (event.inputType !== "insertParagraph") return
                 event.preventDefault()
                 document.execCommand("insertLineBreak")

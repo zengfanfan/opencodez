@@ -213,6 +213,14 @@
       }
     }
 
+    strong {
+      font-weight: var(--font-weight-bold);
+    }
+
+    em {
+      font-style: italic;
+    }
+
     [data-slot="user-message-inline-code"] {
       direction: ltr;
       unicode-bidi: isolate;

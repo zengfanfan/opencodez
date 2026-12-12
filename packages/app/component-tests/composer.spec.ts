@@ -1,5 +1,49 @@
 import { expect, story } from "../../stories/playwright/story"
 
+story("edits Markdown emphasis with shortcuts and native undo", async ({ mount }) => {
+  const component = await mount("opencode-composer-flow--empty-draft")
+  const input = component.getByRole("textbox", { name: "Prompt", exact: true })
+  await input.fill("Selected text")
+  await input.press("ControlOrMeta+a")
+  await input.press("ControlOrMeta+b")
+  await expect(input).toHaveText("**Selected text**")
+  await expect.poll(() => input.evaluate(() => window.getSelection()?.toString())).toBe("Selected text")
+
+  await input.press("ControlOrMeta+z")
+  await expect(input).toHaveText("Selected text")
+  await input.press("ControlOrMeta+a")
+  await input.press("ControlOrMeta+b")
+  await input.press("ControlOrMeta+b")
+  await expect(input).toHaveText("Selected text")
+
+  await input.press("End")
+  await input.pressSequentially(" and ")
+  await input.press("ControlOrMeta+i")
+  await input.pressSequentially("new text")
+  await expect(input).toHaveText("Selected text and *new text*")
+  await input.fill("First paragraph\n\nSecond paragraph")
+  const paragraphs = await input.innerText()
+  expect(paragraphs).toMatch(/^First paragraph\n{2,}Second paragraph$/)
+  await input.press("ControlOrMeta+a")
+  await input.press("ControlOrMeta+i")
+  await expect.poll(() => input.innerText()).toBe(paragraphs)
+})
+
+story("keeps mention pills when formatting a selected prompt", async ({ mount }) => {
+  const component = await mount("opencode-composer-flow--mixed-attachments")
+  const input = component.getByRole("textbox", { name: "Prompt", exact: true })
+  await expect(input.locator("[data-mention]")).toHaveCount(3)
+  await input.press("ControlOrMeta+a")
+  await input.press("ControlOrMeta+b")
+  await expect(input).toHaveText("**Review @src/app.tsx with @review and @effect**")
+  await expect(input.locator('[data-mention="file"]')).toHaveAttribute("data-path", "src/app.tsx")
+  await expect(input.locator('[data-mention="agent"]')).toHaveAttribute("data-name", "review")
+  await expect(input.locator('[data-mention="skill"]')).toHaveAttribute("data-id", "effect")
+  await input.press("ControlOrMeta+z")
+  await expect(input).toHaveText("Review @src/app.tsx with @review and @effect")
+  await expect(input.locator("[data-mention]")).toHaveCount(3)
+})
+
 story("agent mode is an icon toggle that cycles without a menu", async ({ mount }) => {
   const component = await mount("opencode-composer-flow--toolbar-overflow", { args: { alternate: "none" } })
   const agent = component.locator('[data-action="composer-agent"]')
