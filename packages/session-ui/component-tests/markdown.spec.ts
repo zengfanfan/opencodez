@@ -271,9 +271,9 @@ story("keeps wide assistant tables scrollable and separates headings, quotes and
     "# 发布计划",
     "## 检查结果",
     "",
-    "| 项目 | 状态 | 负责人 | 开始日期 | 完成日期 | 备注 |",
-    "| --- | --- | --- | --- | --- | --- |",
-    "| 登录 | 完成 | 小李 | 周一 | 周二 | 通过 |",
+    "| 项目 | 状态 | 数量 | 开始日期 | 完成日期 | 备注 |",
+    "| --- | :---: | ---: | --- | --- | --- |",
+    "| 登录 | 完成 | 12 | 周一 | 周二 | 通过 |",
     "",
     "> 先在测试环境验证。",
     "",
@@ -296,7 +296,13 @@ story("keeps wide assistant tables scrollable and separates headings, quotes and
   await expect(table).toBeVisible()
   expect(await table.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true)
   expect(await body.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
-  await expect(table.locator("th").first()).toHaveCSS("font-weight", "600")
+  await expect(table.locator("th").first()).toHaveCSS("font-weight", "530")
+  for (const selector of ["th", "td"]) {
+    const cells = table.locator(selector)
+    await expect(cells.nth(0)).toHaveCSS("text-align", "start")
+    await expect(cells.nth(1)).toHaveCSS("text-align", "center")
+    await expect(cells.nth(2)).toHaveCSS("text-align", "right")
+  }
   await expect(body.locator("blockquote")).toHaveCSS("border-inline-start-width", "3px")
   await expect(body.locator("ul ul")).toHaveCSS("list-style-type", "circle")
   await expect(body.locator("h1")).toHaveCSS("font-size", "18px")

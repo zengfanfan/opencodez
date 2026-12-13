@@ -384,9 +384,17 @@
         line-height: var(--line-height-base);
       }
 
-      th {
-        font-weight: 600;
-        color: var(--v2-text-text-base);
+      /* Markdown emits column alignment as HTML attributes, overridden by the default cell styles. */
+      :is(th, td)[align="center"] {
+        text-align: center;
+      }
+
+      :is(th, td)[align="right"] {
+        text-align: right;
+      }
+
+      :is(th, td)[align="left"] {
+        text-align: left;
       }
 
       blockquote {
