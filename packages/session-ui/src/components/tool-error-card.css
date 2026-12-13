@@ -4,6 +4,14 @@
   --card-pad-r: 0px;
   --card-pad-l: 0px;
 
+  /* A user stop is informational, even though the shell reports it as an error. */
+  &[data-cancelled] {
+    [data-component="tool-error-card-icon"] [data-slot="icon-svg"],
+    [data-slot="tool-error-card-summary"] {
+      color: var(--v2-text-text-muted);
+    }
+  }
+
   &::before {
     display: none;
   }
@@ -121,8 +129,9 @@
     color: var(--v2-text-text-muted);
   }
 
+  /* Reserve the danger color for the icon and summary, even when a long log is expanded. */
   [data-slot="tool-error-card-content"] [data-slot="card-description"] {
-    color: var(--v2-state-fg-danger);
+    color: var(--v2-text-text-base);
   }
 
   > [data-component="collapsible"].tool-collapsible[data-open="true"] [data-slot="tool-error-card-content"] {

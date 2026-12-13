@@ -34,6 +34,9 @@ for (const mode of ["hidden", "compact", "full"] as const) {
       }
 
       await expect(body).toBeVisible()
+      await expect(body).toHaveCSS("font-size", "13px")
+      await expect(part.locator('[data-slot="collapsible-content"]')).toHaveCSS("border-inline-start-width", "1px")
+      await expect(part.locator("h2")).toHaveCSS("margin-bottom", "4px")
       await trigger.click()
       await expect(trigger).toHaveAttribute("aria-expanded", "false")
       await expect(body).toBeHidden()

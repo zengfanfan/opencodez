@@ -464,7 +464,12 @@
     text-box: trim-start text;
   }
 
-  [data-component="context-tool-group-list"],
+  /* Adjacent tool rows each extend their click target by 6px above and below. */
+  [data-component="context-tool-group-list"] {
+    gap: 12px;
+    padding-top: 0;
+  }
+
   [data-component="timeline-event-list"] {
     gap: var(--timeline-gap-s);
     padding-top: 0;

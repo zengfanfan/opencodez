@@ -26,7 +26,7 @@ import { Dynamic } from "solid-js/web"
 import { type SessionSummary, useData } from "../context"
 import { useFileComponent } from "@opencode/ui/context/file"
 import { type UiI18n, useI18n } from "@opencode/ui/context/i18n"
-import { BasicTool, GenericTool } from "../components/basic-tool"
+import { BasicTool, GenericTool, ToolIndicator } from "../components/basic-tool"
 import { createDisclosure } from "../components/disclosure"
 import { PartTime } from "../components/part-time"
 import type { TimelineTimeLabel } from "../timeline/time-label"
@@ -608,7 +608,7 @@ export function CurrentContextToolGroup(props: {
       data-timeline-part-ids={props.parts.map((part) => part.id).join(",")}
     >
       <BasicTool
-        icon="glasses"
+        icon={thinking() ? "brain" : "glasses"}
         status={pending() ? "running" : "completed"}
         compact
         hasContent
@@ -820,6 +820,10 @@ export function CurrentContextToolGroup(props: {
                           >
                             <div data-component="tool-trigger">
                               <div data-slot="basic-tool-tool-trigger-content">
+                                <ToolIndicator
+                                  icon={tool().name === "list" ? "bullet-list" : "magnifying-glass-menu"}
+                                  status={tool().state.status}
+                                />
                                 <div data-slot="basic-tool-tool-info">
                                   <div data-slot="basic-tool-tool-info-structured">
                                     <div data-slot="basic-tool-tool-info-main">
@@ -948,6 +952,7 @@ export function CurrentReadToolGroup(props: {
       <div data-component="tool-trigger">
         <div data-slot="basic-tool-tool-trigger-content">
           <PartTime time={props.time} />
+          <ToolIndicator icon="glasses" status={pending() ? "running" : "completed"} />
           <div data-slot="basic-tool-tool-info">
             <div data-slot="basic-tool-tool-info-structured">
               <div data-slot="basic-tool-tool-info-main">
@@ -1420,7 +1425,7 @@ export function ToolDisplay(
             {(stopped) => (
               <>
                 <Dynamic component={render()} {...props} output={stopped().output} />
-                <ToolErrorCard tool={props.tool} error={stopped().notice} subtitle={errorSubtitle()} />
+                <ToolErrorCard cancelled tool={props.tool} error={stopped().notice} subtitle={errorSubtitle()} />
               </>
             )}
           </Match>
@@ -2414,7 +2419,14 @@ export function SessionShellMessage(props: {
         onOpenChange={props.onOpenChange}
       />
       <Show when={error()}>
-        {(error) => <ToolErrorCard tool="shell" error={error()} subtitle={props.message.command} />}
+        {(error) => (
+          <ToolErrorCard
+            cancelled={props.message.status === "killed"}
+            tool="shell"
+            error={error()}
+            subtitle={props.message.command}
+          />
+        )}
       </Show>
     </div>
   )

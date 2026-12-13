@@ -41,6 +41,13 @@ story("constructs declared tool details lazily and keeps trigger contracts react
   await expect(root.getByTestId("detail-mounts")).toHaveText("0")
   await expect(root.getByTestId("trigger-constructions")).toHaveText("1")
 
+  const row = root.getByRole("button", { name: /Tool subtitle/ })
+  await expect(row.locator('[data-slot="basic-tool-tool-indicator"]')).toBeVisible()
+  const title = row.locator('[data-slot="basic-tool-tool-title"]')
+  const subject = row.locator('[data-slot="basic-tool-tool-subtitle"]')
+  await expect(subject).not.toHaveCSS("color", await title.evaluate((node) => getComputedStyle(node).color))
+  await expect(subject).toHaveCSS("text-overflow", "ellipsis")
+
   await root.getByLabel("Trigger label").fill("Updated title")
   await expect(root.getByTitle("Updated title", { exact: true })).toHaveText("Updated title")
   await expect(root.getByTestId("trigger-constructions")).toHaveText("1")

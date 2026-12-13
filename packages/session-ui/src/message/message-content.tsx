@@ -1313,7 +1313,7 @@ export function AssistantReasoningContent(props: {
   return (
     <div data-component="reasoning-part" data-timeline-part-id={props.id}>
       <BasicTool
-        icon="mcp"
+        icon="brain"
         status={props.streaming ? "running" : "completed"}
         time={props.time}
         compact

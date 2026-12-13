@@ -14,6 +14,7 @@ import type { TimelineTimeLabel } from "../timeline/time-label"
 export interface ToolErrorCardProps extends Omit<ComponentProps<typeof Card>, "children" | "variant"> {
   tool: string
   error: string
+  cancelled?: boolean
   title?: string
   defaultOpen?: boolean
   open?: boolean
@@ -53,6 +54,7 @@ export function ToolErrorCard(props: ToolErrorCardProps) {
   const [split, rest] = splitProps(props, [
     "tool",
     "error",
+    "cancelled",
     "title",
     "defaultOpen",
     "open",
@@ -142,6 +144,7 @@ export function ToolErrorCard(props: ToolErrorCardProps) {
     <Card
       {...rest}
       data-kind="tool-error-card"
+      data-cancelled={split.cancelled || undefined}
       data-tool={split.tool}
       data-open={open() ? "true" : "false"}
       variant="error"
@@ -152,7 +155,7 @@ export function ToolErrorCard(props: ToolErrorCardProps) {
             <div data-slot="basic-tool-tool-trigger-content">
               <PartTime time={split.time} />
               <span data-slot="basic-tool-tool-indicator" data-component="tool-error-card-icon">
-                <Icon name="outline-hexagonal-warning" />
+                <Icon name={split.cancelled ? "stop" : "outline-hexagonal-warning"} />
               </span>
               <div data-slot="basic-tool-tool-info">
                 <div data-slot="basic-tool-tool-info-structured">

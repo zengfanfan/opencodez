@@ -2,7 +2,8 @@ import { createMemo, For, Match, Show, Switch, type Accessor, type JSX } from "s
 import { Option, Schema } from "effect"
 import { useI18n } from "@opencode/ui/context/i18n"
 import { Collapsible } from "@opencode/ui/collapsible"
-import type { IconProps } from "@opencode/ui/icon"
+import { Spinner } from "@opencode/ui/spinner"
+import { Icon, type IconProps } from "@opencode/ui/icon"
 import { TextShimmer } from "@opencode/ui/text-shimmer"
 import { createDisclosure } from "./disclosure"
 import { PartTime } from "./part-time"
@@ -20,6 +21,17 @@ export type TriggerTitle = {
 
 const isTriggerTitle = (value: TriggerTitle | JSX.Element): value is TriggerTitle =>
   value instanceof Object && !("nodeType" in value) && "title" in value
+
+// Keep the same footprint as a call moves from receiving input to running and then complete.
+export function ToolIndicator(props: { icon: IconProps["name"]; status?: string }) {
+  return (
+    <span data-slot="basic-tool-tool-indicator" data-status={props.status} aria-hidden="true">
+      <Show when={props.status === "running"} fallback={<Icon name={props.icon} />}>
+        <Spinner />
+      </Show>
+    </span>
+  )
+}
 
 export interface BasicToolProps {
   icon: IconProps["name"]
@@ -94,6 +106,7 @@ export function BasicTool(props: BasicToolProps) {
     >
       <div data-slot="basic-tool-tool-trigger-content">
         <PartTime time={props.time} />
+        <ToolIndicator icon={props.icon} status={props.status} />
         <div data-slot="basic-tool-tool-info">
           <Switch>
             <Match when={triggerTitle()}>
