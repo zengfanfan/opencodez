@@ -95,16 +95,24 @@ import {
 } from "./paced-text-machine"
 import { createCopyFeedback } from "../components/copy"
 
-// The variant follows the model name without a separator, so the model leads.
+// Resolve historical messages against their own provider, never the current composer selection.
 function modelItems(data: ReturnType<typeof useData>, model: SessionMessageAssistant["model"]): MetaItem[] {
-  const name = data.store.provider?.all?.get(model.providerID)?.models?.[model.id]?.name ?? model.id
+  const provider = data.store.provider?.all?.get(model.providerID)
+  const name = provider?.models?.[model.id]?.name || model.id
 
   // A prompt held for its Location's catalog names no model yet.
   if (!name) return []
 
-  if (!model.variant || model.variant === "default") return [{ label: name }]
+  const variant = model.variant
 
-  return [{ label: name }, { label: model.variant[0]?.toUpperCase() + model.variant.slice(1), variant: true }]
+  return [
+    {
+      label: name,
+      model: true,
+      provider: provider?.name || model.providerID,
+      variant: variant && variant !== "default" ? variant[0]?.toUpperCase() + variant.slice(1) : undefined,
+    },
+  ]
 }
 
 function MessageActionButton(
@@ -201,7 +209,7 @@ function MessageAgentIcon(props: {
 
   return (
     <Tooltip
-      value={props.details}
+      value={<span class="whitespace-pre-line leading-4 [overflow-wrap:anywhere]">{props.details}</span>}
       appearance="compact"
       placement="top"
       forceOpen={tipOpen() || focus() ? true : undefined}
@@ -442,7 +450,8 @@ export function CurrentUserMessageDisplay(props: {
   const sentDetail = createMemo(() => messageTimeDetail(props.message.time.created, i18n.locale()))
 
   const agentDetails = createMemo(
-    () => formatMetaText([...agentItems(), ...modelItems(data, props.model)]) || i18n.t("ui.message.agentDetails"),
+    () =>
+      formatMetaText([...agentItems(), ...modelItems(data, props.model)], "user") || i18n.t("ui.message.agentDetails"),
   )
 
   // Bubble corners tighten where two bubbles meet, as in the iOS app's grouped corners.
@@ -1239,7 +1248,7 @@ export function AssistantTextContent(props: {
     })
   })
 
-  const agentDetails = createMemo(() => formatMetaText(meta(), speed()) || i18n.t("ui.message.agentDetails"))
+  const agentDetails = createMemo(() => formatMetaText(meta(), "reply", speed()) || i18n.t("ui.message.agentDetails"))
 
   const copy = createCopyFeedback()
 

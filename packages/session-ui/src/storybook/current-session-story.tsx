@@ -27,10 +27,11 @@ export function CurrentSessionProviders(props: {
           { name: "test", color: "green" },
         ],
         provider: {
-          all: new Map<string, { models: Record<string, { name: string }> }>([
+          all: new Map<string, { name?: string; models: Record<string, { name: string }> }>([
             [
               "anthropic",
               {
+                name: "Anthropic",
                 models: {
                   "claude-sonnet-4": { name: "Claude Sonnet 4" },
                   "claude-opus-5-5": { name: "Claude Opus 5.5" },

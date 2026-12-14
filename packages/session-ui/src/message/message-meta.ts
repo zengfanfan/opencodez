@@ -1,6 +1,6 @@
 import { tokensPerSecondDecimals } from "@opencode/util/session-turn"
 
-export type MetaItem = { label: string; variant?: boolean }
+export type MetaItem = { label: string; model?: true; provider?: string; variant?: string }
 
 // Only values below 10 whose first decimal survives rounding get a decimal; everything else reads as a whole number.
 export function formatTokensPerSecond(value: number, locale: string) {
@@ -12,14 +12,16 @@ export function formatTokensPerSecond(value: number, locale: string) {
   }).format(value)
 }
 
-// The variant follows the model without a separator, so it reads as part of the model name.
-export function formatMetaText(items: readonly MetaItem[], speed?: string) {
+// Only replies use a second line. Effort stays with the model on both footers.
+export function formatMetaText(items: readonly MetaItem[], footer: "user" | "reply", speed?: string) {
   if (items.length === 0) return ""
 
-  const parts = items.flatMap((item, index) => [
-    ...(index > 0 && !item.variant ? ["\u00B7"] : []),
-    item.label,
-  ])
+  const model = items.find((item) => item.model)
+  const summary = items.filter((item) => !item.model).map((item) => item.label)
+  if (speed) summary.push(speed)
 
-  return [...parts, ...(speed ? ["\u00B7", speed] : [])].join(" ")
+  const source = model && [model.provider, model.label].filter(Boolean).join(" / ")
+  const detail = [source, model?.variant].filter(Boolean).join(" ")
+
+  return [summary.join(" · "), detail].filter(Boolean).join(footer === "user" ? " · " : "\n")
 }

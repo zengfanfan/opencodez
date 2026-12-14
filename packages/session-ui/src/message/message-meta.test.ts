@@ -2,26 +2,24 @@ import { describe, expect, test } from "bun:test"
 import { formatMetaText, formatTokensPerSecond } from "./message-meta"
 
 describe("formatMetaText", () => {
-  test("joins items with the separator and keeps the variant with its model", () => {
-    expect(
-      formatMetaText(
-        [
-          { label: "Plan" },
-          { label: "Claude Sonnet 4" },
-          { label: "Balanced", variant: true },
-          { label: "4s" },
-        ],
-        "60.0 tok/s",
-      ),
-    ).toBe("Plan · Claude Sonnet 4 Balanced · 4s · 60.0 tok/s")
+  const model = { label: "Claude Sonnet 4", model: true, provider: "Anthropic", variant: "Balanced" } as const
+
+  test("keeps user details together and puts reply model and effort below the summary", () => {
+    const items = [{ label: "Plan" }, model]
+    expect(formatMetaText(items, "user")).toBe("Plan · Anthropic / Claude Sonnet 4 Balanced")
+    expect(formatMetaText(items, "reply")).toBe("Plan\nAnthropic / Claude Sonnet 4 Balanced")
+    expect(formatMetaText([...items, { label: "4s" }], "reply", "60.0 tok/s")).toBe(
+      "Plan · 4s · 60.0 tok/s\nAnthropic / Claude Sonnet 4 Balanced",
+    )
   })
 
-  test("does not lead with a separator when the first item is a variant", () => {
-    expect(formatMetaText([{ label: "Balanced", variant: true }, { label: "4s" }])).toBe("Balanced · 4s")
+  test("omits empty lines and separators when the provider or agent is unknown", () => {
+    expect(formatMetaText([{ label: "model-id", model: true }], "user")).toBe("model-id")
+    expect(formatMetaText([{ label: "4s" }], "reply")).toBe("4s")
   })
 
   test("ignores speed when there is no meta", () => {
-    expect(formatMetaText([], "60.0 tok/s")).toBe("")
+    expect(formatMetaText([], "reply", "60.0 tok/s")).toBe("")
   })
 })
 

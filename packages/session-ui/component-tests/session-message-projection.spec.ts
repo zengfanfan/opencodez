@@ -31,8 +31,7 @@ story("reveals turn details from the agent icon", async ({ mount, page }) => {
 
   await icon.hover()
   await expect(details).toBeVisible()
-  await expect(details).toContainText("Claude Sonnet 4")
-  await expect(details).toContainText("Balanced")
+  await expect(details).toContainText(/\nAnthropic \/ Claude Sonnet 4 Balanced$/, { useInnerText: true })
   await expect(details).toContainText("5m 2s")
   await expect(details).toContainText("60 tok/s")
 
@@ -287,8 +286,7 @@ story.describe("user message footer", () => {
     await agent.hover()
     const details = page.getByRole("tooltip").filter({ hasText: "Build" })
     await expect(details).toBeVisible()
-    await expect(details).toContainText("Claude Sonnet 4")
-    await expect(details).toContainText("Balanced")
+    await expect(details).toHaveText(/^Build · Anthropic \/ Claude Sonnet 4 Balanced$/, { useInnerText: true })
 
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
     await page.clock.install()
@@ -539,14 +537,14 @@ story("marks pending metadata without badging delivered, starting, or queued pro
 
   await expect(timeline.locator('[data-slot="user-message-meta"]')).toHaveCount(0)
   await expect(message.locator('[data-slot="user-message-agent"] .sr-only')).toHaveText(
-    "Build · Claude Sonnet 4 Balanced",
+    "Build · Anthropic / Claude Sonnet 4 Balanced",
   )
 
   // A steer reads Pending in the footer; the agent and model stay in the icon's accessible details.
   await timeline.getByLabel("Delivery state").selectOption("steering")
   await expect(indicator).toHaveText("Pending")
   await expect(message.locator('[data-slot="user-message-agent"] .sr-only')).toHaveText(
-    "Build · Claude Sonnet 4 Balanced",
+    "Build · Anthropic / Claude Sonnet 4 Balanced",
   )
 
   await timeline.getByLabel("Voice message", { exact: true }).check()
