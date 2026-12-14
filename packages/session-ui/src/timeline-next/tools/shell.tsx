@@ -61,7 +61,13 @@ export function ShellTool(props: ToolProps) {
                 {(command) => <ShellSubmessage text={command()} animate={animateCommand} />}
               </Show>
             </Show>
-            <Show when={outcome()}>{(value) => <Badge variant={value().tone}>{value().label}</Badge>}</Show>
+            <Show when={outcome()}>
+              {(value) => (
+                <Badge data-slot="shell-outcome" variant={value().tone}>
+                  {value().label}
+                </Badge>
+              )}
+            </Show>
           </div>
         </div>
       )}

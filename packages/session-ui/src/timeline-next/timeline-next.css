@@ -666,6 +666,12 @@
   }
 }
 
+/* Let the command preview shrink instead of wrapping a localized outcome inside its fixed-height badge. */
+[data-timeline="next"] [data-slot="shell-outcome"] {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 /* A command set in its monospace face sits on the line's top rather than its baseline, so the row stays one line tall
    with it as without it, and opening the row never moves its label. */
 [data-timeline="next"] [data-component="shell-submessage"] [data-slot="shell-submessage-value"] {

@@ -96,3 +96,21 @@ story("keeps Copied for two seconds after the latest click", async ({ mount, pag
   await expect(result.getByRole("button", { name: "Copy output", exact: true })).toBeVisible()
   await expect(page.getByRole("tooltip")).toBeHidden()
 })
+
+story("keeps localized shell outcomes on one line beside long commands", async ({ mount }) => {
+  const root = await mount("timeline-shell--long-commands", { globals: { locale: "zh" } })
+  const tags = root.locator('[data-component="tag"]')
+  await expect(tags).toHaveText(["退出代码 1", "已停止", "已超时"])
+  for (const tag of await tags.all()) {
+    const fits = await tag.evaluate((node) => {
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      const text = range.getBoundingClientRect()
+      const badge = node.getBoundingClientRect()
+      const row = node.closest('[data-slot="collapsible-trigger"]')!.getBoundingClientRect()
+
+      return text.height <= badge.height && text.width <= badge.width && badge.right <= row.right
+    })
+    expect(fits).toBe(true)
+  }
+})
