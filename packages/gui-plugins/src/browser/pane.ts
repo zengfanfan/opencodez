@@ -1,10 +1,8 @@
 import { NodeHttpClient } from "@effect/platform-node"
 import { Browser } from "@opencode/plugin-browser/rpc"
-import { OpenCode } from "@opencode/client/effect"
 import { SessionID } from "@opencode/schema/session-id"
 import electron, { type BrowserWindow } from "electron"
 import { Cause, Deferred, Effect, ManagedRuntime, Option, Queue, Schedule, Schema, Stream } from "effect"
-import { HttpClient, HttpClientRequest } from "effect/http"
 import type { BuiltinMainStorage } from "@opencode/plugin/gui/builtin"
 import type { Embeds, Persisted, ServerEndpoints, Windows } from "@opencode/plugin/gui/main"
 import { createBrowserPage, type BrowserPage, type Shared } from "./chromium"
@@ -36,6 +34,7 @@ import {
   type PaneState,
 } from "./pane-machine"
 import { createBrowserRestoreStore } from "./restore"
+import { browserServerClient } from "./server-client"
 
 type Target = { readonly server: string; readonly session: string; readonly restore?: Browser.State }
 
@@ -144,18 +143,7 @@ export function createBrowserPane(input: {
       void runtime
         .runPromise(
           Effect.gen(function* () {
-            const http = yield* HttpClient.HttpClient
-
-            // The renderer never holds the managed sidecar's password; Node requests bypass
-            // the webRequest header injection, so the host resolves the credential here in main.
-            const client = yield* OpenCode.make({ baseUrl: server.url }).pipe(
-              Effect.provideService(
-                HttpClient.HttpClient,
-                Object.keys(server.headers).length
-                  ? HttpClient.mapRequest(http, HttpClientRequest.setHeaders(server.headers))
-                  : http,
-              ),
-            )
+            const client = yield* browserServerClient(server)
 
             const session = yield* client.session.get({ sessionID })
 

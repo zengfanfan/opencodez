@@ -346,6 +346,22 @@ export function createHost(input: {
 
   const serverEndpoints = { get: server } satisfies ServerEndpoints
 
+  const browserServerEndpoints = {
+    get(id: string) {
+      const endpoint = server(id)
+
+      if (!endpoint?.sameMachine || process.platform !== "win32") return endpoint
+
+      return {
+        ...endpoint,
+        eventHeaders: {
+          "x-opencode-client-kind": "desktop",
+          "x-opencode-desktop-instance": desktopInstanceProof,
+        },
+      }
+    },
+  } satisfies ServerEndpoints
+
   const desktopLog = {
     write: (level, message, data) => input.write(level, message, data ?? {}),
   } satisfies Log
@@ -859,7 +875,7 @@ export function createHost(input: {
         return about
       },
       get serverEndpoints() {
-        return serverEndpoints
+        return builtin && id === "browser" ? browserServerEndpoints : serverEndpoints
       },
       get windows() {
         return (created.windows ??= {

@@ -96,7 +96,7 @@ export function windowsCloseInProgress() {
   return usesWindowsClose && state.status !== "ready"
 }
 
-export function windowsClosingToBackground() {
+export function windowsMinimizedToTray() {
   return usesWindowsClose && "background" in state && state.background
 }
 
@@ -120,7 +120,8 @@ export function finishWindowsStartup() {
 function startupDisposition() {
   if (!usesWindowsClose) return true
 
-  if (state.status === "ready") return !state.background
+  // The early window stays alive when it is hidden. Adopt it and start its renderer normally.
+  if (state.status === "ready") return true
 
   if (state.status === "committed") return false
 }
@@ -143,10 +144,10 @@ export function wireWindowsClose(win: BrowserWindow) {
     dispatch({ type: "requested", request: { kind: "window", id } })
   })
 
-  win.webContents.on("will-prevent-unload", () => dispatch({ type: "window.finished", id, closed: false }))
+  win.webContents.on("will-prevent-unload", () => dispatch({ type: "window.finished", id }))
   win.once("closed", () => {
     windows.delete(id)
-    dispatch({ type: "window.finished", id, closed: true })
+    dispatch({ type: "window.finished", id })
   })
 }
 
@@ -185,10 +186,14 @@ function perform(command: Command) {
       setImmediate(() => {
         const win = windows.get(command.id)
 
-        if (!win || win.isDestroyed()) return dispatch({ type: "window.finished", id: command.id, closed: true })
+        if (!win || win.isDestroyed()) return dispatch({ type: "window.finished", id: command.id })
         allowed = command.id
         win.close()
       })
+
+      return
+    case "hide":
+      for (const id of command.windows) windows.get(id)?.hide()
 
       return
     case "suspend-service":
@@ -222,6 +227,10 @@ function perform(command: Command) {
 
       return
     case "open":
+      if (command.restoreHidden) {
+        for (const win of windows.values()) win.showInactive()
+      }
+
       if (lifecycle && startupRestored) return lifecycle.open()
       const win = focusedWindow()
 
@@ -241,15 +250,13 @@ function focusedWindow() {
   return [...windows.values()].find((win) => win.isFocused()) ?? windows.values().next().value
 }
 
-async function ask(command: Extract<Command, { type: "ask" }>) {
+async function ask(command: Extract<Command, { type: "ask" }>): Promise<Choice> {
   const available = !!tray && windows.size > 0
-  const choices: Choice[] = available ? ["background", "quit", "cancel"] : ["quit", "cancel"]
-  const cancel = choices.indexOf("cancel")
+  const choices = available ? (["background", "quit"] as const) : (["quit"] as const)
 
   const labels = {
-    background: nativeT("desktop.close.background"),
+    background: nativeT("desktop.close.minimizeToTray"),
     quit: nativeT("desktop.close.quit"),
-    cancel: nativeT("desktop.close.cancel"),
   }
 
   const detail =
@@ -264,8 +271,9 @@ async function ask(command: Extract<Command, { type: "ask" }>) {
     message: nativeT("desktop.close.confirm"),
     detail: available ? detail : `${detail}\n\n${nativeT("desktop.close.noTray")}`,
     buttons: choices.map((choice) => labels[choice]),
-    defaultId: cancel,
-    cancelId: cancel,
+    // Windows reports this ID for Esc or the dialog close button even without a Cancel button.
+    defaultId: available ? 0 : -1,
+    cancelId: -1,
     noLink: true,
   })
 

@@ -50,9 +50,8 @@ export const dict = {
 
   "desktop.tray.open": "開啟 OpenCode",
   "desktop.close.confirm": "關閉 OpenCode？",
-  "desktop.close.background": "關閉視窗，繼續在背景執行",
+  "desktop.close.minimizeToTray": "最小化至系統匣",
   "desktop.close.quit": "完全結束",
-  "desktop.close.cancel": "取消",
   "desktop.close.connections": "下列用戶端仍保持連線",
   "desktop.close.client.desktop": "桌面應用程式 {{number}}",
   "desktop.close.client.tui": "終端機介面 {{number}}",

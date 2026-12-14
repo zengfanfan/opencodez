@@ -30,7 +30,7 @@ describe("closing Windows desktop windows", () => {
     expect(close.next([1, 2])).toEqual([{ type: "close", id: 1 }])
     expect(close.window(2)).toEqual([])
     expect(close.window(2)).toEqual([])
-    expect(close.send({ type: "window.finished", id: 1, closed: true })).toEqual([{ type: "next" }])
+    expect(close.send({ type: "window.finished", id: 1 })).toEqual([{ type: "next" }])
     expect(close.next([2])).toEqual([
       { type: "suspend-service", suspended: true },
       { type: "check", attempt: 1, mode: "idle" },
@@ -45,7 +45,7 @@ describe("closing Windows desktop windows", () => {
     close.window(1)
     close.next([1, 2])
     close.window(2)
-    close.send({ type: "window.finished", id: 1, closed: false })
+    close.send({ type: "window.finished", id: 1 })
     expect(close.next([1, 2])).toEqual([{ type: "close", id: 2 }])
   })
 
@@ -65,7 +65,7 @@ describe("closing Windows desktop windows", () => {
     expect(close.send({ type: "service.checked", attempt: 1, result: { status: "stopped" } })).toEqual([])
   })
 
-  test.each([false, true])("uses the existing tray without a second service request (tray = %s)", (tray) => {
+  test.each([false, true])("hides the existing window only when the tray is available (tray = %j)", (tray) => {
     const close = drive()
     close.window(1)
     close.next([1])
@@ -73,8 +73,10 @@ describe("closing Windows desktop windows", () => {
     const commands = close.send({ type: "choice.made", attempt: 1, choice: "background", tray })
     expect(commands).toEqual([
       { type: "suspend-service", suspended: false },
-      ...(tray ? [{ type: "close", id: 1 } as const] : []),
+      ...(tray ? [{ type: "hide", windows: [1] } as const] : []),
     ])
+    expect(close.status()).toBe("ready")
+    expect(close.send({ type: "show" })).toEqual([{ type: "open", restoreHidden: tray }])
   })
 
   test("an unsettled tray quit keeps the app open and a later explicit quit can retry", () => {
@@ -85,7 +87,10 @@ describe("closing Windows desktop windows", () => {
       { type: "report-failure" },
     ])
     expect(close.status()).toBe("ready")
-    expect(close.send({ type: "show" })).toEqual([{ type: "suspend-service", suspended: false }, { type: "open" }])
+    expect(close.send({ type: "show" })).toEqual([
+      { type: "suspend-service", suspended: false },
+      { type: "open", restoreHidden: false },
+    ])
     close.send({ type: "requested", request: { kind: "force" } })
     expect(close.next([])).toContainEqual({ type: "check", attempt: 2, mode: "force" })
     expect(close.send({ type: "service.checked", attempt: 2, result: { status: "stopped" } })).toEqual([{ type: "quit" }])

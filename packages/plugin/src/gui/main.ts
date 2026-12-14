@@ -116,6 +116,8 @@ export interface ServerEndpoint {
   readonly url: string
   /** Headers to send, with the `authorization` the server needs. */
   readonly headers: Readonly<Record<string, string>>
+  /** Additional headers for the built-in browser's event stream to this app's own server. */
+  readonly eventHeaders?: Readonly<Record<string, string>>
   /**
    * The endpoint is this app's own server, so its paths are this machine's paths. Other servers on this machine, such
    * as one in WSL or on another local port, report false.

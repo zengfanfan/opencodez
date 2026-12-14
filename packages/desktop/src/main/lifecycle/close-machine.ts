@@ -11,7 +11,7 @@ type Tasks = { readonly queued: readonly Request[]; readonly attempt: number }
 export type State = Tasks &
   (
     | { readonly status: "ready"; readonly background: boolean; readonly suspended: boolean }
-    | { readonly status: "closing"; readonly window: number; readonly remaining: readonly number[]; readonly background: boolean }
+    | { readonly status: "closing"; readonly window: number; readonly background: boolean }
     | {
         readonly status: "checking" | "asking" | "stopping"
         readonly parent?: number
@@ -24,13 +24,15 @@ export type State = Tasks &
 export type Event =
   | { readonly type: "requested"; readonly request: Request }
   | { readonly type: "next"; readonly windows: readonly number[]; readonly parent?: number }
-  | { readonly type: "window.finished"; readonly id: number; readonly closed: boolean }
+  | { readonly type: "window.finished"; readonly id: number }
   | { readonly type: "service.checked"; readonly attempt: number; readonly result: StopResult }
   | { readonly type: "choice.made"; readonly attempt: number; readonly choice: Choice; readonly tray: boolean }
   | { readonly type: "show" }
 
 export type Command =
-  | { readonly type: "next" | "quit" | "report-failure" | "open" }
+  | { readonly type: "next" | "quit" | "report-failure" }
+  | { readonly type: "open"; readonly restoreHidden: boolean }
+  | { readonly type: "hide"; readonly windows: readonly number[] }
   | { readonly type: "close"; readonly id: number }
   | { readonly type: "suspend-service"; readonly suspended: boolean }
   | { readonly type: "check"; readonly attempt: number; readonly mode: "idle" | "force" }
@@ -54,7 +56,7 @@ export function transitionClose(state: State, event: Event): Transition {
 
     return next({ ...state, background: false, suspended: false }, [
       ...(state.suspended ? [{ type: "suspend-service", suspended: false } as const] : []),
-      { type: "open" },
+      { type: "open", restoreHidden: state.background },
     ])
   }
 
@@ -79,7 +81,8 @@ export function transitionClose(state: State, event: Event): Transition {
     if (request.kind === "window") {
       if (!event.windows.includes(request.id)) return next(pending, [{ type: "next" }])
 
-      if (event.windows.length > 1) return close(pending, [request.id], false)
+      if (event.windows.length > 1)
+        return next({ ...pending, status: "closing", window: request.id }, [{ type: "close", id: request.id }])
     }
 
     const mode = request.kind === "force" ? "force" : "idle"
@@ -89,11 +92,8 @@ export function transitionClose(state: State, event: Event): Transition {
     return check(pending, mode, { parent, windows })
   }
 
-  if (event.type === "window.finished" && state.status === "closing" && state.window === event.id) {
-    if (event.closed && state.remaining.length) return close(state, state.remaining, state.background)
-
-    return ready(state, event.closed && state.background)
-  }
+  if (event.type === "window.finished" && state.status === "closing" && state.window === event.id)
+    return ready(state, state.background)
 
   if (event.type === "service.checked" && state.attempt === event.attempt) {
     if (state.status !== "checking" && state.status !== "stopping") return next(state)
@@ -118,7 +118,11 @@ export function transitionClose(state: State, event: Event): Transition {
   if (event.type === "choice.made" && state.status === "asking" && state.attempt === event.attempt) {
     if (event.choice === "quit") return check(state, "force", state)
 
-    if (event.choice === "background" && event.tray && state.windows.length) return close(state, state.windows, true, true)
+    if (event.choice === "background" && event.tray && state.windows.length)
+      return next({ status: "ready", background: true, suspended: false, queued: [], attempt: state.attempt }, [
+        { type: "suspend-service", suspended: false },
+        { type: "hide", windows: state.windows },
+      ])
 
     return ready({ ...state, queued: [] }, state.background, true)
   }
@@ -141,17 +145,6 @@ function check(
     { ...target, status: mode === "force" ? "stopping" : "checking", queued: [], attempt, background: state.background },
     [{ type: "suspend-service", suspended: true }, { type: "check", attempt, mode }],
   )
-}
-
-function close(state: Tasks, windows: readonly number[], background: boolean, resumeService = false) {
-  const [window, ...remaining] = windows
-
-  if (window === undefined) return ready(state, background, resumeService)
-
-  return next({ ...state, status: "closing", window, remaining, background }, [
-    ...(resumeService ? [{ type: "suspend-service", suspended: false } as const] : []),
-    { type: "close", id: window },
-  ])
 }
 
 function ready(state: Tasks, background: boolean, resumeService = false) {
