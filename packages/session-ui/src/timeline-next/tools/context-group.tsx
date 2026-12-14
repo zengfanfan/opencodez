@@ -1,3 +1,4 @@
+import { toolIcons, searchIcon } from "../../tools/tool-icons"
 import { countedNames, failedCall, joinsSearch } from "../../tools/activity-summary"
 import { SearchRun } from "../../tools/search-run"
 import type { SessionMessageAssistantTool } from "@opencode/client/promise"
@@ -8,7 +9,7 @@ import { TextShimmer } from "@opencode/ui/text-shimmer"
 import { getFilename } from "@opencode/util/path"
 import { Option, Schema } from "effect"
 import { createMemo, For, Index, Match, Show, Switch } from "solid-js"
-import { BasicTool } from "../../components/basic-tool"
+import { BasicTool, ToolIndicator } from "../../components/basic-tool"
 import {
   currentToolError,
   currentToolGroupedRead,
@@ -203,7 +204,7 @@ export function ContextGroup(props: {
           data-timeline-part-ids={props.parts.map((part) => part.id).join(",")}
         >
           <BasicTool
-            icon="glasses"
+            icon={toolIcons.group}
             status="completed"
             compact
             hasContent
@@ -421,6 +422,7 @@ function SearchItem(props: { tool: SessionMessageAssistantTool }) {
   return (
     <div data-component="tool-trigger">
       <div data-slot="basic-tool-tool-trigger-content">
+        <ToolIndicator icon={searchIcon(props.tool.name)} status={props.tool.state.status} />
         <div data-slot="basic-tool-tool-info">
           <div data-slot="basic-tool-tool-info-structured">
             <div data-slot="basic-tool-tool-info-main">

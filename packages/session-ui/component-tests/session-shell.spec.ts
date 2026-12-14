@@ -101,6 +101,11 @@ story("keeps localized shell outcomes on one line beside long commands", async (
   const root = await mount("timeline-shell--long-commands", { globals: { locale: "zh" } })
   const tags = root.locator('[data-component="tag"]')
   await expect(tags).toHaveText(["退出代码 1", "已停止", "已超时"])
+  const indicators = root.locator('[data-slot="basic-tool-tool-indicator"] use')
+  const warning = "#opencode-v2-icon-outline-hexagonal-warning"
+  await expect(indicators.nth(0)).toHaveAttribute("href", warning)
+  await expect(indicators.nth(1)).toHaveAttribute("href", "#opencode-v2-icon-stop")
+  await expect(indicators.nth(2)).toHaveAttribute("href", warning)
   for (const tag of await tags.all()) {
     const fits = await tag.evaluate((node) => {
       const range = document.createRange()

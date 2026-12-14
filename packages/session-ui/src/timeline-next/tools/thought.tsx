@@ -1,3 +1,4 @@
+import { toolIcons } from "../../tools/tool-icons"
 import type { SessionMessageAssistantReasoning } from "@opencode/client/promise"
 import { useI18n } from "@opencode/ui/context/i18n"
 import { TextShimmer } from "@opencode/ui/text-shimmer"
@@ -37,7 +38,7 @@ export function ThoughtRow(props: {
   return (
     <div data-component="reasoning-part" data-timeline-part-id={props.id}>
       <BasicTool
-        icon="mcp"
+        icon={toolIcons.thought}
         status={props.streaming ? "running" : "completed"}
         time={props.time}
         compact

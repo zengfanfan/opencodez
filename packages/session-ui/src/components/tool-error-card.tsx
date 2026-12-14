@@ -1,3 +1,4 @@
+import { toolIcons } from "../tools/tool-icons"
 import { type ComponentProps, createMemo, onMount, Show, splitProps } from "solid-js"
 import { createStore } from "solid-js/store"
 import { Card, CardDescription } from "@opencode/ui/card"
@@ -155,7 +156,7 @@ export function ToolErrorCard(props: ToolErrorCardProps) {
             <div data-slot="basic-tool-tool-trigger-content">
               <PartTime time={split.time} />
               <span data-slot="basic-tool-tool-indicator" data-component="tool-error-card-icon">
-                <Icon name={split.cancelled ? "stop" : "outline-hexagonal-warning"} />
+                <Icon name={split.cancelled ? toolIcons.stopped : toolIcons.failed} />
               </span>
               <div data-slot="basic-tool-tool-info">
                 <div data-slot="basic-tool-tool-info-structured">

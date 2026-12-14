@@ -1,3 +1,4 @@
+import { toolIcons } from "../../tools/tool-icons"
 import type { SessionMessageShell } from "@opencode/client/promise"
 import { Predicate } from "effect"
 import { type UiI18n, useI18n } from "@opencode/ui/context/i18n"
@@ -38,7 +39,7 @@ export function ShellTool(props: ToolProps) {
     <BasicTool
       {...props}
       status={run.view().basicStatus}
-      icon="terminal"
+      icon={outcome()?.icon ?? toolIcons.shell}
       rail={false}
       hasContent
       compact
@@ -162,13 +163,17 @@ function shellRun(props: ToolProps) {
 // How a command ended, where it did not succeed.
 function shellOutcome(metadata: ToolProps["metadata"], i18n: UiI18n) {
   if (metadata.interrupted === true || metadata.status === "killed")
-    return { tone: "neutral" as const, label: i18n.t("ui.timeline.shell.stopped") }
+    return { tone: "neutral" as const, icon: toolIcons.stopped, label: i18n.t("ui.timeline.shell.stopped") }
 
   if (metadata.timeout === true || metadata.status === "timeout")
-    return { tone: "danger" as const, label: i18n.t("ui.timeline.shell.timedOut") }
+    return { tone: "danger" as const, icon: toolIcons.failed, label: i18n.t("ui.timeline.shell.timedOut") }
 
   if (Predicate.isNumber(metadata.exit) && metadata.exit !== 0)
-    return { tone: "danger" as const, label: i18n.t("ui.timeline.shell.exit", { code: metadata.exit }) }
+    return {
+      tone: "danger" as const,
+      icon: toolIcons.failed,
+      label: i18n.t("ui.timeline.shell.exit", { code: metadata.exit }),
+    }
 }
 
 /** A command the user ran. */

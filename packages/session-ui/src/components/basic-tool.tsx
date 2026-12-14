@@ -1,3 +1,4 @@
+import { toolIcons } from "../tools/tool-icons"
 import { createMemo, For, Match, Show, Switch, type Accessor, type JSX } from "solid-js"
 import { Option, Schema } from "effect"
 import { useI18n } from "@opencode/ui/context/i18n"
@@ -25,7 +26,12 @@ const isTriggerTitle = (value: TriggerTitle | JSX.Element): value is TriggerTitl
 // Keep the same footprint as a call moves from receiving input to running and then complete.
 export function ToolIndicator(props: { icon: IconProps["name"]; status?: string }) {
   return (
-    <span data-slot="basic-tool-tool-indicator" data-status={props.status} aria-hidden="true">
+    <span
+      data-slot="basic-tool-tool-indicator"
+      data-status={props.status}
+      data-failed={props.icon === toolIcons.failed || undefined}
+      aria-hidden="true"
+    >
       <Show when={props.status === "running"} fallback={<Icon name={props.icon} />}>
         <Spinner />
       </Show>

@@ -634,7 +634,7 @@
     text-box: trim-both text;
   }
 
-  /* Without the warning icon, the error hangs from the nested line like any other row's content. */
+  /* The warning icon stays in the header. Align details with the other nested rows. */
   [data-slot="tool-error-card-content"] {
     padding-left: 0;
   }

@@ -1,3 +1,4 @@
+import { searchIcon } from "./tool-icons"
 import type { SessionMessageAssistantTool } from "@opencode/client/promise"
 import { useI18n } from "@opencode/ui/context/i18n"
 import { For, Show, type JSX } from "solid-js"
@@ -23,7 +24,7 @@ export function SearchRun(props: {
       <BasicTool
         compact
         hasContent
-        icon={name() === "list" ? "bullet-list" : "magnifying-glass-menu"}
+        icon={searchIcon(name())}
         open={props.open}
         onOpenChange={props.onOpenChange}
         trigger={{ title: title(), subtitle: "×" + props.tools.length }}

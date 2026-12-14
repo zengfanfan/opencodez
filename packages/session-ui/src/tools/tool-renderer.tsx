@@ -1,3 +1,4 @@
+import { toolIcons, searchIcon } from "./tool-icons"
 import { Badge } from "@opencode/ui/badge"
 import { countedNames, failedCall, joinsSearch } from "./activity-summary"
 import { SearchRun } from "./search-run"
@@ -619,7 +620,7 @@ export function CurrentContextToolGroup(props: {
       data-timeline-part-ids={props.parts.map((part) => part.id).join(",")}
     >
       <BasicTool
-        icon={thinking() ? "brain" : "glasses"}
+        icon={thinking() ? toolIcons.thought : toolIcons.group}
         status={pending() ? "running" : "completed"}
         compact
         hasContent
@@ -941,7 +942,7 @@ export function CurrentReadToolGroup(props: {
       <div data-component="tool-trigger">
         <div data-slot="basic-tool-tool-trigger-content">
           <PartTime time={props.time} />
-          <ToolIndicator icon="glasses" status={pending() ? "running" : "completed"} />
+          <ToolIndicator icon={toolIcons.read} status={pending() ? "running" : "completed"} />
           <div data-slot="basic-tool-tool-info">
             <div data-slot="basic-tool-tool-info-structured">
               <div data-slot="basic-tool-tool-info-main">
@@ -1144,7 +1145,7 @@ function CurrentSearchItem(props: { tool: SessionMessageAssistantTool }) {
     <div data-component="tool-trigger">
       <div data-slot="basic-tool-tool-trigger-content">
         <ToolIndicator
-          icon={props.tool.name === "list" ? "bullet-list" : "magnifying-glass-menu"}
+          icon={searchIcon(props.tool.name)}
           status={props.tool.state.status}
         />
         <div data-slot="basic-tool-tool-info">
@@ -1588,7 +1589,7 @@ ToolRegistry.register({
       <>
         <BasicTool
           {...props}
-          icon="glasses"
+          icon={toolIcons.read}
           hasContent={!!image()}
           defer
           onOpenChange={(open) => {
@@ -1664,7 +1665,7 @@ ToolRegistry.register({
     return (
       <BasicTool
         {...props}
-        icon="bullet-list"
+        icon={toolIcons.list}
         hasContent={!!props.output}
         trigger={{
           title: i18n.t("ui.tool.list"),
@@ -1696,7 +1697,7 @@ ToolRegistry.register({
     return (
       <BasicTool
         {...props}
-        icon="magnifying-glass-menu"
+        icon={toolIcons.glob}
         hasContent={!!props.output}
         trigger={{
           title: i18n.t("ui.tool.glob"),
@@ -1734,7 +1735,7 @@ ToolRegistry.register({
     return (
       <BasicTool
         {...props}
-        icon="magnifying-glass-menu"
+        icon={toolIcons.grep}
         hasContent={!!props.output}
         trigger={{
           title: i18n.t("ui.tool.grep"),
@@ -1770,7 +1771,7 @@ ToolRegistry.register({
       <BasicTool
         {...props}
         hideDetails
-        icon="select-element"
+        icon={toolIcons.webfetch}
         trigger={
           <div data-slot="basic-tool-tool-info-structured">
             <div data-slot="basic-tool-tool-info-main">
@@ -1810,7 +1811,7 @@ ToolRegistry.register({
     return (
       <BasicTool
         {...props}
-        icon="select-element"
+        icon={toolIcons.websearch}
         trigger={{
           title: title(),
           subtitle: query(),
@@ -1906,7 +1907,7 @@ ToolRegistry.register({
         when={view().delegating}
         fallback={
           <BasicTool
-            icon="task"
+            icon={toolIcons.subagent}
             status={view().basicStatus}
             time={props.time}
             trigger={trigger()}
@@ -2036,7 +2037,7 @@ ToolRegistry.register({
     return (
       <BasicTool
         {...props}
-        icon="terminal"
+        icon={toolIcons.shell}
         rail={false}
         hasContent={calls().length > 0 || !!error() || !!output()}
         compact
@@ -2377,7 +2378,7 @@ ToolRegistry.register({
       <BasicTool
         {...props}
         status={view().basicStatus}
-        icon="terminal"
+        icon={toolIcons.shell}
         rail={false}
         hasContent
         compact

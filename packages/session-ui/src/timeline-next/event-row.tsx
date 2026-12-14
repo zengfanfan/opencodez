@@ -1,3 +1,4 @@
+import { toolIcons } from "../tools/tool-icons"
 import { Badge } from "@opencode/ui/badge"
 import { useI18n } from "@opencode/ui/context/i18n"
 import { For, Match, Show, Switch, createMemo } from "solid-js"
@@ -26,7 +27,7 @@ export function TimelineEventRow(props: {
     <Show when={summary().verbs.length > 0}>
       <div data-component="timeline-event-row">
         <BasicTool
-          icon="task"
+          icon={toolIcons.shell}
           compact
           time={props.time}
           hasContent={items().length > 0}

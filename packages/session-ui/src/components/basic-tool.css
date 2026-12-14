@@ -32,6 +32,10 @@
 
     color: var(--v2-icon-icon-muted);
 
+    &[data-failed] {
+      color: var(--v2-state-fg-danger);
+    }
+
     &[data-status="streaming"] {
       color: var(--v2-text-text-faint);
     }

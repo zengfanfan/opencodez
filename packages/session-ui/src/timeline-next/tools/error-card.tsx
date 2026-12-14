@@ -1,3 +1,4 @@
+import { toolIcons } from "../../tools/tool-icons"
 import { Badge } from "@opencode/ui/badge"
 import { Card, CardDescription } from "@opencode/ui/card"
 import { Collapsible } from "@opencode/ui/collapsible"
@@ -5,6 +6,7 @@ import { useI18n } from "@opencode/ui/context/i18n"
 import { type ComponentProps, createMemo, onMount, Show, splitProps } from "solid-js"
 import { createStore } from "solid-js/store"
 import { createDisclosure } from "../../components/disclosure"
+import { ToolIndicator } from "../../components/basic-tool"
 import { PartTime } from "../../components/part-time"
 import type { TimelineTimeLabel } from "../../timeline/time-label"
 
@@ -102,6 +104,7 @@ export function ErrorCard(props: ErrorCardProps) {
           <div data-component="tool-trigger">
             <div data-slot="basic-tool-tool-trigger-content">
               <PartTime time={split.time} />
+              <ToolIndicator icon={toolIcons.failed} />
               <div data-slot="basic-tool-tool-info">
                 <div data-slot="basic-tool-tool-info-structured">
                   <div data-slot="basic-tool-tool-info-main">

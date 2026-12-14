@@ -10,6 +10,10 @@ story("does not render completed reasoning until it is opened", async ({ mount, 
   const reasoning = root.locator('[data-timeline-part-id="msg_projection_assistant:reasoning:0"]')
   const trigger = reasoning.locator('[data-slot="collapsible-trigger"]')
   await expect(trigger).toHaveAttribute("aria-expanded", "false")
+  await expect(trigger.locator('[data-slot="basic-tool-tool-indicator"] use')).toHaveAttribute(
+    "href",
+    "#opencode-v2-icon-brain",
+  )
   await expect(reasoning.locator('[data-component="markdown"]')).toHaveCount(0)
 
   const cached = () =>

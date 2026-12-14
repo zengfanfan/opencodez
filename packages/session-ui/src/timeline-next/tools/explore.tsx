@@ -1,3 +1,4 @@
+import { toolIcons } from "../../tools/tool-icons"
 import { useI18n } from "@opencode/ui/context/i18n"
 import { Icon } from "@opencode/ui/icon"
 import { TextShimmer } from "@opencode/ui/text-shimmer"
@@ -16,7 +17,7 @@ export function ListTool(props: ToolProps) {
   return (
     <BasicTool
       {...props}
-      icon="bullet-list"
+      icon={toolIcons.list}
       hasContent={false}
       trigger={{ title: i18n.t("ui.tool.list"), subtitle: displayDirectory(toolInput(props.input).path ?? "/") }}
     />
@@ -30,7 +31,7 @@ export function GlobTool(props: ToolProps) {
   return (
     <BasicTool
       {...props}
-      icon="magnifying-glass-menu"
+      icon={toolIcons.glob}
       hasContent={false}
       trigger={{
         title: i18n.t("ui.tool.glob"),
@@ -48,7 +49,7 @@ export function GrepTool(props: ToolProps) {
   return (
     <BasicTool
       {...props}
-      icon="magnifying-glass-menu"
+      icon={toolIcons.grep}
       hasContent={false}
       trigger={{
         title: i18n.t("ui.tool.grep"),
@@ -71,7 +72,7 @@ export function WebFetchTool(props: ToolProps) {
     <BasicTool
       {...props}
       hideDetails
-      icon="select-element"
+      icon={toolIcons.webfetch}
       trigger={
         <div data-slot="basic-tool-tool-info-structured">
           <div data-slot="basic-tool-tool-info-main">
@@ -105,7 +106,7 @@ export function WebSearchTool(props: ToolProps) {
   return (
     <BasicTool
       {...props}
-      icon="select-element"
+      icon={toolIcons.websearch}
       hasContent={urls(props.output).length > 0}
       trigger={{
         title: i18n.t("ui.tool.searchWeb"),
