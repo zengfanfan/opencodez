@@ -1,7 +1,30 @@
 import { expect, story } from "../../stories/playwright/story"
 
+// The footer fixture is midnight on Wednesday UTC, still Tuesday in western time zones.
+story.use({ timezoneId: "UTC" })
+
 story.describe("touch timeline", () => {
   story.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
+
+  story("touch Return inserts a line in the inline editor and tapping Send confirms", async ({ mount }) => {
+    const timeline = await mount("current-session-timeline-rows--response-speed")
+    await timeline.getByRole("button", { name: "Edit", exact: true }).tap()
+    const editor = timeline.getByRole("textbox", { name: "Edit" })
+    const cancel = timeline.getByRole("button", { name: "Cancel", exact: true })
+    await expect(cancel).toBeInViewport()
+    const actions = (await cancel.boundingBox())!
+    for (const label of ["plan", "GPT-5.4", "high"]) {
+      const item = timeline.getByText(label, { exact: true })
+      await expect(item).toBeInViewport()
+      const box = (await item.boundingBox())!
+      expect(box.x + box.width).toBeLessThanOrEqual(actions.x)
+    }
+    await editor.fill("First line")
+    await editor.press("Enter")
+    await expect(editor).toHaveValue("First line\n")
+    await timeline.getByRole("button", { name: "Send", exact: true }).tap()
+    await expect(timeline.getByRole("status")).toHaveText("Story action: Edited session_current_story/msg_speed_user")
+  })
 
   story("keeps message actions and metadata visible without hover", async ({ mount, page }) => {
     const timeline = await mount("current-session-timeline-rows--response-speed")
@@ -129,6 +152,8 @@ story("desktop user message footer waits for hover or keyboard focus and opens d
   await page.keyboard.press("Tab")
   await more.focus()
   await expect(footer).toHaveCSS("opacity", "1")
+  await page.keyboard.press("Shift+Tab")
+  await expect(footer.getByRole("button", { name: "Edit", exact: true })).toBeFocused()
   await page.keyboard.press("Shift+Tab")
   await expect(copy).toBeFocused()
   await page.keyboard.press("Shift+Tab")

@@ -20,7 +20,7 @@ export default {
 
 export const Pending = {
   render: (args: Args) => {
-    const [state, setState] = createStore({ ...args, failures: 0 })
+    const [state, setState] = createStore({ ...args, failures: 0, loading: false })
 
     // Frame controls and host callbacks can still change the fixture after a panel edit.
     for (const key of ["status", "voice", "text", "grouped", "fails"] as const) {
@@ -52,6 +52,8 @@ export const Pending = {
     }))
 
     const actions = {
+      editSelection: () => (state.loading ? undefined : { agent: "plan", model: "GPT-5.4", variant: "default" }),
+      edit: () => attempt(() => {}),
       revert: () => attempt(() => {}),
       fork: () => attempt(() => {}),
       pending: {
@@ -111,6 +113,14 @@ export const Pending = {
               onChange={(event) => setState("fails", event.currentTarget.checked)}
             />{" "}
             Actions fail
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={state.loading}
+              onChange={(event) => setState("loading", event.currentTarget.checked)}
+            />{" "}
+            Loading models
           </label>
           <output aria-label="Failed actions">{state.failures}</output>
         </div>

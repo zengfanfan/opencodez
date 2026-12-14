@@ -38,6 +38,12 @@ export type SessionUserActions = {
   openAttachment?: (file: PromptAttachment) => void
   /** Opens the model picker, which a budget notice offers when a budget pauses the model in use. */
   chooseModel?: () => void
+  /** Submits an inline edit. Returning false keeps the editor open for retry. */
+  edit?: (input: { sessionID: string; messageID: string; text: string }) => Promise<boolean | void> | void
+  /** Read the live composer labels only while editing. An unresolved selection blocks submission. */
+  editSelection?: () => { agent: string; model: string; variant: string } | undefined
+  /** Includes the completed assistant step in the new session and leaves its composer empty. */
+  forkAfter?: (input: { sessionID: string; messageID: string }) => Promise<void> | void
   revert?: (input: { sessionID: string; messageID: string }) => Promise<void> | void
   /** Starts a new session with the history before this message and its prompt in the composer. */
   fork?: (input: { sessionID: string; messageID: string }) => Promise<void> | void

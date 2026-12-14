@@ -54,6 +54,7 @@ import type {
   SessionMessageUser,
 } from "@opencode/client/promise"
 import type { SessionUserActions, SessionUserAttachmentReference, SessionUserComment } from "../actions"
+import { InlineMessageEditor } from "./inline-message-editor"
 import { agentIcon } from "./agent-icon"
 import { agentLabel } from "./agent-label"
 import { formatMetaText, formatTokensPerSecond, type MetaItem } from "./message-meta"
@@ -256,18 +257,16 @@ function MessageIconButton(props: {
   )
 }
 
-/**
- * The footer's own menu for the actions used less often: fork and revert. It sits at the footer's end so the frequent
- * actions stay visible, and it appears only when the message can take one of them.
- */
+/** User and reply footers share the menu, but only a user message offers rewind. */
 function MessageMoreMenu(props: {
-  fork: { disabled: boolean; onSelect: () => void } | undefined
-  revert: { disabled: boolean; label: string; onSelect: () => void } | undefined
+  placement?: "bottom-start" | "bottom-end"
+  fork: { disabled: boolean; label: string; onSelect: () => void } | undefined
+  revert?: { disabled: boolean; label: string; onSelect: () => void }
 }) {
   const i18n = useI18n()
 
   return (
-    <Menu placement="bottom-end" gutter={4} modal={false}>
+    <Menu placement={props.placement ?? "bottom-end"} gutter={4} modal={false}>
       <Menu.Trigger
         as={IconButton}
         icon={<Icon name="outline-dots" />}
@@ -281,7 +280,7 @@ function MessageMoreMenu(props: {
             {(fork) => (
               <Menu.Item disabled={fork().disabled} onSelect={() => fork().onSelect()}>
                 <Icon name="fork" class="text-v2-icon-icon-muted" />
-                {i18n.t("ui.message.forkMessage")}
+                {fork().label}
               </Menu.Item>
             )}
           </Show>
@@ -483,6 +482,7 @@ export function CurrentUserMessageDisplay(props: {
     pending: pending(),
     canPending: !!props.actions?.pending,
     canRevert: !!props.actions?.revert,
+    canEdit: !!props.actions?.edit && !sending(),
     canFork: !!props.actions?.fork,
   }))
 
@@ -498,12 +498,14 @@ export function CurrentUserMessageDisplay(props: {
     return fork || revert ? { fork, revert } : undefined
   })
 
-  const runAction = (kind: MessageAction) => {
+  const runAction = (kind: MessageAction, text?: string) => {
     const input = { sessionID: props.sessionID, messageID: props.message.id }
 
     if (kind === "queue") return props.actions?.pending?.queue(input)
 
     if (kind === "remove") return props.actions?.pending?.remove(input)
+
+    if (kind === "edit") return props.actions?.edit?.({ ...input, text: text ?? "" })
 
     if (kind === "revert") return props.actions?.revert?.(input)
 
@@ -515,8 +517,8 @@ export function CurrentUserMessageDisplay(props: {
     setAction(next.state)
     next.effects.forEach((effect) => {
       // The executor turns a synchronous throw into a rejection, so every outcome settles the attempt.
-      void new Promise<void>((resolve) => resolve(runAction(effect.action))).then(
-        () => dispatch({ type: "succeeded", attempt: effect.attempt }),
+      void new Promise<boolean | void>((resolve) => resolve(runAction(effect.action, effect.text))).then(
+        (result) => dispatch({ type: result === false ? "failed" : "succeeded", attempt: effect.attempt }),
         () => dispatch({ type: "failed", attempt: effect.attempt }),
       )
     })
@@ -675,10 +677,19 @@ export function CurrentUserMessageDisplay(props: {
       data-timeline-part-id={props.text ? `${props.message.id}:text:0` : undefined}
     >
       {renderAttachments()}
+      <Show when={actionView().editing}>
+        <InlineMessageEditor
+          initial={props.text}
+          selection={props.actions?.editSelection}
+          sending={actionView().sending}
+          onCancel={() => dispatch({ type: "edit.cancelled" })}
+          onSend={(text) => dispatch({ type: "edit.submitted", text, capabilities: capabilities() })}
+        />
+      </Show>
       <Show
-        when={props.text}
+        when={!actionView().editing && props.text}
         fallback={
-          <Show when={comments().length > 0}>
+          <Show when={!actionView().editing && comments().length > 0}>
             <UserMessageComments comments={comments()} bounded={false} />
           </Show>
         }
@@ -719,7 +730,7 @@ export function CurrentUserMessageDisplay(props: {
         </div>
       </Show>
       {/* The footer stays visible; waiting states swap the time for Pending, and each state keeps only its actions. */}
-      <Show when={props.text || comments().length > 0 || pending() || waiting()}>
+      <Show when={!actionView().editing && (props.text || comments().length > 0 || pending() || waiting())}>
         <div data-slot="user-message-footer">
           <Show
             when={waiting()}
@@ -754,6 +765,14 @@ export function CurrentUserMessageDisplay(props: {
             onClick={() => copy.copy(copyText())}
             aria-label={copy.copied() ? i18n.t("ui.message.copied") : i18n.t("ui.message.copyMessage")}
           />
+          <Show when={capabilities().canEdit && !pending()}>
+            <MessageIconButton
+              icon="pencil-line"
+              label={i18n.t("ui.messagePart.title.edit")}
+              disabled={actionView().disabled.edit}
+              onClick={() => request("edit")}
+            />
+          </Show>
           <Show when={props.voice}>
             <MessageActionButton
               copied={copyFull.copied()}
@@ -779,7 +798,11 @@ export function CurrentUserMessageDisplay(props: {
               <MessageMoreMenu
                 fork={
                   menu().fork
-                    ? { disabled: actionView().disabled.fork, onSelect: () => request("fork") }
+                    ? {
+                        disabled: actionView().disabled.fork,
+                        label: i18n.t("ui.message.forkMessage"),
+                        onSelect: () => request("fork"),
+                      }
                     : undefined
                 }
                 revert={
@@ -1134,6 +1157,7 @@ export function AssistantTextContent(props: {
   turnTokensPerSecond?: number
   /** When the turn's last completed assistant step finished, shown at rest beside the Copy button. */
   turnCompletedAt?: number
+  onForkAfter?: () => void
   /** A child session's bottom bar already names the agent and model, so its reply tooltip omits them. */
   hideAgentMeta?: boolean
   /** Whether the prompt that started this turn is in the timeline viewport. */
@@ -1255,6 +1279,14 @@ export function AssistantTextContent(props: {
           aria-label={copy.copied() ? i18n.t("ui.message.copied") : i18n.t("ui.message.copyResponse")}
         />
         <MessageAgentIcon slot="text-part-agent" agent={props.message.agent} details={agentDetails()} />
+        <Show when={completedAt() && props.onForkAfter}>
+          {(fork) => (
+            <MessageMoreMenu
+              placement="bottom-start"
+              fork={{ disabled: false, label: i18n.t("ui.message.createSession"), onSelect: () => fork()() }}
+            />
+          )}
+        </Show>
         <Show when={completedAt()}>
           {(value) => (
             <MessageTime

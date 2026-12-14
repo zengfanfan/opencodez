@@ -22,8 +22,7 @@ export type SessionForkControllerOptions =
   | { readonly surface: "dialog"; readonly closing: Accessor<boolean>; readonly onClose: () => void }
 
 /**
- * Forks a session before one of its prompts: the new session keeps the history above the prompt, opens, and has the
- * prompt back in its composer to edit and send. One fork runs at a time; `fork` resolves to whether it opened.
+ * Forks before a prompt or after a reply. One fork runs at a time; `fork` resolves to whether it opened.
  */
 export function createSessionForkController(options: SessionForkControllerOptions) {
   const navigate = useNavigate()
@@ -71,7 +70,7 @@ export function createSessionForkController(options: SessionForkControllerOption
         done: Promise.withResolvers<boolean>(),
       })
       serverSDK.api.session
-        .fork({ sessionID: effect.sessionID, before: effect.messageID }, { signal: controller.signal })
+        .fork({ sessionID: effect.sessionID, before: effect.before }, { signal: controller.signal })
         .then(
           (session) => dispatch({ type: "fork.succeeded", attempt: effect.attempt, session }),
           (cause: unknown) =>
@@ -104,7 +103,25 @@ export function createSessionForkController(options: SessionForkControllerOption
     showToast({ title: language.t("common.requestFailed"), description: effect.message })
   }
 
-  const fork = (input: { sessionID: string; messageID: string }) => {
+  const start = (event: SessionForkEvent) => {
+    const before = machine()
+    dispatch(event)
+    const after = machine()
+
+    if (after === before || after.status !== "forking") return Promise.resolve(false)
+
+    return runs.get(after.attempt)?.done.promise ?? Promise.resolve(false)
+  }
+
+  const fork = (input: { sessionID: string; messageID: string; after?: boolean }) => {
+    if (input.after)
+      return start({
+        type: "reply.requested",
+        sessionID: input.sessionID,
+        messageID: input.messageID,
+        messages: data.session.message.list(input.sessionID),
+      })
+
     const message = data.session.message.get(input.sessionID, input.messageID)
 
     if (message?.type !== "user") return Promise.resolve(false)
@@ -112,12 +129,11 @@ export function createSessionForkController(options: SessionForkControllerOption
     // The prompt's paths are relative to the session it was sent in.
     const directory = data.session.get(input.sessionID)?.location.directory ?? location().directory
     const context = extractPromptContext(message, { directory })
-    const before = machine()
-
-    dispatch({
+    return start({
       type: "fork.requested",
       sessionID: input.sessionID,
       messageID: input.messageID,
+      before: input.messageID,
       draft: {
         prompt: extractPromptFromMessage(message, {
           directory,
@@ -127,11 +143,6 @@ export function createSessionForkController(options: SessionForkControllerOption
         context: [...context.comments, ...context.files],
       },
     })
-    const after = machine()
-
-    if (after === before || after.status !== "forking") return Promise.resolve(false)
-
-    return runs.get(after.attempt)?.done.promise ?? Promise.resolve(false)
   }
 
   createEffect(
@@ -160,5 +171,5 @@ export function createSessionForkController(options: SessionForkControllerOption
 export function useSessionFork() {
   const controller = createSessionForkController({ surface: "inline" })
 
-  return (input: { sessionID: string; messageID: string }) => controller.fork(input)
+  return controller.fork
 }

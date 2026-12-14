@@ -104,6 +104,13 @@ export function CurrentSessionTimelineStory(props: {
     openAttachment: (file) => {
       setActivity(`Opened ${file.name ?? file.mime}`)
     },
+    editSelection: () => ({ agent: "plan", model: "GPT-5.4", variant: "high" }),
+    edit: (input) => {
+      setActivity(`Edited ${input.sessionID}/${input.messageID}`)
+    },
+    forkAfter: (input) => {
+      setActivity(`Forked after ${input.sessionID}/${input.messageID}`)
+    },
     revert: (input) => {
       setActivity(`Reverted to ${input.messageID}`)
     },

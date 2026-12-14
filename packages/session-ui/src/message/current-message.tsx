@@ -70,6 +70,7 @@ export function SessionAssistantContent(props: {
   turnDurationMs?: number | null
   turnTokensPerSecond?: number
   turnCompletedAt?: number
+  onForkAfter?: () => void
   hideAgentMeta?: boolean
   isPromptVisible?: () => boolean
   onJumpToPrompt?: () => void
@@ -94,6 +95,7 @@ export function SessionAssistantContent(props: {
             turnDurationMs={props.turnDurationMs}
             turnTokensPerSecond={props.turnTokensPerSecond}
             turnCompletedAt={props.turnCompletedAt}
+            onForkAfter={props.onForkAfter}
             hideAgentMeta={props.hideAgentMeta}
             isPromptVisible={props.isPromptVisible}
             onJumpToPrompt={props.onJumpToPrompt}

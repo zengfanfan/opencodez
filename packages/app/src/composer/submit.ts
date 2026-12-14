@@ -7,6 +7,7 @@ import { isCommentItem, type ContextItem, type ImageAttachmentPart, type Prompt 
 import { appendPrompt, clonePrompt, isAttachment, promptLength, serializePrompt, trimPrompt } from "./prompt-parts"
 import type {
   ComposerAdapter,
+  ComposerControls,
   ComposerDelivery,
   ComposerSelection,
   ComposerSession,
@@ -253,7 +254,7 @@ export function createComposerSubmit(input: ComposerSubmitInput) {
         dispatch({
           type: "hold.loaded",
           attempt: current.attempt,
-          selection: currentSelection(input),
+          selection: composerSelection(input.adapter.controls()),
           commands: input.commands(),
         }),
       )
@@ -287,7 +288,7 @@ export function createComposerSubmit(input: ComposerSubmitInput) {
             key,
             quote: quote?.type === "quote" ? quote : undefined,
             comment,
-            selection: currentSelection(input),
+            selection: composerSelection(input.adapter.controls()),
             delivery: input.delivery?.(true) ?? "steer",
             id: SessionMessage.ID.create(),
             session: adapter.session(),
@@ -339,7 +340,7 @@ function snapshot(input: ComposerSubmitInput, alternate: boolean, first = false)
     alternate,
     delivery: queueFirst ? "queue" : (input.delivery?.(alternate) ?? "steer"),
     first: queueFirst,
-    selection: currentSelection(input),
+    selection: composerSelection(input.adapter.controls()),
     loading: input.adapter.controls().model.loading,
     retry: target.retry.current(),
     id: SessionMessage.ID.create(),
@@ -353,7 +354,7 @@ function snapshot(input: ComposerSubmitInput, alternate: boolean, first = false)
 async function runClientCommand(input: ComposerSubmitInput, prompt: Prompt, run: () => void | Promise<void>) {
   // Client commands such as /btw answer with the session's model, so apply the composer's selection first,
   // following the same steer rule as server commands.
-  const selection = currentSelection(input)
+  const selection = composerSelection(input.adapter.controls())
 
   if (input.adapter.kind === "active-session" && selection && (input.delivery?.(false) ?? "steer") === "steer")
     await applySelection(
@@ -466,12 +467,12 @@ function clearClientCommand(input: ComposerSubmitInput, prompt: Prompt) {
   input.closePopover()
 }
 
-function selectionModel(selection: ComposerSelection) {
+export function selectionMetadata(selection: ComposerSelection) {
   const model: ComposerSelection["model"] & { variant?: string } = { ...selection.model }
 
   if (selection.variant) model.variant = selection.variant
 
-  return model
+  return { agent: selection.agent, model }
 }
 
 function submissionText(prompt: Prompt) {
@@ -517,14 +518,13 @@ function handoffMessage(
           },
         ]
       }),
-      ...(value.selection && { agent: value.selection.agent, model: selectionModel(value.selection) }),
+      ...(value.selection && selectionMetadata(value.selection)),
     },
     time: { created: Date.now() },
   }
 }
 
-function currentSelection(input: ComposerSubmitInput): ComposerSelection | undefined {
-  const controls = input.adapter.controls()
+export function composerSelection(controls: ComposerControls): ComposerSelection | undefined {
   const model = controls.model.selection.current()
   const agent = controls.agents.current
 
@@ -747,8 +747,8 @@ async function sendCommand(
   session.data.session.acceptSend(session.id)
 }
 
-async function applySelection(
-  session: ComposerSession,
+export async function applySelection(
+  session: Pick<ComposerSession, "id" | "current" | "api">,
   selection: ComposerSelection,
   track?: ModelSelection["trackSessionCommit"],
   beforeModel?: () => Promise<void>,
@@ -833,8 +833,7 @@ async function sendPrompt(
       displayText: request.displayText,
       comments: request.comments,
       attachments: request.attachments,
-      agent: value.selection.agent,
-      model: selectionModel(value.selection),
+      ...selectionMetadata(value.selection),
     },
     prepare: staged ? undefined : () => (committed ??= commit()),
   }

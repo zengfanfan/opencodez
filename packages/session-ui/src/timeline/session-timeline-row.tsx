@@ -560,12 +560,12 @@ export function createSessionTimelineRowRenderer(input: {
       })
     })
 
-    const turnCompletedAt = createMemo(() => {
+    const completedStep = createMemo(() => {
       const current = ref()
 
       if (!current || copyPartID() !== current.partID) return undefined
 
-      return lastCompletedStep(row().userMessageID)?.time.completed
+      return lastCompletedStep(row().userMessageID)
     })
 
     const disclosureKey = () => (content()?.type === "reasoning" ? ref()!.partID : row().group.key)
@@ -583,7 +583,17 @@ export function createSessionTimelineRowRenderer(input: {
                 showAssistantCopyPartID={copyPartID()}
                 turnDurationMs={duration(row().userMessageID)}
                 turnTokensPerSecond={turnTokensPerSecond()}
-                turnCompletedAt={turnCompletedAt()}
+                turnCompletedAt={completedStep()?.time.completed}
+                onForkAfter={
+                  input.actions?.forkAfter
+                    ? () => {
+                        // A tool step may complete the turn after its last text.
+                        const step = completedStep()
+
+                        if (step) void input.actions?.forkAfter?.({ sessionID: input.sessionID(), messageID: step.id })
+                      }
+                    : undefined
+                }
                 hideAgentMeta={input.isChild?.()}
                 isPromptVisible={() => {
                   if (input.isUserMessageMounted && !input.isUserMessageMounted(row().userMessageID)) return false

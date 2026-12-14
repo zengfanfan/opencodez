@@ -9,7 +9,7 @@ export const FORK_TIMEOUT_MS = 30_000
  */
 export type SessionForkSurface = "dialog" | "inline"
 
-/** The composer content the fork gets back: the prompt it was forked before, and that prompt's context. */
+/** A prompt fork restores that prompt and its context. A reply fork starts with an empty composer. */
 export type SessionForkDraft = {
   readonly prompt: Prompt
   readonly context: readonly ContextItem[]
@@ -29,9 +29,16 @@ export type SessionForkState =
 
 export type SessionForkEvent =
   | {
+      readonly type: "reply.requested"
+      readonly sessionID: string
+      readonly messageID: string
+      readonly messages: readonly { id: string; type: string }[]
+    }
+  | {
       readonly type: "fork.requested"
       readonly sessionID: string
       readonly messageID: string
+      readonly before: string | undefined
       readonly draft: SessionForkDraft
     }
   | { readonly type: "fork.succeeded"; readonly attempt: number; readonly session: SessionInfo }
@@ -47,7 +54,7 @@ export type SessionForkEffect =
       readonly type: "fork.start"
       readonly attempt: number
       readonly sessionID: string
-      readonly messageID: string
+      readonly before: string | undefined
       readonly timeoutMs: number
     }
   /** Ends a run nobody waits for any more: aborts its request and resolves its caller with false. */
@@ -94,6 +101,22 @@ export function transitionSessionFork(state: SessionForkState, event: SessionFor
     return { state: { status: "idle", surface: state.surface, attempt: state.attempt }, effects: cancel(state) }
   }
 
+  if (event.type === "reply.requested") {
+    const index = event.messages.findIndex((message) => message.id === event.messageID)
+
+    // A missing reply must never fall back to copying the whole session.
+    if (event.messages[index]?.type !== "assistant") return unchanged(state)
+
+    return transitionSessionFork(state, {
+      type: "fork.requested",
+      sessionID: event.sessionID,
+      messageID: event.messageID,
+      // The API excludes the boundary, or copies through the latest message if no boundary is supplied.
+      before: event.messages[index + 1]?.id,
+      draft: { prompt: [{ type: "text", content: "", start: 0, end: 0 }], context: [] },
+    })
+  }
+
   if (event.type === "fork.requested") {
     // One fork at a time: a second Enter, click or row waits for the first to settle.
     if (state.status !== "idle") return unchanged(state)
@@ -113,7 +136,7 @@ export function transitionSessionFork(state: SessionForkState, event: SessionFor
           type: "fork.start",
           attempt,
           sessionID: event.sessionID,
-          messageID: event.messageID,
+          before: event.before,
           timeoutMs: FORK_TIMEOUT_MS,
         },
       ],

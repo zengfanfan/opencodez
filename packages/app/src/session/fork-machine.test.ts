@@ -21,6 +21,7 @@ const request = (messageID = "msg_1"): SessionForkEvent => ({
   type: "fork.requested",
   sessionID: "ses_1",
   messageID,
+  before: messageID,
   draft,
 })
 
@@ -37,11 +38,53 @@ function forking(surface: SessionForkSurface) {
 }
 
 describe("transitionSessionFork", () => {
+  const messages = [
+    { id: "question", type: "user" },
+    { id: "answer", type: "assistant" },
+    { id: "idle", type: "idle" },
+    { id: "later", type: "user" },
+    { id: "last", type: "assistant" },
+  ]
+  const reply = (messageID: string): SessionForkEvent => ({
+    type: "reply.requested",
+    sessionID: "ses_1",
+    messageID,
+    messages,
+  })
+
+  test.each([
+    ["answer", "idle"],
+    ["last", undefined],
+  ] as const)("forking after %s includes the reply and opens a blank composer", (id, before) => {
+    const [started, opened] = replay(
+      [reply(id), { type: "fork.succeeded", attempt: 1, session: forked }],
+      createSessionForkState("inline"),
+    )
+
+    expect(started?.effects).toEqual([
+      { type: "fork.start", attempt: 1, sessionID: "ses_1", before, timeoutMs: FORK_TIMEOUT_MS },
+    ])
+    expect(selectSessionForkView(started!.state).pendingMessageID).toBe(id)
+    expect(opened?.effects).toEqual([
+      {
+        type: "fork.open",
+        attempt: 1,
+        session: forked,
+        draft: { prompt: [{ type: "text", content: "", start: 0, end: 0 }], context: [] },
+      },
+    ])
+  })
+
+  test.each(["missing", "question"])("an invalid reply %s cannot copy the session", (id) => {
+    const state = createSessionForkState("inline")
+    expect(transitionSessionFork(state, reply(id))).toEqual({ state, effects: [] })
+  })
+
   test("a second Enter or row click while a fork runs sends nothing", () => {
     const [first, second, other] = replay([request(), request(), request("msg_2")], createSessionForkState("dialog"))
 
     expect(first?.effects).toEqual([
-      { type: "fork.start", attempt: 1, sessionID: "ses_1", messageID: "msg_1", timeoutMs: FORK_TIMEOUT_MS },
+      { type: "fork.start", attempt: 1, sessionID: "ses_1", before: "msg_1", timeoutMs: FORK_TIMEOUT_MS },
     ])
     expect(second?.state).toBe(first!.state)
     expect(second?.effects).toEqual([])
@@ -92,7 +135,7 @@ describe("transitionSessionFork", () => {
     expect(opened?.state).toEqual({ status: "idle", surface: "inline", attempt: 1 })
     expect(opened?.effects).toEqual([{ type: "fork.open", attempt: 1, session: forked, draft }])
     expect(again?.effects).toEqual([
-      { type: "fork.start", attempt: 2, sessionID: "ses_1", messageID: "msg_2", timeoutMs: FORK_TIMEOUT_MS },
+      { type: "fork.start", attempt: 2, sessionID: "ses_1", before: "msg_2", timeoutMs: FORK_TIMEOUT_MS },
     ])
   })
 

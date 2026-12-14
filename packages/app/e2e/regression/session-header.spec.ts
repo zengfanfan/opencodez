@@ -1,6 +1,6 @@
 import type { SessionMessageInfo } from "@opencode/client/promise"
 import { expect, test, type Page } from "@playwright/test"
-import { REMOTE_SERVER, seed, sessionHref } from "../utils/app"
+import { REMOTE_SERVER, provider, seed, sessionHref } from "../utils/app"
 import { fixture, mockStressTimeline } from "../utils/session-fixture"
 import { reviewTabs } from "../utils/side-panel"
 import { chooseUserMessageAction } from "../utils/timeline"
@@ -699,6 +699,101 @@ test.describe("revert", () => {
     name: "SessionMessageRevert",
     pageMessages: () => ({ items: messages }),
   }
+
+  test("footer edit leaves the draft alone and rewinds only on send", async ({ page }) => {
+    const steps: string[] = []
+    await openSession(page, {
+      ...workspace,
+      onRevertStage: ({ messageID }) => steps.push(messageID),
+      onPrompt: ({ body }) => steps.push(String(body.text)),
+    })
+    const prompt = page.getByRole("textbox", { name: "Prompt" })
+    await prompt.fill("My draft")
+    const message = page.locator('[data-message-id="msg_first"]')
+    const editor = message.getByRole("textbox", { name: "Edit" })
+    await chooseUserMessageAction(page, message, "Edit")
+    await expect(editor).toHaveValue("First prompt")
+    await message.getByRole("button", { name: "Cancel" }).click()
+    await expect(editor).toBeHidden()
+    await expect(prompt).toHaveText("My draft")
+    expect(steps).toEqual([])
+    await chooseUserMessageAction(page, message, "Edit")
+    await editor.fill("Changed question")
+    await editor.press("Shift+Enter")
+    await editor.pressSequentially("Second line")
+    await expect(editor).toHaveValue("Changed question\nSecond line")
+    await editor.press("Enter")
+    await expect(editor).toBeHidden()
+    expect(steps).toEqual(["msg_first", "Changed question\nSecond line"])
+    await expect(prompt).toHaveText("My draft")
+  })
+
+  test("footer edit follows the composer selection until send", async ({ page }) => {
+    const sessionID = "ses_edit_selection"
+    const received: unknown[] = []
+    const original = { agent: "build", model: { providerID: "opencode", modelID: "alpha", variant: "low" } }
+    await openSession(page, {
+      ...workspace,
+      sessions: [{ id: sessionID, agent: "build", model: { providerID: "opencode", id: "alpha", variant: "low" } }],
+      agents: ["build", "plan"].map((id) => ({
+        id,
+        name: id === "build" ? "Build" : "Plan",
+        mode: "primary",
+        hidden: false,
+        request: { settings: {}, headers: {}, body: {} },
+        permissions: [],
+      })),
+      provider: provider(
+        { id: "alpha", name: "Alpha", variants: { low: {} } },
+        { id: "beta", name: "Beta", variants: { high: {} } },
+      ),
+      pageMessages: () => ({ items: [{ ...messages[0]!, metadata: original }, ...messages.slice(1)] }),
+      onPrompt: ({ body }) => received.push(body.metadata),
+    })
+    const message = page.locator('[data-timeline-row="UserMessage"][data-message-id="msg_first"]')
+    await chooseUserMessageAction(page, message, "Edit")
+    await expect(message).toContainText("Alpha")
+    const composer = page.locator('[data-component="composer"]')
+    await composer.locator('[data-action="composer-agent"]').click()
+    await composer.locator('[data-action="composer-model"]').click()
+    await page.getByRole("dialog", { name: "Select model" }).getByRole("button", { name: /^Beta/ }).click()
+    await composer.hover()
+    await composer.getByRole("button", { name: "Choose model variant" }).click()
+    await page.getByRole("menuitemradio", { name: "high", exact: true }).click()
+    await expect(message).toContainText(/plan.*Beta.*high/i)
+    page.on("request", (request) => {
+      if (request.method() !== "POST") return
+      const path = new URL(request.url()).pathname
+      if (path === `/api/session/${sessionID}/revert/commit`) received.push("commit")
+      if (path === `/api/session/${sessionID}/agent` || path === `/api/session/${sessionID}/model`)
+        received.push(request.postDataJSON())
+    })
+    const editor = message.getByRole("textbox", { name: "Edit" })
+    await editor.fill("Use current selection")
+    await editor.press("Enter")
+    await expect(editor).toBeHidden()
+    expect(received).toEqual([
+      { agent: "plan" },
+      "commit",
+      { model: { id: "beta", providerID: "opencode", variant: "high" } },
+      expect.objectContaining({ agent: "plan", model: { modelID: "beta", providerID: "opencode", variant: "high" } }),
+    ])
+  })
+
+  test("footer fork keeps the reply and opens a blank prompt", async ({ page }) => {
+    const boundaries: string[] = []
+    const { session } = await openSession(page, {
+      ...workspace,
+      onFork: ({ body }) => void boundaries.push(String(body.before)),
+    })
+    await page.getByRole("textbox", { name: "Prompt" }).fill("Original draft")
+    const footer = page.locator('[data-slot="text-part-copy-wrapper"]')
+    await footer.getByRole("button", { name: "More actions" }).click()
+    await page.getByRole("menuitem", { name: "Create new session" }).click()
+    await expect(page).toHaveURL(sessionHref(session.id + "_fork"))
+    await expect(page.getByRole("textbox", { name: "Prompt" })).toHaveText("")
+    expect(boundaries).toEqual(["msg_second"])
+  })
 
   test("reverts directly to the selected user message", async ({ page }) => {
     const staged: { sessionID: string; messageID: string }[] = []

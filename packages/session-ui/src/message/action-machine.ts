@@ -1,26 +1,35 @@
-/** A user-message action: `queue` and `remove` act on a pending steer, `revert` and `fork` on a delivered message. */
-export type MessageAction = "queue" | "remove" | "revert" | "fork"
+/** `queue` and `remove` act on a pending steer, `edit`, `revert` and `fork` on a delivered message. */
+export type MessageAction = "queue" | "remove" | "edit" | "revert" | "fork"
 
 /** What the message offers right now: the host's actions and whether the server has delivered the message yet. */
 export type MessageActionCapabilities = {
   readonly pending: boolean
   readonly canPending: boolean
   readonly canRevert: boolean
+  readonly canEdit: boolean
   readonly canFork: boolean
 }
 
 /** At most one action runs per message; `attempts` counts started actions so a late result cannot settle a newer one. */
 export type MessageActionState =
   | { readonly status: "idle"; readonly attempts: number }
+  | { readonly status: "editing"; readonly attempts: number }
   | { readonly status: "running"; readonly action: MessageAction; readonly attempt: number }
 
 export type MessageActionEvent =
   | { readonly type: "requested"; readonly action: MessageAction; readonly capabilities: MessageActionCapabilities }
+  | { readonly type: "edit.cancelled" }
+  | { readonly type: "edit.submitted"; readonly text: string; readonly capabilities: MessageActionCapabilities }
   | { readonly type: "succeeded"; readonly attempt: number }
   | { readonly type: "failed"; readonly attempt: number }
   | { readonly type: "disposed" }
 
-export type MessageActionEffect = { readonly type: "run"; readonly action: MessageAction; readonly attempt: number }
+export type MessageActionEffect = {
+  readonly type: "run"
+  readonly action: MessageAction
+  readonly attempt: number
+  readonly text?: string
+}
 
 export type MessageActionTransition = {
   readonly state: MessageActionState
@@ -32,8 +41,25 @@ export function createMessageActionState(): MessageActionState {
 }
 
 export function transitionMessageAction(state: MessageActionState, event: MessageActionEvent): MessageActionTransition {
+  if (state.status === "editing") {
+    if (event.type === "edit.cancelled" || event.type === "disposed")
+      return { state: { status: "idle", attempts: state.attempts }, effects: [] }
+
+    if (event.type !== "edit.submitted" || !event.text.trim() || !canStart("edit", event.capabilities))
+      return { state, effects: [] }
+    const attempt = state.attempts + 1
+
+    return {
+      state: { status: "running", action: "edit", attempt },
+      effects: [{ type: "run", action: "edit", text: event.text, attempt }],
+    }
+  }
+
+  if (event.type === "edit.submitted" || event.type === "edit.cancelled") return { state, effects: [] }
+
   if (event.type === "requested") {
     if (state.status === "running" || !canStart(event.action, event.capabilities)) return { state, effects: [] }
+    if (event.action === "edit") return { state: { status: "editing", attempts: state.attempts }, effects: [] }
     const attempt = state.attempts + 1
 
     return {
@@ -44,20 +70,26 @@ export function transitionMessageAction(state: MessageActionState, event: Messag
 
   if (state.status === "idle") return { state, effects: [] }
 
-  // A failure settles like a success: the host reports the error, and the message's actions stay usable.
+  // Ignore stale completions. A failed edit keeps its draft mounted so the user can retry.
   if (event.type !== "disposed" && event.attempt !== state.attempt) return { state, effects: [] }
+
+  if (event.type === "failed" && state.action === "edit")
+    return { state: { status: "editing", attempts: state.attempt }, effects: [] }
 
   return { state: { status: "idle", attempts: state.attempt }, effects: [] }
 }
 
 export function viewMessageActions(state: MessageActionState, capabilities: MessageActionCapabilities) {
-  const disabled = (action: MessageAction) => state.status === "running" || !canStart(action, capabilities)
+  const disabled = (action: MessageAction) => state.status !== "idle" || !canStart(action, capabilities)
 
   return {
+    editing: state.status === "editing" || (state.status === "running" && state.action === "edit"),
+    sending: state.status === "running" && state.action === "edit",
     disabled: {
       queue: disabled("queue"),
       remove: disabled("remove"),
       revert: disabled("revert"),
+      edit: disabled("edit"),
       fork: disabled("fork"),
     },
   }
@@ -65,6 +97,8 @@ export function viewMessageActions(state: MessageActionState, capabilities: Mess
 
 function canStart(action: MessageAction, capabilities: MessageActionCapabilities) {
   if (action === "queue" || action === "remove") return capabilities.canPending && capabilities.pending
+
+  if (action === "edit") return capabilities.canEdit && !capabilities.pending
 
   if (action === "revert") return capabilities.canRevert && !capabilities.pending
 

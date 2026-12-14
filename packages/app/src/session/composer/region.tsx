@@ -1,3 +1,4 @@
+import { useEditMessage } from "./edit-message"
 import type { SessionUserActions } from "@opencode/session-ui/message"
 import type { ShellOutputInput } from "@opencode/client/promise"
 import { getFilename, sameDirectory } from "@opencode/util/path"
@@ -248,6 +249,12 @@ export function createActiveSessionRegion(input: {
   const revertMessage: NonNullable<SessionUserActions["revert"]> = (target) =>
     revert.to(target.messageID, target.sessionID)
 
+  const { edit, editSelection } = useEditMessage(
+    () => input.session.identity.params.id,
+    () => location().directory,
+    input.timeline.actions.resume,
+    controls,
+  )
   const fork = useSessionFork()
   const forkMessage: NonNullable<SessionUserActions["fork"]> = (target) => fork(target).then(() => undefined)
 
@@ -403,6 +410,9 @@ export function createActiveSessionRegion(input: {
       // Each timeline passes its own session and child flag, which a kept timeline holds while another is routed.
       timeline: (view: TimelineActionsView) =>
         createTimelineActions(view, {
+          edit,
+          editSelection,
+          forkAfter: (target) => fork({ ...target, after: true }).then(() => undefined),
           revert: revertMessage,
           fork: forkMessage,
           pending: pendingSteer,

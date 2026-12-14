@@ -350,6 +350,7 @@ const source = {
   "ui.message.copy": "Copy",
   "ui.message.copyMessage": "Copy message",
   "ui.message.copyFullMessage": "Copy full message",
+  "ui.message.createSession": "Create new session",
   "ui.message.forkMessage": "Fork from here",
   "ui.message.revertMessage": "Revert to here",
   "ui.message.undoMessage": "Undo",

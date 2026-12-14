@@ -108,7 +108,23 @@ story.describe("response footer", () => {
     const iconBox = (await icon.boundingBox())!
     const timeBox = (await completed.boundingBox())!
 
-    expect(iconBox.x).toBeLessThan(timeBox.x)
+    const more = footer.getByRole("button", { name: "More actions", exact: true })
+    const moreBox = (await more.boundingBox())!
+    expect(iconBox.x).toBeLessThan(moreBox.x)
+    expect(moreBox.x).toBeLessThan(timeBox.x)
+    await more.click()
+    const menu = page.getByRole("menu")
+    await expect(menu.getByRole("menuitem")).toHaveCount(1)
+    // The reply menu opens below the button and extends toward the timestamp.
+    await expect.poll(async () => {
+      const box = await menu.boundingBox()
+
+      return !!box && box.y >= moreBox.y + moreBox.height && Math.abs(box.x - moreBox.x) < 2
+    }).toBe(true)
+    await menu.getByRole("menuitem", { name: "Create new session" }).click()
+    await expect(timeline.getByRole("status")).toHaveText(
+      "Story action: Forked after session_current_story/msg_speed_tool",
+    )
 
     await completed.hover()
     await expect(timeTip).toBeVisible()
@@ -142,6 +158,8 @@ story.describe("response footer", () => {
     await expect(details).toBeVisible()
 
     await page.keyboard.press("Tab")
+    await expect(footer.getByRole("button", { name: "More actions" })).toBeFocused()
+    await page.keyboard.press("Tab")
     await expect(timeTip).toBeVisible()
   })
 
@@ -153,6 +171,47 @@ story.describe("response footer", () => {
 
 story.describe("user message footer", () => {
   story.use({ timezoneId: "UTC" })
+
+  story("a pending composer selection blocks edits until the current settings resolve", async ({ mount }) => {
+    const timeline = await mount("current-prompt-message--pending", { args: { status: "delivered" } })
+    const loading = timeline.getByLabel("Loading models")
+    await loading.check()
+    const message = timeline.locator('[data-component="user-message"]')
+    await message.hover()
+    await message.getByRole("button", { name: "Edit", exact: true }).click()
+    const send = message.getByRole("button", { name: "Send" })
+    await expect(send).toBeDisabled()
+    await message.getByRole("textbox").press("Enter")
+    await expect(message.getByRole("textbox")).toBeVisible()
+    await loading.uncheck()
+    await expect(send).toBeEnabled()
+    await expect(message.getByRole("button")).toHaveCount(2)
+    for (const label of ["plan", "GPT-5.4", "default"]) {
+      await expect(message.getByText(label, { exact: true })).toBeVisible()
+    }
+  })
+
+  story("edits the selected prompt without triggering rewind", async ({ mount }) => {
+    const timeline = await mount("current-session-timeline-rows--response-speed")
+    const message = timeline
+      .locator('[data-component="user-message"]')
+      .filter({ hasText: "Check the timeline performance." })
+    await message.hover()
+    await message.getByRole("button", { name: "Edit", exact: true }).click()
+    const editor = timeline.getByRole("textbox", { name: "Edit" })
+    await expect(editor).toBeFocused()
+    await editor.fill(" ")
+    await expect(timeline.getByRole("button", { name: "Send" })).toBeDisabled()
+    await editor.fill("New prompt")
+    await editor.dispatchEvent("keydown", { key: "Enter", isComposing: true })
+    await expect(editor).toHaveValue("New prompt")
+    await editor.press("Escape")
+    await expect(message).toContainText("Check the timeline performance.")
+    await message.getByRole("button", { name: "Edit", exact: true }).click()
+    await editor.fill("Updated")
+    await timeline.getByRole("button", { name: "Send" }).click()
+    await expect(timeline.getByRole("status")).toHaveText("Story action: Edited session_current_story/msg_speed_user")
+  })
 
   story("reveals the footer on hover with the send time and the actions the message can take", async ({
     mount,
@@ -180,7 +239,8 @@ story.describe("user message footer", () => {
     await expect(time).toHaveText("Jan 1, 2025 12:00 AM")
     await expect(time).toHaveAttribute("datetime", "2025-01-01T00:00:00.000Z")
 
-    const boxes = await Promise.all([time, agent, copy, more].map((item) => item.boundingBox()))
+    const edit = footer.getByRole("button", { name: "Edit", exact: true })
+    const boxes = await Promise.all([time, agent, copy, edit, more].map((item) => item.boundingBox()))
 
     if (boxes.some((box) => !box)) throw new Error("Footer geometry is unavailable")
 
@@ -273,25 +333,25 @@ story("shows only the actions each delivery state allows", async ({ mount, page 
       status: "starting",
       waiting: false,
       present: ["Move to queue", "Copy message", "Delete"],
-      absent: ["Fork from here", "Revert to here", "Undo", "More actions"],
+      absent: ["Fork from here", "Revert to here", "Undo", "Edit", "More actions"],
     },
     {
       status: "steering",
       waiting: true,
       present: ["Move to queue", "Copy message", "Delete"],
-      absent: ["Fork from here", "Revert to here", "Undo", "More actions"],
+      absent: ["Fork from here", "Revert to here", "Undo", "Edit", "More actions"],
     },
     {
       status: "stranded",
       waiting: true,
       present: ["Move to queue", "Copy message", "Delete"],
-      absent: ["Fork from here", "Revert to here", "Undo", "More actions"],
+      absent: ["Fork from here", "Revert to here", "Undo", "Edit", "More actions"],
     },
     {
       status: "sending",
       waiting: true,
       present: ["Copy message"],
-      absent: ["Move to queue", "Delete", "Fork from here", "Revert to here", "Undo", "More actions"],
+      absent: ["Move to queue", "Delete", "Fork from here", "Revert to here", "Undo", "Edit", "More actions"],
     },
     {
       status: "queued",
