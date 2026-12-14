@@ -1273,9 +1273,6 @@ function ComposerEditorSelect(props: {
       <span class="truncate capitalize leading-5">
         {props.options.find((option) => option.id === props.current)?.label ?? props.current}
       </span>
-      <span class="-ms-0.5 -me-1 flex shrink-0">
-        <Icon name="chevron-down" />
-      </span>
     </>
   )
 

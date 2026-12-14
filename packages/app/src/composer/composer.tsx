@@ -3,7 +3,6 @@ import { makeEventListener } from "@solid-primitives/event-listener"
 import { createMediaQuery } from "@solid-primitives/media"
 import { Button } from "@opencode/ui/button"
 import { useDialog } from "@opencode/ui/context/dialog"
-import { Icon } from "@opencode/ui/icon"
 import { Keybind } from "@opencode/ui/keybind"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { ComposerEditor } from "./editor/editor"
@@ -175,14 +174,9 @@ function ComposerModelControl(props: {
     props.providerLabel ? `${props.providerLabel} / ${props.label.model}` : props.label.model
 
   const content = () => (
-    <>
-      <span class="flex min-w-0 whitespace-nowrap leading-4">
-        <bdi class="min-w-0 truncate">{props.label.model}</bdi>
-      </span>
-      <span class="-ml-0.5 -mr-1 flex shrink-0">
-        <Icon name="chevron-down" />
-      </span>
-    </>
+    <span class="flex min-w-0 whitespace-nowrap leading-4">
+      <bdi class="min-w-0 truncate">{props.label.model}</bdi>
+    </span>
   )
 
   return (

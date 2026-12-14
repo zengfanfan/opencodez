@@ -1996,6 +1996,11 @@ test("shows thinking on hover or a non-default selection while preserving keyboa
   await input.hover()
   await expect(control).toHaveCSS("opacity", "1")
 
+  // Both controls remain interactive with text-only labels.
+  await expect(model).toHaveText("Thinking Model")
+  await expect(model.locator("svg")).toHaveCount(0)
+  await expect(control.locator("svg")).toHaveCount(0)
+
   const [modelBox, variantBox, contextBox] = await Promise.all([
     model.boundingBox(),
     control.boundingBox(),
