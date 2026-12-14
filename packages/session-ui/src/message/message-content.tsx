@@ -958,6 +958,44 @@ function CompactionDivider(props: { label: string }) {
   )
 }
 
+// Both timelines keep manual summaries out of the message flow until explicitly opened.
+export function ManualCompaction(props: {
+  id: string
+  running: boolean
+  title: string
+  usage: string
+  summary: string
+}) {
+  const i18n = useI18n()
+  const expandable = createMemo(() => !!props.summary.trim())
+
+  return (
+    <div role={props.running ? "status" : undefined}>
+      <BasicTool
+        icon="archive"
+        compact
+        defer
+        allowOpenWhilePending
+        locked={!expandable()}
+        hasContent={expandable()}
+        status={props.running ? "running" : "completed"}
+        trigger={{
+          title: props.running ? i18n.t("ui.messagePart.compaction.running") : props.title,
+          subtitle: props.usage,
+        }}
+      >
+        <div data-slot="session-compaction-summary">
+          <div data-component="text-part" data-timeline-part-id={props.id}>
+            <div data-slot="text-part-body">
+              <PacedMarkdown text={props.summary} cacheKey={props.id} streaming={props.running} />
+            </div>
+          </div>
+        </div>
+      </BasicTool>
+    </div>
+  )
+}
+
 export function SessionCompactionMessage(props: { message: SessionMessageCompaction; error: string }) {
   const i18n = useI18n()
   const summary = () => (props.message.status === "failed" ? "" : props.message.summary)
@@ -1018,30 +1056,19 @@ export function SessionCompactionMessage(props: { message: SessionMessageCompact
       }
     >
       <div data-component="session-compaction-message">
-        <CompactionDivider label={i18n.t("ui.messagePart.compaction.started")} />
-        <Show when={summary().trim()}>
-          <div data-component="text-part" data-timeline-part-id={props.message.id}>
-            <div data-slot="text-part-body">
-              <PacedMarkdown
-                text={summary()}
-                cacheKey={props.message.id}
-                streaming={props.message.status === "running"}
-              />
-            </div>
-          </div>
-        </Show>
-        <Show when={props.message.status === "running"}>
-          <div role="status" class="py-2">
-            <BasicTool
-              icon="archive"
-              trigger={{ title: i18n.t("ui.messagePart.compaction.running") }}
-              status="running"
-              locked
-              hideDetails
+        <Show
+          when={props.message.status === "failed"}
+          fallback={
+            <ManualCompaction
+              id={props.message.id}
+              running={props.message.status === "running"}
+              title={i18n.t(outcome())}
+              usage={usage()}
+              summary={summary()}
             />
-          </div>
-        </Show>
-        <Show when={props.message.status !== "running"}>
+          }
+        >
+          <CompactionDivider label={i18n.t("ui.messagePart.compaction.started")} />
           <div class="py-2">
             <TimelineSeparator label={label()} />
           </div>

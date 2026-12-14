@@ -2,7 +2,6 @@ import type { SessionMessageCompaction } from "@opencode/client/promise"
 import { Card } from "@opencode/ui/card"
 import { useI18n } from "@opencode/ui/context/i18n"
 import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js"
-import { BasicTool } from "../components/basic-tool"
 import { LinkedText } from "../components/linked-text"
 import {
   createCompactionEntranceState,
@@ -13,7 +12,7 @@ import {
   type CompactionEntranceEffect,
   type CompactionEntranceEvent,
 } from "../message/compaction-entrance-machine"
-import { PacedMarkdown } from "../message/message-content"
+import { ManualCompaction, PacedMarkdown } from "../message/message-content"
 import { Separator } from "./separator"
 
 /** A compaction the server admitted but has not started, drawn as the divider a started one opens with. */
@@ -28,8 +27,7 @@ export function CompactionQueued() {
 }
 
 /**
- * A compaction, drawn with the timeline's own dividers: as tall as their text, with a plain line, spaced like the rows
- * around them. An automatic one is one quiet divider instead.
+ * Automatic summaries open from a quiet divider. Failed requests keep their full status and error visible.
  */
 export function CompactionMessage(props: { message: SessionMessageCompaction; error: string }) {
   const i18n = useI18n()
@@ -91,30 +89,19 @@ export function CompactionMessage(props: { message: SessionMessageCompaction; er
       }
     >
       <div data-component="session-compaction-message" class="flex flex-col gap-[var(--timeline-gap-m)]">
-        <Separator label={i18n.t("ui.messagePart.compaction.started")} />
-        <Show when={summary().trim()}>
-          <div data-component="text-part" data-timeline-part-id={props.message.id}>
-            <div data-slot="text-part-body">
-              <PacedMarkdown
-                text={summary()}
-                cacheKey={props.message.id}
-                streaming={props.message.status === "running"}
-              />
-            </div>
-          </div>
-        </Show>
-        <Show when={props.message.status === "running"}>
-          <div role="status">
-            <BasicTool
-              icon="archive"
-              trigger={{ title: i18n.t("ui.messagePart.compaction.running") }}
-              status="running"
-              locked
-              hideDetails
+        <Show
+          when={props.message.status === "failed"}
+          fallback={
+            <ManualCompaction
+              id={props.message.id}
+              running={props.message.status === "running"}
+              title={i18n.t(outcome())}
+              usage={usage()}
+              summary={summary()}
             />
-          </div>
-        </Show>
-        <Show when={props.message.status !== "running"}>
+          }
+        >
+          <Separator label={i18n.t("ui.messagePart.compaction.started")} />
           <Separator label={label()} />
         </Show>
         <Show when={error()}>

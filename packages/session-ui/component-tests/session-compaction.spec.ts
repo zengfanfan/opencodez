@@ -127,15 +127,25 @@ story("warms the label only once the gathering light reaches it", async ({ mount
   expect(cooled).toEqual([0, 0])
 })
 
-story("keeps the full record for a manual compaction", async ({ mount }) => {
-  const timeline = await mount(`${rows}--compaction-manual`)
-  const message = timeline.locator('[data-component="session-compaction-message"]')
+for (const id of [rows + "--compaction-manual", "timeline-next-compaction--manual"]) {
+  story("starts with a collapsed manual summary and keeps usage visible in " + id, async ({ mount }) => {
+    const timeline = await mount(id)
+    const message = timeline.locator('[data-component="session-compaction-message"]')
+    const toggle = message.getByRole("button", { name: /Session compacted/ })
+    const summary = message.locator('[data-slot="session-compaction-summary"]')
 
-  await expect(message).not.toHaveAttribute("data-quiet")
-  await expect(message).toContainText("Session compaction started")
-  await expect(message).toContainText("The Session timeline now consumes current nested assistant content.")
-  await expect(message).toContainText("Session compacted · 11.9K in · 508 out")
-})
+    await expect(toggle).toHaveAttribute("aria-expanded", "false")
+    await expect(toggle).toContainText("11.9K in · 508 out")
+    await expect(summary).toHaveCount(0)
+    await toggle.click()
+    await expect(toggle).toHaveAttribute("aria-expanded", "true")
+    await expect(summary).toContainText("The Session timeline now consumes current nested assistant content.")
+    await toggle.press("Enter")
+    await expect(toggle).toHaveAttribute("aria-expanded", "false")
+    await expect(summary).toBeHidden()
+    await expect(toggle).toHaveText(/508 out/)
+  })
+}
 
 story("keeps the full record for a failed automatic compaction", async ({ mount }) => {
   const timeline = await mount(`${rows}--compaction-failed`)
