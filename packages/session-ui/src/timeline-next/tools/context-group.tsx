@@ -1,3 +1,5 @@
+import { countedNames, failedCall, joinsSearch } from "../../tools/activity-summary"
+import { SearchRun } from "../../tools/search-run"
 import type { SessionMessageAssistantTool } from "@opencode/client/promise"
 import { AnimatedNumber } from "@opencode/ui/animated-number"
 import { Badge } from "@opencode/ui/badge"
@@ -65,11 +67,22 @@ export function ContextGroup(props: {
   const tools = createMemo(() => props.parts.filter((part) => part.type === "tool"))
   const reasoning = createMemo(() => props.parts.flatMap((part) => (part.type === "reasoning" ? [part] : [])))
   const thoughtsOnly = createMemo(() => reasoning().length > 0 && reasoning().length === props.parts.length)
-  const events = createMemo(() => [...workEvents(props.parts).values()])
+  const work = createMemo(() => workEvents(props.parts))
+  const events = createMemo(() => [...work().values()])
+  // workEvents already pairs background launches with reports. Count a reported failure only once.
+  const failures = createMemo(() => {
+    if (props.open) return 0
+
+    const calls = tools().filter((tool) => !work().has(tool) && failedCall(tool)).length
+
+    return calls + events().filter((event) => event.failed).length
+  })
 
   const workOnly = createMemo(() => events().length > 0 && props.parts.every((part) => part.type === "event"))
 
   const activity = createMemo(() => activityLabel(tools(), events(), i18n))
+
+  const warning = createMemo(() => (failures() ? i18n.t("ui.toolErrorCard.failed") + " ×" + failures() : ""))
 
   const label = createMemo(() => {
     const value = activity()
@@ -199,7 +212,7 @@ export function ContextGroup(props: {
             open={props.open}
             onOpenChange={change}
             trigger={
-              <div data-component="context-tool-group-trigger" aria-label={label().text}>
+              <div data-component="context-tool-group-trigger" aria-label={[label().text, warning()].filter(Boolean).join(" · ")}>
                 <Show when={activity()} fallback={<UsedTitle label={usedLabel(props.parts, i18n)} />}>
                   {(value) => (
                     <span data-slot="context-tool-group-title" data-activity="">
@@ -215,6 +228,11 @@ export function ContextGroup(props: {
                       </Show>
                     </span>
                   )}
+                </Show>
+                <Show when={warning()}>
+                  <Badge data-slot="tool-group-failures" variant="danger">
+                    {warning()}
+                  </Badge>
                 </Show>
               </div>
             }
@@ -367,7 +385,16 @@ function GroupItem(props: {
         />
       </Match>
       <Match when={tool().state.status !== "error" && ["glob", "grep", "list"].includes(name())}>
-        <SearchItem tool={tool()} />
+        <SearchRun
+          tools={props.tools}
+          open={props.toolOpen?.(tool().id)}
+          onOpenChange={(open) => {
+            props.onToolOpenChange?.(tool().id, open)
+            props.onSizeChange?.()
+          }}
+        >
+          {(item) => <SearchItem tool={item} />}
+        </SearchRun>
       </Match>
       <Match when={props.tools.length > 1 && props.tools.every(loadsSkill)}>
         <SkillsItem tools={props.tools} />
@@ -639,7 +666,7 @@ function activityLabel(group: SessionMessageAssistantTool[], events: TimelineEve
   const runs = calls("run")
   // Commands are counted, never quoted: a command can be any length.
   const commands = runs.length ? [i18n.plural("ui.timeline.activity.commands", runs.length)] : []
-  const used = [...new Set(calls("tool").map((tool) => toolTitle(tool, i18n)))]
+  const used = countedNames(calls("tool").map((tool) => toolTitle(tool, i18n)))
 
   const others = {
     explore: explore(false),
@@ -720,6 +747,7 @@ function searchTrigger(tool: SessionMessageAssistantTool, i18n: UiI18n) {
 // Calls that read files, load skills or change files one after another read as one item.
 function joins(previous: SessionMessageAssistantTool, tool: SessionMessageAssistantTool) {
   return (
+    joinsSearch(previous, tool) ||
     (changesFiles(previous) && changesFiles(tool)) ||
     (currentToolGroupedRead(previous) && currentToolGroupedRead(tool)) ||
     (loadsSkill(previous) && loadsSkill(tool))

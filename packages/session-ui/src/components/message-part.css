@@ -1180,7 +1180,22 @@
   }
 }
 
+[data-slot="search-run"] {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
 [data-component="context-tool-group-trigger"] {
+  min-width: 0;
+
+  /* Truncate the summary before the failure count, including in narrow side panels. */
+  [data-slot="tool-group-failures"] {
+    flex: none;
+    margin-inline-start: 6px;
+    white-space: nowrap;
+  }
+
   width: 100%;
   min-height: 24px;
   display: flex;

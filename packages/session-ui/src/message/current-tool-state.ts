@@ -1,3 +1,4 @@
+import { isInterruptedError } from "../timeline/turn-phase-machine"
 import type { SessionMessageAssistant, SessionMessageAssistantTool } from "@opencode/client/promise"
 import { Option, Predicate, Schema } from "effect"
 import type { ToolProps } from "../tools/tool-renderer"
@@ -35,6 +36,16 @@ export function currentToolError(tool: SessionMessageAssistantTool) {
   if (tool.state.status !== "error") return undefined
 
   return tool.state.error.message
+}
+
+/**
+ * Whether the user stopped a call, by stopping the turn or cancelling its command. The shell reports a cancelled
+ * command as its own error, "Command cancelled".
+ */
+export function toolStopped(tool: SessionMessageAssistantTool) {
+  if (tool.state.status !== "error") return false
+
+  return isInterruptedError(tool.state.error) || tool.state.error.message === "Command cancelled"
 }
 
 export function currentToolFailed(tool: SessionMessageAssistantTool) {

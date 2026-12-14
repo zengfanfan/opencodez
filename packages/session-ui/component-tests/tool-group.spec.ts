@@ -228,7 +228,7 @@ for (const width of [840, 390]) {
     await page.setViewportSize({ width, height: 600 })
     const root = await mount("current-tool-group--mixed-tools")
     const group = root.locator('[data-component="collapsed-tool-group"]')
-    const trigger = group.getByRole("button", { name: "Used 4 Shell, Read, Agent", exact: true })
+    const trigger = group.getByRole("button", { name: /^Used 4 Shell, Read, Agent( ×2)?$/ })
     const header = group.locator('[data-component="context-tool-group-trigger"]')
     await expect(header).toHaveAttribute("aria-label", "Used 4 Shell, Read, Agent")
     await expect(header.locator('[data-component="tag"]')).toHaveCount(0)
@@ -239,6 +239,7 @@ for (const width of [840, 390]) {
 
       if (action !== "click") await trigger.press(action)
       await expect(trigger).toHaveAttribute("aria-expanded", "false")
+      await expect(trigger).toHaveAccessibleName("Used 4 Shell, Read, Agent ×2")
       await expect(group.locator('[data-component="context-tool-group-list"]')).toBeHidden()
       await expect(trigger).toBeFocused()
 

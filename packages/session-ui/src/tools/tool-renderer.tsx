@@ -1,3 +1,6 @@
+import { Badge } from "@opencode/ui/badge"
+import { countedNames, failedCall, joinsSearch } from "./activity-summary"
+import { SearchRun } from "./search-run"
 // Current Session tool presentation grouped by visual family.
 import {
   Component,
@@ -446,17 +449,17 @@ export function CurrentContextToolGroup(props: {
     () => props.busy || tools().some((tool) => tool.state.status === "streaming" || tool.state.status === "running"),
   )
 
-  const names = createMemo(() =>
-    i18n.list([
-      ...new Set(
-        props.parts.flatMap((part) => {
-          if (part.type !== "tool" && part.type !== "shell") return []
+  const failures = createMemo(() => (props.open ? 0 : tools().filter(failedCall).length))
+  const names = createMemo(() => {
+    const labels = props.parts.flatMap((part) => {
+      if (part.type === "tool") return [toolTitle(part, i18n)]
 
-          return [part.type === "tool" ? toolTitle(part, i18n) : i18n.t("ui.tool.shell")]
-        }),
-      ),
-    ]),
-  )
+      return part.type === "shell" ? [i18n.t("ui.tool.shell")] : []
+    })
+    const unique = [...new Set(labels)]
+
+    return i18n.list(!props.open && unique.length > 1 ? countedNames(labels) : unique)
+  })
 
   const reasoning = createMemo(() => props.parts.flatMap((part) => (part.type === "reasoning" ? [part] : [])))
   // Thoughts alone are not finished work yet, so the live group reads as Thinking, in place of Working, rather than
@@ -491,6 +494,8 @@ export function CurrentContextToolGroup(props: {
       minutes: numfmt.format(Math.floor(total / 60) % 60),
     })
   })
+
+  const warning = createMemo(() => (failures() ? i18n.t("ui.toolErrorCard.failed") + " ×" + failures() : ""))
 
   const label = createMemo(() => {
     const thoughts = reasoning().length
@@ -539,6 +544,12 @@ export function CurrentContextToolGroup(props: {
       }
 
       const previous = groups.at(-1)
+
+      if (Array.isArray(previous) && previous[0] && joinsSearch(previous[0], tool)) {
+        previous.push(tool)
+
+        return groups
+      }
 
       if (isFileChangeTool(tool) && Array.isArray(previous) && previous[0] && isFileChangeTool(previous[0])) {
         previous.push(tool)
@@ -617,7 +628,7 @@ export function CurrentContextToolGroup(props: {
         open={props.open}
         onOpenChange={change}
         trigger={
-          <div data-component="context-tool-group-trigger" aria-label={label().text}>
+          <div data-component="context-tool-group-trigger" aria-label={[label().text, warning()].filter(Boolean).join(" · ")}>
             <span data-slot="context-tool-group-title">
               <Show when={label().before || label().count || label().between}>
                 <span data-slot="context-tool-group-usage">
@@ -650,6 +661,11 @@ export function CurrentContextToolGroup(props: {
                 {(after) => <span data-slot="context-tool-group-prefix">{after()}</span>}
               </Show>
             </span>
+            <Show when={warning()}>
+              <Badge data-slot="tool-group-failures" variant="danger">
+                {warning()}
+              </Badge>
+            </Show>
           </div>
         }
       >
@@ -708,7 +724,6 @@ export function CurrentContextToolGroup(props: {
                 >
                   {(group) => {
                     const tool = createMemo(() => group()[0]!)
-                    const trigger = createMemo(() => currentContextToolTrigger(tool(), i18n))
 
                     const skills = createMemo(() =>
                       group().flatMap((item) => {
@@ -818,42 +833,16 @@ export function CurrentContextToolGroup(props: {
                               </Show>
                             }
                           >
-                            <div data-component="tool-trigger">
-                              <div data-slot="basic-tool-tool-trigger-content">
-                                <ToolIndicator
-                                  icon={tool().name === "list" ? "bullet-list" : "magnifying-glass-menu"}
-                                  status={tool().state.status}
-                                />
-                                <div data-slot="basic-tool-tool-info">
-                                  <div data-slot="basic-tool-tool-info-structured">
-                                    <div data-slot="basic-tool-tool-info-main">
-                                      <span data-slot="basic-tool-tool-title">
-                                        <TextShimmer
-                                          text={trigger().title}
-                                          active={
-                                            tool().state.status === "streaming" || tool().state.status === "running"
-                                          }
-                                        />
-                                      </span>
-                                      <Show when={trigger().subtitle}>
-                                        {(subtitle) => <span data-slot="basic-tool-tool-subtitle">{subtitle()}</span>}
-                                      </Show>
-                                      <For each={trigger().args}>
-                                        {(arg) => <span data-slot="basic-tool-tool-arg">{arg}</span>}
-                                      </For>
-                                    </div>
-                                    <Show when={trigger().matches}>
-                                      {(matches) => (
-                                        <>
-                                          <span data-slot="context-tool-group-dot" />
-                                          <span data-slot="context-tool-group-matches">{matches()}</span>
-                                        </>
-                                      )}
-                                    </Show>
-                                  </div>
-                                </div>
-                              </div>
-                            </div>
+                            <SearchRun
+                              tools={group()}
+                              open={props.toolOpen?.(tool().id)}
+                              onOpenChange={(open) => {
+                                props.onToolOpenChange?.(tool().id, open)
+                                props.onSizeChange?.()
+                              }}
+                            >
+                              {(item) => <CurrentSearchItem tool={item} />}
+                            </SearchRun>
                           </Show>
                         </Show>
                       </div>
@@ -1144,6 +1133,48 @@ export function samePatchFile(a: FileDiffInfo, b: FileDiffInfo) {
       a.additions === b.additions &&
       a.deletions === b.deletions &&
       a.status === b.status)
+  )
+}
+
+function CurrentSearchItem(props: { tool: SessionMessageAssistantTool }) {
+  const i18n = useI18n()
+  const trigger = createMemo(() => currentContextToolTrigger(props.tool, i18n))
+
+  return (
+    <div data-component="tool-trigger">
+      <div data-slot="basic-tool-tool-trigger-content">
+        <ToolIndicator
+          icon={props.tool.name === "list" ? "bullet-list" : "magnifying-glass-menu"}
+          status={props.tool.state.status}
+        />
+        <div data-slot="basic-tool-tool-info">
+          <div data-slot="basic-tool-tool-info-structured">
+            <div data-slot="basic-tool-tool-info-main">
+              <span data-slot="basic-tool-tool-title">
+                <TextShimmer
+                  text={trigger().title}
+                  active={props.tool.state.status === "streaming" || props.tool.state.status === "running"}
+                />
+              </span>
+              <Show when={trigger().subtitle}>
+                {(subtitle) => <span data-slot="basic-tool-tool-subtitle">{subtitle()}</span>}
+              </Show>
+              <For each={trigger().args}>
+                {(arg) => <span data-slot="basic-tool-tool-arg">{arg}</span>}
+              </For>
+            </div>
+            <Show when={trigger().matches}>
+              {(matches) => (
+                <>
+                  <span data-slot="context-tool-group-dot" />
+                  <span data-slot="context-tool-group-matches">{matches()}</span>
+                </>
+              )}
+            </Show>
+          </div>
+        </div>
+      </div>
+    </div>
   )
 }
 

@@ -3,7 +3,8 @@ import { expect, story } from "../../stories/playwright/story"
 story("keeps the open Used header below the session title while scrolling", async ({ mount }) => {
   const root = await mount("current-tool-group--sticky-header", { args: { height: "720" } })
   const scroller = root.locator('[data-story="sticky-header-scroll"]')
-  const header = root.getByRole("button", { name: "Used 37 Write, Shell, Grep, Edit", exact: true })
+  const header = root.getByRole("button", { name: /^Used 37 Write,/ })
+  await expect(header).toHaveAccessibleName("Used 37 Write, Shell, Grep, Edit")
 
   const top = (locator: typeof header) =>
     locator.evaluate((node) => {
@@ -32,6 +33,7 @@ story("keeps the open Used header below the session title while scrolling", asyn
 
   await header.click()
   await expect(header).toHaveAttribute("aria-expanded", "false")
+  await expect(header).toHaveAccessibleName("Used 37 Write, Shell ×29, Grep ×6, Edit")
   await expect.poll(() => top(header)).toBe(48)
   await expect(root.locator('[data-slot="context-tool-group-item"]')).toHaveCount(0)
 })

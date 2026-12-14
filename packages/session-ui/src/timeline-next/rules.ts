@@ -1,7 +1,7 @@
 import type { SessionMessageAssistant, SessionMessageAssistantTool, SessionMessageInfo } from "@opencode/client/promise"
 import { currentToolFailed, currentToolGroupedRead, currentToolInput } from "../message/current-tool-state"
 import { timelineNoticeRequired, type TimelineDetail, type TimelinePlacement } from "../timeline/detail"
-import { isInterruptedError } from "../timeline/turn-phase-machine"
+import { toolStopped } from "../message/current-tool-state"
 import { Predicate } from "effect"
 
 /**
@@ -84,15 +84,7 @@ export function toolFailed(tool: SessionMessageAssistantTool) {
   return !toolStopped(tool) && currentToolFailed({ ...tool, name: toolRule(tool).name })
 }
 
-/**
- * Whether the user stopped a call, by stopping the turn or cancelling its command. The shell reports a cancelled
- * command as its own error, "Command cancelled".
- */
-export function toolStopped(tool: SessionMessageAssistantTool) {
-  if (tool.state.status !== "error") return false
-
-  return isInterruptedError(tool.state.error) || tool.state.error.message === "Command cancelled"
-}
+export { toolStopped }
 
 /** Whether a part of an assistant message shows. A failure shows only where its category does. */
 export function contentShows(detail: TimelineDetail, content: Content) {
