@@ -48,7 +48,8 @@ export const dict = {
   "desktop.menu.reportBug": "回報錯誤",
   "desktop.menu.ariaLabel": "OpenCode 選單",
 
-  "desktop.tray.open": "開啟 OpenCode",
+  "desktop.tray.open": "開啟",
+  "desktop.tray.quit": "結束",
   "desktop.close.confirm": "關閉 OpenCode？",
   "desktop.close.minimizeToTray": "最小化至系統匣",
   "desktop.close.quit": "完全結束",

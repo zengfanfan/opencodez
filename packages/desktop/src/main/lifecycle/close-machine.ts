@@ -33,6 +33,7 @@ export type Command =
   | { readonly type: "next" | "quit" | "report-failure" }
   | { readonly type: "open"; readonly restoreHidden: boolean }
   | { readonly type: "hide"; readonly windows: readonly number[] }
+  | { readonly type: "reveal"; readonly windows: readonly number[]; readonly parent?: number }
   | { readonly type: "close"; readonly id: number }
   | { readonly type: "suspend-service"; readonly suspended: boolean }
   | { readonly type: "check"; readonly attempt: number; readonly mode: "idle" | "force" }
@@ -102,15 +103,17 @@ export function transitionClose(state: State, event: Event): Transition {
       return next({ status: "committed", attempt: state.attempt, queued: [] }, [{ type: "quit" }])
 
     if (event.result.status === "pending")
-      return next({ ...state, status: "ready", suspended: true, queued: [] }, [{ type: "report-failure" }])
+      return next({ ...state, status: "ready", suspended: true, queued: [] }, [...reveal(state), { type: "report-failure" }])
 
     if (state.status === "checking")
       return next({ ...state, status: "asking" }, [
+        ...reveal(state, state.parent === undefined ? [] : [state.parent]),
         { type: "ask", attempt: state.attempt, parent: state.parent, result: event.result },
       ])
 
     return next({ ...state, status: "ready", suspended: false, queued: [] }, [
       { type: "suspend-service", suspended: false },
+      ...reveal(state),
       { type: "report-failure" },
     ])
   }
@@ -124,7 +127,9 @@ export function transitionClose(state: State, event: Event): Transition {
         { type: "hide", windows: state.windows },
       ])
 
-    return ready({ ...state, queued: [] }, state.background, true)
+    const resume = ready({ ...state, queued: [] }, state.background, true)
+
+    return next(resume.state, [...resume.commands, ...reveal(state)])
   }
 
   return next(state)
@@ -143,8 +148,18 @@ function check(
 
   return next(
     { ...target, status: mode === "force" ? "stopping" : "checking", queued: [], attempt, background: state.background },
-    [{ type: "suspend-service", suspended: true }, { type: "check", attempt, mode }],
+    [
+      ...(!state.background && target.windows.length ? [{ type: "hide", windows: target.windows } as const] : []),
+      { type: "suspend-service", suspended: true },
+      { type: "check", attempt, mode },
+    ],
   )
+}
+
+function reveal(state: { readonly background: boolean; readonly windows: readonly number[]; readonly parent?: number }, windows = state.windows): Command[] {
+  if (state.background || !windows.length) return []
+
+  return [{ type: "reveal", windows, parent: state.parent }]
 }
 
 function ready(state: Tasks, background: boolean, resumeService = false) {

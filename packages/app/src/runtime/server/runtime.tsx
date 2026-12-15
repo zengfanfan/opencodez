@@ -39,8 +39,10 @@ import { Persist, persisted } from "@/runtime/persistence/storage"
 import { createDesktopData } from "./data"
 import { ModelState } from "./persistence"
 import { useLanguage } from "@/runtime/i18n/language"
+import { usePlatform } from "@/runtime/platform/platform"
 import { showToast } from "@/shell/notifications/toast"
 import { formatServerError } from "./errors"
+import { shouldNotifyServerClosed } from "./shutdown-notice"
 import { useSettings } from "@/settings/model"
 import { timelinePreset } from "@opencode/session-ui/timeline/detail"
 import type { SessionInfo } from "@opencode/client/promise"
@@ -232,13 +234,14 @@ function createServerController(
   onStreamUnauthorized: () => void,
 ) {
   const language = useLanguage()
+  const platform = usePlatform()
   const settings = useSettings()
   const tabs = useTabs()
   const currentRoute = useCurrentRoute()
   const connKey = ServerConnection.key(conn)
   const sdk = createServerSdkContext(conn, scope, onStreamUnauthorized)
   createEffect(() => {
-    if (sdk.connection.status() !== "closed") return
+    if (!shouldNotifyServerClosed(sdk.connection.status(), platform.platform === "desktop" && isLocal())) return
     untrack(() => showToast({ title: language.t("server.status.closed"), persistent: true }))
   })
 

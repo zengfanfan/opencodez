@@ -9,7 +9,7 @@ import { getStore } from "../storage/store"
 import { WINDOW_IDS_KEY } from "../storage/keys"
 import { windowDataFile } from "../../shared/ipc-transport"
 import { isQuitting, type State } from "../lifecycle/machine"
-import { windowsMinimizedToTray, wireWindowsClose } from "../lifecycle/windows-close"
+import { suppressWindowsReveal, wireWindowsClose } from "../lifecycle/windows-close"
 import { windowArguments } from "./bootstrap"
 import {
   getBackgroundColor,
@@ -168,7 +168,7 @@ export const mainWindows = Effect.fn("Window.make")(function* (input: {
     const reveal = createRevealDriver({
       early: !!early,
       show: (reason) => {
-        if (win.isDestroyed() || windowsMinimizedToTray()) return
+        if (win.isDestroyed() || suppressWindowsReveal()) return
         win.show()
         focusForTests()
         runFork(Effect.logInfo("main window visible", reason === "ready" ? { window: id } : { window: id, reason }))

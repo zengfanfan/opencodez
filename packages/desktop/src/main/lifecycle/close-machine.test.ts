@@ -32,6 +32,7 @@ describe("closing Windows desktop windows", () => {
     expect(close.window(2)).toEqual([])
     expect(close.send({ type: "window.finished", id: 1 })).toEqual([{ type: "next" }])
     expect(close.next([2])).toEqual([
+      { type: "hide", windows: [2] },
       { type: "suspend-service", suspended: true },
       { type: "check", attempt: 1, mode: "idle" },
     ])
@@ -54,11 +55,13 @@ describe("closing Windows desktop windows", () => {
     close.window(1)
     close.next([1])
     expect(close.send({ type: "service.checked", attempt: 1, result: busy })).toEqual([
+      { type: "reveal", windows: [1], parent: 1 },
       { type: "ask", attempt: 1, parent: 1, result: busy },
     ])
     expect(close.window(1)).toEqual([])
     expect(close.send({ type: "choice.made", attempt: 1, choice: "cancel", tray: true })).toEqual([
       { type: "suspend-service", suspended: false },
+      { type: "reveal", windows: [1], parent: 1 },
     ])
     expect(close.window(1)).toEqual([{ type: "next" }])
     expect(close.next([1])).toContainEqual({ type: "check", attempt: 2, mode: "idle" })
@@ -73,7 +76,7 @@ describe("closing Windows desktop windows", () => {
     const commands = close.send({ type: "choice.made", attempt: 1, choice: "background", tray })
     expect(commands).toEqual([
       { type: "suspend-service", suspended: false },
-      ...(tray ? [{ type: "hide", windows: [1] } as const] : []),
+      tray ? { type: "hide", windows: [1] } : { type: "reveal", windows: [1], parent: 1 },
     ])
     expect(close.status()).toBe("ready")
     expect(close.send({ type: "show" })).toEqual([{ type: "open", restoreHidden: tray }])
@@ -101,8 +104,26 @@ describe("closing Windows desktop windows", () => {
     close.window(1)
     close.next([1])
     expect(close.send({ type: "service.checked", attempt: 1, result: { status: "pending" } })).toEqual([
+      { type: "reveal", windows: [1], parent: 1 },
       { type: "report-failure" },
     ])
     expect(close.send({ type: "choice.made", attempt: 1, choice: "cancel", tray: true })).toEqual([])
+  })
+
+  test("hides the window again when the user confirms quit, then reveals it if stopping fails", () => {
+    const close = drive()
+    close.window(1)
+    close.next([1])
+    close.send({ type: "service.checked", attempt: 1, result: busy })
+    expect(close.send({ type: "choice.made", attempt: 1, choice: "quit", tray: true })).toEqual([
+      { type: "hide", windows: [1] },
+      { type: "suspend-service", suspended: true },
+      { type: "check", attempt: 2, mode: "force" },
+    ])
+    expect(close.send({ type: "service.checked", attempt: 2, result: { status: "unknown" } })).toEqual([
+      { type: "suspend-service", suspended: false },
+      { type: "reveal", windows: [1], parent: 1 },
+      { type: "report-failure" },
+    ])
   })
 })

@@ -11,8 +11,15 @@ import {
   formatDesktopNativeMessage,
   parseDesktopNativeBundle,
 } from "./desktop-native"
+import { dict as zh } from "./zh"
 
 describe("desktop native translations", () => {
+  test("uses short tray actions and keeps the explicit quit confirmation label", () => {
+    expect(zh["desktop.tray.open"]).toBe("打开")
+    expect(zh["desktop.tray.quit"]).toBe("退出")
+    expect(zh["desktop.close.quit"]).toBe("完全退出")
+  })
+
   test("accepts the exact typed bundle", () => {
     const bundle = createDesktopNativeBundle("en", (key) => DESKTOP_NATIVE_ENGLISH[key])
     expect(parseDesktopNativeBundle(bundle)).toEqual(bundle)

@@ -67,7 +67,7 @@ export function installWindowsClose() {
         Menu.buildFromTemplate([
           { label: nativeT("desktop.tray.open"), click: openWindowsFromTray },
           { label: nativeT("desktop.menu.openBrowser"), click: () => lifecycle?.browser() },
-          { label: nativeT("desktop.close.quit"), click: () => requestWindowsQuit("force") },
+          { label: nativeT("desktop.tray.quit"), click: () => requestWindowsQuit("force") },
         ]),
       )
     }
@@ -96,8 +96,11 @@ export function windowsCloseInProgress() {
   return usesWindowsClose && state.status !== "ready"
 }
 
-export function windowsMinimizedToTray() {
-  return usesWindowsClose && "background" in state && state.background
+export function suppressWindowsReveal() {
+  return usesWindowsClose && (
+    state.status === "checking" || state.status === "stopping" || state.status === "committed" ||
+    ("background" in state && state.background)
+  )
 }
 
 /** The early window may already be making a decision, so startup waits to restore the other windows. */
@@ -196,6 +199,15 @@ function perform(command: Command) {
       for (const id of command.windows) windows.get(id)?.hide()
 
       return
+    case "reveal": {
+      for (const id of command.windows) windows.get(id)?.showInactive()
+
+      const parent = command.parent === undefined ? undefined : windows.get(command.parent)
+      parent?.focus()
+
+      return
+    }
+
     case "suspend-service":
       return setDesktopServiceClosing(command.suspended)
     case "check":
@@ -281,5 +293,7 @@ async function ask(command: Extract<Command, { type: "ask" }>): Promise<Choice> 
 }
 
 function showMessage(parent: BrowserWindow | undefined, options: Electron.MessageBoxOptions) {
-  return parent && !parent.isDestroyed() ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options)
+  return parent && !parent.isDestroyed() && parent.isVisible()
+    ? dialog.showMessageBox(parent, options)
+    : dialog.showMessageBox(options)
 }
