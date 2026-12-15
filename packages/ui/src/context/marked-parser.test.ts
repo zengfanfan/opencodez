@@ -4,6 +4,13 @@ import { parseSmallMarkdown } from "./marked-base"
 
 const parser = createMarkdownParser()
 
+test.each(["$|\\Sha|$", "$$\n\\Sha[p]\n$$", "```latex\n\\Sha\n```", "```math\n\\Sha\n```"])(
+  "renders the Tate-Shafarevich group symbol in %s",
+  async (text) => {
+    expect(await parser.parse(text)).toContain("Ш")
+  },
+)
+
 test.each([
   ["OpenCode", "OpenCode"],
   ["**`#123`**", "<strong><code>#123</code></strong>"],

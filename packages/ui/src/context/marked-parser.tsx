@@ -37,8 +37,13 @@ const inlineParenMathRegex = /^\\\(((?:\\.|[^\\\n])*?)\\\)/
 
 const blockMathRegex = /^(\${1,2})\n((?:\\[^]|[^\\])+?)\n\1(?:\n|$)/
 
+// KaTeX can mutate the macro map via \gdef, so keep definitions local to each formula.
+function mathMacros() {
+  return { "\\Sha": "\\text{Ш}" }
+}
+
 function renderMath(token: Tokens.Generic) {
-  return katex.renderToString(token.text, { throwOnError: false, displayMode: token.displayMode })
+  return katex.renderToString(token.text, { throwOnError: false, displayMode: token.displayMode, macros: mathMacros() })
 }
 
 const mathFenceLanguages = new Set(["latex", "math"])
@@ -55,7 +60,7 @@ export const markdownMath: MarkedExtension = {
       if (!isMathFence(token.lang) || !token.text.trim()) return false
 
       try {
-        return katex.renderToString(token.text, { throwOnError: true, displayMode: true }) + "\n"
+        return katex.renderToString(token.text, { throwOnError: true, displayMode: true, macros: mathMacros() }) + "\n"
       } catch {
         return false
       }
