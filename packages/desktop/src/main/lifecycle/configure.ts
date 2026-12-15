@@ -7,6 +7,7 @@ import { app } from "electron"
 import { debugBuild, memoryLogInterval } from "@opencode/gui-plugins/debug/options"
 import { APP_ID, APP_NAME, CHANNEL } from "../constants"
 import { remoteDebuggingPort } from "../diagnostics/options"
+import { developmentTaskbar } from "./taskbar"
 
 const testOnboarding = process.env.OPENCODE_TEST_ONBOARDING === "1"
 
@@ -24,6 +25,13 @@ export function configureApplication() {
 
   app.setName(APP_NAME)
   app.setAppUserModelId(APP_ID)
+  // Register before the early window opens so restored and new windows share its taskbar identity.
+  const taskbar = developmentTaskbar(process.platform, app.isPackaged, process.execPath, app.getAppPath())
+  if (taskbar) {
+    app.on("browser-window-created", (_, win) => {
+      win.setAppDetails({ appId: APP_ID, relaunchDisplayName: APP_NAME, ...taskbar })
+    })
+  }
   app.commandLine.appendSwitch("proxy-bypass-list", "<-loopback>")
   const features = app.commandLine.getSwitchValue("enable-features")
   app.commandLine.appendSwitch("enable-features", features ? `${jsCallStackFeature},${features}` : jsCallStackFeature)
