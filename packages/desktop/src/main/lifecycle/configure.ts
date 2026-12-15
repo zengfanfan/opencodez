@@ -26,10 +26,10 @@ export function configureApplication() {
   app.setName(APP_NAME)
   app.setAppUserModelId(APP_ID)
   // Register before the early window opens so restored and new windows share its taskbar identity.
-  const taskbar = developmentTaskbar(process.platform, app.isPackaged, process.execPath, app.getAppPath())
+  const taskbar = developmentTaskbar(process.platform, app.isPackaged, APP_ID, process.execPath, app.getAppPath())
   if (taskbar) {
     app.on("browser-window-created", (_, win) => {
-      win.setAppDetails({ appId: APP_ID, relaunchDisplayName: APP_NAME, ...taskbar })
+      win.setAppDetails({ relaunchDisplayName: APP_NAME, ...taskbar })
     })
   }
   app.commandLine.appendSwitch("proxy-bypass-list", "<-loopback>")
