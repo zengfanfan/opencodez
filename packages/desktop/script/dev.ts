@@ -29,6 +29,10 @@ async function prepareDesktop() {
   ])
 
   if (process.platform === "darwin") process.env.ELECTRON_EXEC_PATH = await prepareDevElectron()
+  if (process.platform === "win32") {
+    const { prepareWindowsElectron } = await import("./dev-electron-windows")
+    process.env.ELECTRON_EXEC_PATH = await prepareWindowsElectron()
+  }
 }
 
 function selectOptions(): DevOptions {
