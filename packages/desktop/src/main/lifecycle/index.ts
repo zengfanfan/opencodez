@@ -3,7 +3,7 @@ export * as ApplicationLifecycle from "./index"
 import { app, BrowserWindow } from "electron"
 import type { Event } from "electron"
 import { Context, Effect, Layer } from "effect"
-import { openInBrowser, watchBrowserAccess } from "../service/browser-access"
+import { watchBrowserAccess } from "../service/browser-access"
 import { DeepLinks } from "../deep-links"
 import { DesktopLogging, scoped } from "../native/logging"
 import { DesktopStorage } from "../storage"
@@ -119,7 +119,6 @@ const runtime = Layer.effect(
     const stopBrowserAccess = watchBrowserAccess(active)
 
     bindWindowsClose({
-      browser: () => void openInBrowser(active()),
       quit: () => driver.dispatch({ type: "exit.requested", mode: "quit" }),
       open: () => {
         if (!restoresWindows(driver.state())) return

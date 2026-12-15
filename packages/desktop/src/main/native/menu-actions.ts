@@ -1,6 +1,5 @@
 import { BrowserWindow } from "electron"
 import { nextDesktopZoomLevel, type DesktopMenuAction } from "@opencode/app/desktop-menu"
-import { openInBrowser } from "../service/browser-access"
 import { setZoomLevel } from "../windows"
 
 export type DesktopMenuActionHandlers = Partial<{
@@ -15,10 +14,6 @@ export function runDesktopMenuAction(
   handlers: DesktopMenuActionHandlers = {},
 ) {
   switch (action) {
-    case "app.openBrowser":
-      void openInBrowser(win)
-
-      return
     case "app.installCli":
       handlers.installCli?.()
 

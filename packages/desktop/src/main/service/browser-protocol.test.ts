@@ -39,8 +39,8 @@ test.each([
   expect(browserPath(decoded.path, origin)).toBe(expected)
 })
 
-test("the native browser action and bounded route use validated menu IPC", () => {
-  expect(Schema.decodeUnknownSync(MenuRunAction.payloadSchema)({ action: "app.openBrowser" }).action).toBe("app.openBrowser")
+test("menu IPC rejects the removed browser action and oversized routes", () => {
+  expect(() => Schema.decodeUnknownSync(MenuRunAction.payloadSchema)({ action: "app.openBrowser" })).toThrow()
   expect(() => Schema.decodeUnknownSync(MenuRouteChanged.payloadSchema)({ path: "a".repeat(513) })).toThrow()
 })
 

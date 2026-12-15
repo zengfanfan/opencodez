@@ -51,7 +51,7 @@ export function browserManagement(
   }
 }
 
-export async function openInBrowser(win: BrowserWindow | null | undefined, signal?: AbortSignal) {
+async function openInBrowser(win: BrowserWindow | null | undefined, signal?: AbortSignal) {
   try {
     const route = win && !win.isDestroyed() ? routes.get(win.webContents) : undefined
     const service = await target()

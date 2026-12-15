@@ -3,7 +3,6 @@ import type { DesktopNativeKey } from "@/runtime/i18n/desktop-native"
 export type DesktopMenuPlatform = "macos" | "windows"
 
 export type DesktopMenuAction =
-  | "app.openBrowser"
   | "app.installCli"
   | "app.relaunch"
   | "edit.undo"
@@ -106,7 +105,6 @@ export const DESKTOP_MENU: DesktopMenu[] = [
     id: "file",
     labelKey: "desktop.menu.file",
     items: [
-      { type: "item", labelKey: "desktop.menu.openBrowser", action: "app.openBrowser" },
       {
         type: "item",
         labelKey: "desktop.menu.newSession",

@@ -23,7 +23,7 @@ let startupRestored = false
 let openAfterStartup = false
 
 let lifecycle:
-  | { readonly quit: () => void; readonly open: () => void; readonly browser: () => void; readonly bypass: () => boolean }
+  | { readonly quit: () => void; readonly open: () => void; readonly bypass: () => boolean }
   | undefined
 
 /** Takes over the last-window behavior before Electron shows the early window. */
@@ -66,7 +66,6 @@ export function installWindowsClose() {
       tray?.setContextMenu(
         Menu.buildFromTemplate([
           { label: nativeT("desktop.tray.open"), click: openWindowsFromTray },
-          { label: nativeT("desktop.menu.openBrowser"), click: () => lifecycle?.browser() },
           { label: nativeT("desktop.tray.quit"), click: () => requestWindowsQuit("force") },
         ]),
       )

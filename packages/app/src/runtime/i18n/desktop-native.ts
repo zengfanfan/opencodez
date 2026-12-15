@@ -288,7 +288,6 @@ export const DESKTOP_NATIVE_ENGLISH = {
   "desktop.menu.reportBug": "Report a Bug",
   "desktop.menu.ariaLabel": "OpenCode menu",
 
-  "desktop.menu.openBrowser": "Open in Browser",
   "desktop.browser.confirm": "Allow this browser to access OpenCode?",
   "desktop.browser.detail":
     "{{browser}} at {{origin}}\n\nOnly approve if the code in your browser matches {{code}}. This browser will be able to access your projects and run commands on this computer.",

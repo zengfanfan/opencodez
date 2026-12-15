@@ -48,7 +48,6 @@ export const dict = {
   "desktop.menu.reportBug": "报告错误",
   "desktop.menu.ariaLabel": "OpenCode 菜单",
 
-  "desktop.menu.openBrowser": "在浏览器中打开",
   "desktop.browser.confirm": "允许此浏览器访问 OpenCode 吗？",
   "desktop.browser.detail":
     "浏览器：{{browser}}\n地址：{{origin}}\n\n请确认浏览器中的验证码为 {{code}}。授权后，此浏览器可以访问你的项目并在本机执行命令。",
