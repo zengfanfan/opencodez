@@ -1971,7 +1971,7 @@ test("marks a Console provider with its workspace only when it is also connected
   await expect(menu.getByText(/Anomaly \//)).toHaveCount(0)
 })
 
-test("shows thinking on hover or a non-default selection while preserving keyboard access", async ({ page }) => {
+test("always shows the selected thinking level while preserving keyboard access", async ({ page }) => {
   const { editor: input } = await openSession(page, {
     name: "ComposerThinking",
     provider: provider({ id: "thinking-model", name: "Thinking Model", variants: { high: {} } }),
@@ -1990,11 +1990,8 @@ test("shows thinking on hover or a non-default selection while preserving keyboa
 
   await page.mouse.move(0, 0)
   await expect(control).toHaveText("default")
-  await expect(control).toHaveCSS("opacity", "0")
-  await expect(control).toHaveCSS("pointer-events", "none")
-
-  await input.hover()
   await expect(control).toHaveCSS("opacity", "1")
+  await expect(control).toHaveCSS("pointer-events", "auto")
 
   // Both controls remain interactive with text-only labels.
   await expect(model).toHaveText("Thinking Model")
@@ -2033,7 +2030,7 @@ test("shows thinking on hover or a non-default selection while preserving keyboa
   await input.click()
   await page.mouse.move(0, 0)
   await expect(control).toHaveText("default")
-  await expect(control).toHaveCSS("opacity", "0")
+  await expect(control).toHaveCSS("opacity", "1")
 
   // The single-agent fixture has Add, Agent and Model before the thinking trigger.
   await page.keyboard.press("Tab")
@@ -2051,7 +2048,7 @@ test("shows thinking on hover or a non-default selection while preserving keyboa
   await page.keyboard.press("Escape")
   await expect(control).toBeFocused()
   await page.keyboard.press("Tab")
-  await expect(control).toHaveCSS("opacity", "0")
+  await expect(control).toHaveCSS("opacity", "1")
 })
 
 test("pastes into the composer from the session view but not into other inputs", async ({ page }) => {
