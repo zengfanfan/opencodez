@@ -3,7 +3,8 @@
 //
 // Rule: consider only V2 releases newer than the tag the current v*-z branch is
 // based on. Sort them by publish time. Keep adjacent pairs whose gap is more
-// than 3 days. Take the newest qualifying pair and pick its earlier release.
+// than 3 days. Prefer the latest release if it is already over 3 days old.
+// Otherwise pick the earlier release of the newest qualifying pair.
 // That avoids a release that was followed by an emergency patch within 3 days.
 
 import { execFileSync } from "node:child_process"
@@ -101,9 +102,11 @@ function qualifyingPairs(candidates) {
   return pairs
 }
 
-function selectStableRelease(releases, base) {
+function selectStableRelease(releases, base, now = Date.now()) {
   const candidates = candidateReleases(releases, base)
   const pairs = qualifyingPairs(candidates)
+  const latest = candidates.at(-1)
+  if (latest && now - latest.time > MIN_GAP) return { base, candidates, pairs, selected: latest }
   const pair = pairs.at(-1)
 
   return { base, candidates, pairs, pair, selected: pair?.earlier }
@@ -118,6 +121,24 @@ function runSelfTest() {
   const release = (tagName, publishedAt) => ({ tagName, publishedAt, isDraft: false, isPrerelease: false })
   const base = parseTag("v2.3.2")
   const cases = [
+    {
+      name: "only release is exactly three days old",
+      releases: [release("v2.3.3", "2026-01-01")],
+      now: "2026-01-04",
+      expected: undefined,
+    },
+    {
+      name: "only release is over three days old",
+      releases: [release("v2.3.3", "2026-01-01")],
+      now: "2026-01-04T00:00:00.001Z",
+      expected: "v2.3.3",
+    },
+    {
+      name: "latest release takes priority over a qualifying pair",
+      releases: [release("v2.3.3", "2026-01-01"), release("v2.3.4", "2026-01-05")],
+      now: "2026-01-09",
+      expected: "v2.3.4",
+    },
     {
       name: "hotfix followed by a stable gap",
       releases: [release("v2.3.3", "2026-01-01"), release("v2.3.4", "2026-01-02"), release("v2.3.5", "2026-01-13")],
@@ -151,7 +172,8 @@ function runSelfTest() {
   ]
 
   for (const test of cases) {
-    const actual = selectStableRelease(test.releases, base).selected?.tag
+    const now = Date.parse(test.now ?? test.releases.at(-1).publishedAt)
+    const actual = selectStableRelease(test.releases, base, now).selected?.tag
     if (actual !== test.expected) throw new Error(`${test.name}: expected ${test.expected}, got ${actual}`)
   }
 
@@ -229,7 +251,9 @@ function main() {
   if (result.selected) {
     console.log(`\nSelected: ${result.selected.tag}`)
     console.log(
-      `Reason: newest qualifying pair is ${result.pair.earlier.tag} -> ${result.pair.later.tag}; pick the earlier release.`,
+      result.pair
+        ? `Reason: newest qualifying pair is ${result.pair.earlier.tag} -> ${result.pair.later.tag}; pick the earlier release.`
+        : "Reason: the latest release is more than 3 days old.",
     )
   } else {
     console.log("\nNo stable candidate yet. Check again in 10 days.")

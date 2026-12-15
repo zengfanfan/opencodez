@@ -12,7 +12,7 @@ on:
         required: false
         type: string
       dry_run:
-        description: Check only; do not close or create issues.
+        description: Check only; do not update or create issues.
         required: false
         type: boolean
         default: true

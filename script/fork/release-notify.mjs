@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Turn the output of check-release.mjs into GitHub issue notifications.
 //
-// The script never creates branches or releases. It only comments on, closes,
-// and creates issues in the fork.
+// Keep the open tracking issue and its discussion when the candidate changes.
 
+import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { spawnSync } from "node:child_process"
 
@@ -12,6 +12,18 @@ const args = process.argv.slice(2)
 const file = args.find((arg) => !arg.startsWith("--"))
 const dryRun = args.some((arg) => arg === "--dry-run" || arg === "--dry-run=true")
 const repo = process.env.GITHUB_REPOSITORY
+
+if (args.includes("--self-test")) {
+  const open = { number: 49, title: "Stable release candidate: v2.4.5", state: "OPEN", labels: [{ name: LABEL }] }
+  const closed = { ...open, state: "CLOSED" }
+  assert.deepEqual(plan([open], "v2.5.1"), { action: "edit", issue: open })
+  assert.equal(plan([open], "v2.4.5").action, "skip")
+  assert.equal(plan([closed], "v2.4.5").action, "skip")
+  assert.equal(plan([closed], "v2.5.1").action, "create")
+  assert.equal(plan([{ ...open, labels: [] }], "v2.5.1").action, "create")
+  console.log("self-test passed")
+  process.exit(0)
+}
 
 if (!file) throw new Error("usage: node release-notify.mjs <check.json> [--dry-run]")
 if (!repo) throw new Error("GITHUB_REPOSITORY is required")
@@ -48,15 +60,13 @@ function pairText(pair) {
   return `${pair.earlier} -> ${pair.later} (${pair.days.toFixed(1)} days)`
 }
 
-function closeIssue(issue, comment) {
-  if (dryRun) {
-    console.log(`Would close #${issue.number}: ${issue.title}`)
-    console.log(`  ${comment}`)
-    return
-  }
+function plan(issues, tag) {
+  const labeled = issues.filter(hasLabel)
+  const tracked = labeled.find((issue) => mentionsTag(issue.title, tag))
+  if (tracked) return { action: "skip", issue: tracked }
 
-  gh(["issue", "close", String(issue.number), "--repo", repo, "--comment", comment])
-  console.log(`Closed #${issue.number}: ${issue.title}`)
+  const open = labeled.find((issue) => issue.state === "OPEN")
+  return open ? { action: "edit", issue: open } : { action: "create" }
 }
 
 function ensureLabel() {
@@ -83,7 +93,7 @@ function issueBody() {
     "",
     `- Current base: \`${result.base}\``,
     `- Selected: \`${selected}\``,
-    `- Qualifying pair: ${pairText(result.pair)}`,
+    result.pair ? `- Qualifying pair: ${pairText(result.pair)}` : "- Reason: the latest release is more than 3 days old.",
     "",
     "Newer releases:",
     candidates,
@@ -99,22 +109,12 @@ function issueBody() {
 }
 
 const issues = JSON.parse(
-  gh(["issue", "list", "--repo", repo, "--state", "all", "--limit", "100", "--json", "number,title,state,labels,url"]),
+  gh(["issue", "list", "--repo", repo, "--label", LABEL, "--state", "all", "--limit", "100", "--json", "number,title,state,labels,url"]),
 )
 
-const labeled = issues.filter(hasLabel)
-const tracked = labeled.filter((issue) => mentionsTag(issue.title, selected))
-const openOthers = labeled.filter((issue) => issue.state === "OPEN" && !mentionsTag(issue.title, selected))
-
-for (const issue of openOthers) {
-  const reason = tracked.length
-    ? `Superseded by the selected stable candidate \`${selected}\`, which is already tracked in #${tracked[0].number}. Closing this older tracking issue.`
-    : `Superseded by the newer stable candidate \`${selected}\` selected by the 3-day release-gap rule. Closing this older tracking issue; a new issue will be opened for \`${selected}\`.`
-  closeIssue(issue, reason)
-}
-
-if (tracked.length) {
-  console.log(`Already tracked by #${tracked[0].number} (${tracked[0].state}): ${tracked[0].title}`)
+const { action, issue } = plan(issues, selected)
+if (action === "skip") {
+  console.log(`Already tracked by #${issue.number} (${issue.state}): ${issue.title}`)
   process.exit(0)
 }
 
@@ -122,8 +122,14 @@ const title = `[opencodez] Stable release candidate: ${selected}`
 const body = issueBody()
 
 if (dryRun) {
-  console.log(`Would create issue: ${title}`)
+  console.log(action === "edit" ? `Would update #${issue.number}: ${title}` : `Would create issue: ${title}`)
   console.log(body)
+  process.exit(0)
+}
+
+if (action === "edit") {
+  gh(["issue", "edit", String(issue.number), "--repo", repo, "--title", title, "--body-file", "-"], body)
+  console.log(`Updated #${issue.number}: ${title}`)
   process.exit(0)
 }
 
