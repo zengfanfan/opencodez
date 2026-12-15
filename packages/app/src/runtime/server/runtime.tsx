@@ -83,6 +83,7 @@ export const { use: useGlobal, provider: GlobalProvider } = createSimpleContext(
                 notificationCoordinator,
                 sessionPreferences,
                 models,
+                () => serverHealth.verifyIdentity(effect.key),
               ),
               dispose,
             }),
@@ -95,7 +96,10 @@ export const { use: useGlobal, provider: GlobalProvider } = createSimpleContext(
 
     const serverHealth = useServerHealth(
       () => server.list,
-      (probe) => dispatch({ type: "health.reported", key: probe.key, auth: probe.auth, result: probe.result }),
+      (probe) => {
+        dispatch({ type: "health.reported", key: probe.key, auth: probe.auth, result: probe.result })
+        if (probe.result.type === "healthy") selectServerCtx(untrack(controllers), probe.key)?.sdk.connection.wake?.()
+      },
     )
 
     // Runs during updates, so listed servers have a controller before anything reads them, including on first render.
@@ -125,6 +129,7 @@ export const { use: useGlobal, provider: GlobalProvider } = createSimpleContext(
       servers: {
         list: () => server.list,
         health: serverHealth.status,
+        nextPoll: serverHealth.nextPoll,
         retry: serverHealth.retry,
       },
       models,
@@ -224,13 +229,14 @@ function createServerController(
   notificationCoordinator: ReturnType<typeof createNotificationCoordinator>,
   sessionPreferences: ReturnType<typeof createSessionPreferences>,
   models: ReturnType<typeof createGlobalModels>,
+  onStreamUnauthorized: () => void,
 ) {
   const language = useLanguage()
   const settings = useSettings()
   const tabs = useTabs()
   const currentRoute = useCurrentRoute()
   const connKey = ServerConnection.key(conn)
-  const sdk = createServerSdkContext(conn, scope)
+  const sdk = createServerSdkContext(conn, scope, onStreamUnauthorized)
 
   const source = createData({
     api: () => sdk.api,

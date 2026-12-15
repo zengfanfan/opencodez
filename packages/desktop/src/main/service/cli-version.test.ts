@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { keptStages, serviceVersion, shouldRetryEnsure } from "./cli-version"
+import { keptStages, parseServicePort, serviceVersion, shouldRetryEnsure } from "./cli-version"
 
 describe("cli-version", () => {
   test.each([
@@ -30,4 +30,9 @@ describe("cli-version", () => {
   ])("shouldRetryEnsure($version, $message) -> $expected", (input) => {
     expect(shouldRetryEnsure(input.version, input.message)).toBe(input.expected)
   })
+})
+
+test("only a concrete TCP port from the CLI can pin the desktop service", () => {
+  expect(parseServicePort("3084\r\n")).toBe(3084)
+  for (const invalid of ["", "0", "port 3084", "0x0c0c", "65536"]) expect(() => parseServicePort(invalid)).toThrow()
 })

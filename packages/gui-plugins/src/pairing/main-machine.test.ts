@@ -5,7 +5,6 @@ import {
   selectBlocker,
   SERVICE_READ_TIMEOUT_MS,
   SERVICE_SET_TIMEOUT_MS,
-  SERVICE_START_TIMEOUT_MS,
   transitionPairingMain,
   type PairingMainEffect,
   type PairingMainEvent,
@@ -67,26 +66,19 @@ describe("pairing service queue", () => {
       { type: "service.requested", waiter: 1, request: { kind: "set-remote", enabled: true } },
       { type: "service.requested", waiter: 2, request: { kind: "get-remote" } },
       { type: "service.succeeded", attempt: 1, stdout: "" },
-      { type: "service.succeeded", attempt: 2, stdout: "" },
-      { type: "service.succeeded", attempt: 3, stdout: "true" },
+      { type: "service.succeeded", attempt: 2, stdout: "true" },
     ])
 
-    expect(execs(result.effects)).toEqual(["set remote true", "start", "get remote"])
+    expect(execs(result.effects)).toEqual(["set remote true --restart", "get remote"])
     expect(result.effects).toContainEqual({
       type: "service.exec",
       attempt: 1,
-      args: ["set", "remote", "true"],
+      args: ["set", "remote", "true", "--restart"],
       timeoutMs: SERVICE_SET_TIMEOUT_MS,
     })
     expect(result.effects).toContainEqual({
       type: "service.exec",
       attempt: 2,
-      args: ["start"],
-      timeoutMs: SERVICE_START_TIMEOUT_MS,
-    })
-    expect(result.effects).toContainEqual({
-      type: "service.exec",
-      attempt: 3,
       args: ["get", "remote"],
       timeoutMs: SERVICE_READ_TIMEOUT_MS,
     })
@@ -121,12 +113,6 @@ describe("pairing service queue", () => {
       expect(next.effects[0]).toMatchObject({ type: "waiter.reject", waiter: 1 })
       expect(execs(next.effects)).toEqual(["get remote"])
     })
-
-    // The `start` step fails the same way.
-    const starting = transitionPairingMain(queued.state, { type: "service.succeeded", attempt: 1, stdout: "" }).state
-    const next = transitionPairingMain(starting, { type: "service.failed", attempt: 2, message: "boom" })
-    expect(next.effects[0]).toEqual({ type: "waiter.reject", waiter: 1, message: "boom" })
-    expect(execs(next.effects)).toEqual(["get remote"])
   })
 
   test("a read whose caller went away stops, a change goes on", () => {
@@ -143,7 +129,7 @@ describe("pairing service queue", () => {
     expect(active.effects).toEqual([
       { type: "service.abort", attempt: 1 },
       { type: "waiter.reject", waiter: 1, message: "Aborted" },
-      { type: "service.exec", attempt: 2, args: ["set", "remote", "true"], timeoutMs: SERVICE_SET_TIMEOUT_MS },
+      { type: "service.exec", attempt: 2, args: ["set", "remote", "true", "--restart"], timeoutMs: SERVICE_SET_TIMEOUT_MS },
     ])
 
     expect(transitionPairingMain(active.state, { type: "waiter.cancelled", waiter: 3 }).state).toBe(active.state)

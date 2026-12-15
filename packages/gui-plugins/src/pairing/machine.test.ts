@@ -66,16 +66,15 @@ const failReads = (state: PairingState, setting: "remote" | "screen" = "remote")
 
 // Main generation 1 is active and the server is listed; the first reads are attempt 1 (remote access) and 2 (display).
 const started = replay([
-  { type: "server.changed", available: true },
+  { type: "server.changed", available: true, local: "http://127.0.0.1:3084" },
   { type: "main.changed", main: { status: "active", generation: 1 } },
 ]).state
 
-const setRemote = (attempt: number, enabled: boolean, restart: boolean): PairingEffect => ({
+const setRemote = (attempt: number, enabled: boolean): PairingEffect => ({
   type: "set-remote",
   generation: 1,
   attempt,
   enabled,
-  restart,
   timeoutMs: REMOTE_CHANGE_TIMEOUT_MS,
 })
 
@@ -103,11 +102,45 @@ const setScreen = (generation: number, attempt: number, enabled: boolean): Pairi
 })
 
 describe("transitionPairing", () => {
+  test("explicit local and LAN pairing never switch to an enabled internet tunnel", () => {
+    for (const target of ["local", { lan: "https://workstation.local:8443" }] as const) {
+      const { state, effects } = replay(
+        [
+          { type: "dialog.opened", target },
+          { type: "read.succeeded", attempt: 1, enabled: true },
+          { type: "code.loaded", attempt: 3, code: "sample", expiresIn: 60, now: 0 },
+        ],
+        started,
+      )
+      const expected = target === "local" ? "http://127.0.0.1:3084" : target.lan
+      expect(dialogUrl(state.dialog)).toBe(expected + "/auth/connect/sample")
+      expect(viewDialog(state.dialog)).toMatchObject({
+        qr: target === "local" ? undefined : JSON.stringify({ code: "sample", urls: [expected] }),
+      })
+      expect(effects.map((e) => e.type)).not.toContain("poll-tunnel")
+      expect(effects.map((e) => e.type)).not.toContain("set-remote")
+    }
+  })
+
+  test("insecure LAN origins and disabled internet pairing never fall back to a local code", () => {
+    for (const target of ["internet", { lan: "http://192.168.1.5" }, { lan: "https://host/name" }] as const) {
+      const result = replay(
+        [
+          { type: "read.succeeded", attempt: 1, enabled: false },
+          { type: "dialog.opened", target },
+        ],
+        started,
+      )
+      expect(result.state.dialog.status).toBe("unavailable")
+      expect(result.effects.map((e) => e.type)).not.toContain("fetch-code")
+    }
+  })
+
   test("starting reads both settings through the active generation", () => {
     expect(started.remote).toEqual({ status: "loading", generation: 1, attempt: 1, step: "reading", failures: 0 })
     expect(started.screen).toEqual({ status: "loading", generation: 1, attempt: 2, step: "reading", failures: 0 })
     expect(
-      step(replay([{ type: "server.changed", available: true }]).state, {
+      step(replay([{ type: "server.changed", available: true, local: "http://127.0.0.1:3084" }]).state, {
         type: "main.changed",
         main: { status: "active", generation: 1 },
       }).effects,
@@ -117,31 +150,23 @@ describe("transitionPairing", () => {
     ])
   })
 
-  test("main going inactive while the dialog turns remote access on shows unavailable, not an endless spinner", () => {
-    const turning = replay([{ type: "dialog.opened" }, { type: "read.succeeded", attempt: 1, enabled: false }], started)
+  test("opening with remote access off offers a local link without enabling a tunnel", () => {
+    const local = replay([{ type: "dialog.opened" }, { type: "read.succeeded", attempt: 1, enabled: false }], started)
 
-    expect(turning.effects).toContainEqual(setRemote(3, true, false))
-    expect(viewDialog(turning.state.dialog)).toEqual({ kind: "loading", setup: true })
-
-    const inactive = step(turning.state, { type: "main.changed", main: { status: "inactive" } })
-
-    expect(inactive.effects).toEqual([
-      { type: "abort", attempt: 3 },
-      { type: "abort", attempt: 2 },
+    expect(local.effects).toEqual([
+      { type: "open-dialog" },
+      { type: "abort", attempt: 1 },
+      { type: "fetch-code", attempt: 3, timeoutMs: CODE_TIMEOUT_MS },
     ])
-    expect(viewDialog(inactive.state.dialog)).toEqual({ kind: "unavailable" })
-    expect(viewPairingPage(inactive.state)).toMatchObject({ unavailable: true, pairDisabled: true, mainActive: false })
 
-    // Main coming back reads the setting again and sets up pairing.
-    const back = replay(
-      [
-        { type: "main.changed", main: { status: "active", generation: 2 } },
-        { type: "read.succeeded", attempt: 4, enabled: true },
-      ],
-      inactive.state,
-    )
+    const loaded = step(local.state, { type: "code.loaded", attempt: 3, code: "abc", expiresIn: 60, now: 0 })
 
-    expect(back.state.dialog).toEqual({ status: "tunnel", attempt: 6, step: "polling", retries: 0 })
+    expect(viewDialog(loaded.state.dialog)).toMatchObject({
+      kind: "ready",
+      url: "http://127.0.0.1:3084/auth/connect/abc",
+      qr: undefined,
+    })
+    expect(step(loaded.state, { type: "dialog.closed" }).effects).toEqual([])
   })
 
   test("a failed read tries again three times with backoff, as the query's default retries did", () => {
@@ -227,7 +252,7 @@ describe("transitionPairing", () => {
 
     const toggled = step(failed, { type: "toggled", enabled: true })
 
-    expect(toggled.effects).toEqual([setRemote(failed.issued + 1, true, false)])
+    expect(toggled.effects).toEqual([setRemote(failed.issued + 1, true)])
     expect(viewPairingPage(toggled.state)).toMatchObject({ remoteError: false, remoteChecked: true })
 
     const on = step(toggled.state, { type: "change.succeeded", attempt: failed.issued + 1 }).state
@@ -269,7 +294,7 @@ describe("transitionPairing", () => {
     expect(dialogUrl(failed.dialog)).toBeUndefined()
   })
 
-  test("a failed switch change does not open the dialog into a failure: opening tries again", () => {
+  test("opening after a failed switch change never repeats the write", () => {
     const failed = replay(
       [
         { type: "read.succeeded", attempt: 1, enabled: false },
@@ -283,16 +308,14 @@ describe("transitionPairing", () => {
 
     const opened = step(failed, { type: "dialog.opened" })
 
-    expect(opened.effects).toEqual([{ type: "open-dialog" }, setRemote(4, true, false)])
-    expect(viewDialog(opened.state.dialog)).toEqual({ kind: "loading", setup: true })
-
-    const on = step(opened.state, { type: "change.succeeded", attempt: 4 }).state
-
-    expect(viewPairingPage(on).remoteError).toBe(false)
-    expect(on.dialog).toEqual({ status: "tunnel", attempt: 5, step: "polling", retries: 0 })
+    expect(opened.effects).toEqual([{ type: "open-dialog" }])
+    expect(viewDialog(opened.state.dialog)).toEqual({ kind: "failed" })
+    expect(step(opened.state, { type: "retry" }).effects).toEqual([
+      { type: "read-remote", generation: 1, attempt: 4, timeoutMs: REMOTE_READ_TIMEOUT_MS },
+    ])
   })
 
-  test("Try again after the tunnel never connected restarts the service and polls afresh", () => {
+  test("Try again after a tunnel timeout polls without restarting the service", () => {
     const exhausted = Array.from({ length: TUNNEL_RETRIES * 2 + 1 }).reduce<PairingState>((state) => {
       const dialog = state.dialog
 
@@ -321,17 +344,11 @@ describe("transitionPairing", () => {
 
     const retry = step(exhausted, { type: "retry" })
 
-    expect(retry.effects).toEqual([setRemote(exhausted.issued + 1, true, true)])
-    // The old tunnel failure no longer shows while the service restarts.
-    expect(viewDialog(retry.state.dialog)).toEqual({ kind: "loading", setup: true })
-
-    // A second click on the gone button changes nothing.
+    expect(retry.effects).toEqual([
+      { type: "poll-tunnel", attempt: exhausted.issued + 1, timeoutMs: TUNNEL_TIMEOUT_MS },
+    ])
+    expect(retry.state.dialog).toMatchObject({ status: "tunnel", step: "polling", retries: 0 })
     expect(step(retry.state, { type: "retry" }).state).toBe(retry.state)
-
-    const restarted = step(retry.state, { type: "change.succeeded", attempt: exhausted.issued + 1 })
-
-    expect(restarted.state.dialog).toMatchObject({ status: "tunnel", step: "polling", retries: 0 })
-    expect(viewDialog(restarted.state.dialog)).toEqual({ kind: "loading", setup: true })
   })
 
   test("Pair device during the first read waits for it instead of changing the setting alongside", () => {
@@ -348,7 +365,10 @@ describe("transitionPairing", () => {
 
     const off = step(opened.state, { type: "read.succeeded", attempt: 1, enabled: false })
 
-    expect(off.effects).toEqual([{ type: "abort", attempt: 1 }, setRemote(3, true, false)])
+    expect(off.effects).toEqual([
+      { type: "abort", attempt: 1 },
+      { type: "fetch-code", attempt: 3, timeoutMs: CODE_TIMEOUT_MS },
+    ])
     expect(step(off.state, { type: "dialog.opened" }).state).toBe(off.state)
   })
 
@@ -411,7 +431,7 @@ describe("transitionPairing", () => {
     expect(step(started, { type: "main.changed", main: { status: "active", generation: 1 } }).state).toBe(started)
   })
 
-  test("closing the dialog ends its requests; the setting keeps changing", () => {
+  test("closing the dialog ends its requests; the setting stays off", () => {
     const turning = replay(
       [{ type: "dialog.opened" }, { type: "read.succeeded", attempt: 1, enabled: false }],
       started,
@@ -420,7 +440,7 @@ describe("transitionPairing", () => {
     const closed = step(turning, { type: "dialog.closed" }).state
 
     expect(closed.dialog).toEqual({ status: "closed" })
-    expect(closed.remote).toMatchObject({ status: "changing", enabled: true })
+    expect(closed.remote).toMatchObject({ status: "ready", enabled: false })
     expect(step(polling, { type: "dialog.closed" }).effects).toEqual([{ type: "abort", attempt: 3 }])
   })
 
@@ -433,7 +453,7 @@ describe("transitionPairing", () => {
       started,
     )
 
-    expect(off.effects).toContainEqual(setRemote(3, false, false))
+    expect(off.effects).toContainEqual(setRemote(3, false))
     expect(viewPairingPage(off.state)).toMatchObject({ pairDisabled: true, remoteChecked: false, remoteDisabled: true })
     expect(step(off.state, { type: "toggled", enabled: true }).state).toBe(off.state)
   })

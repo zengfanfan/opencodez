@@ -2,10 +2,7 @@
 export const SERVICE_READ_TIMEOUT_MS = 20_000
 
 /** `opencode service set remote`, which creates the tunnel the first time it turns on. */
-export const SERVICE_SET_TIMEOUT_MS = 180_000
-
-/** `opencode service start`, after a change. */
-export const SERVICE_START_TIMEOUT_MS = 60_000
+export const SERVICE_SET_TIMEOUT_MS = 240_000
 
 /** The display sleep blocker main holds, if any. The OS can drop a held one; `started` reports what it still holds. */
 export type BlockerState = { readonly status: "released" } | { readonly status: "held"; readonly id: number }
@@ -19,9 +16,7 @@ export type ServiceRequest =
 export type ActiveServiceJob = {
   readonly attempt: number
   readonly waiter: number
-  readonly job:
-    | { readonly kind: "get-remote" }
-    | { readonly kind: "set-remote"; readonly enabled: boolean; readonly step: "setting" | "starting" }
+  readonly job: ServiceRequest
 }
 
 export type PendingServiceJob = {
@@ -156,21 +151,10 @@ export function transitionPairingMain(state: PairingMainState, event: PairingMai
       { type: "waiter.resolve", waiter: active.waiter, value: event.stdout === "true" },
     ])
 
-  if (active.job.step === "starting")
-    return advance({ ...state, active: undefined }, [
-      { type: "waiter.resolve", waiter: active.waiter, value: undefined },
-    ])
-  const attempt = state.issued + 1
-
-  // Changing the setting stops the service; starting it brings it back, with the tunnel when remote access is on.
-  return {
-    state: {
-      ...state,
-      issued: attempt,
-      active: { attempt, waiter: active.waiter, job: { ...active.job, step: "starting" } },
-    },
-    effects: [{ type: "service.exec", attempt, args: ["start"], timeoutMs: SERVICE_START_TIMEOUT_MS }],
-  }
+  // The CLI applies the change and restores the old configuration if restarting fails.
+  return advance({ ...state, active: undefined }, [
+    { type: "waiter.resolve", waiter: active.waiter, value: undefined },
+  ])
 }
 
 /** The display sleep blocker the state holds, which the OS may have dropped since. */
@@ -219,7 +203,7 @@ function advance(
       active: {
         attempt,
         waiter: head.waiter,
-        job: { kind: "set-remote", enabled: head.request.enabled, step: "setting" },
+        job: head.request,
       },
     },
     effects: [
@@ -227,7 +211,7 @@ function advance(
       {
         type: "service.exec",
         attempt,
-        args: ["set", "remote", String(head.request.enabled)],
+        args: ["set", "remote", String(head.request.enabled), "--restart"],
         timeoutMs: SERVICE_SET_TIMEOUT_MS,
       },
     ],

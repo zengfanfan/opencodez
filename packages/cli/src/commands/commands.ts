@@ -523,6 +523,7 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
             value: Argument.String("value").pipe(
               Argument.withDescription("Setting value or environment variable name"),
             ),
+            restart: Flag.Boolean("restart").pipe(Flag.withDefault(false), Flag.withHidden),
             nestedValue: Argument.String("env-value").pipe(
               Argument.withDescription("Environment variable value"),
               Argument.optional,

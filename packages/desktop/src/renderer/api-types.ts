@@ -77,6 +77,7 @@ export type ElectronAPI = {
   claimTaskbarBadgeMount(signal?: AbortSignal): Promise<number>
   setTitlebar(theme: TitlebarTheme): Promise<void>
   setTrafficLightsPosition(position: { x: number; y: number }): Promise<void>
+  menuRouteChanged(path: string): void
   runDesktopMenuAction(action: DesktopMenuAction): Promise<void>
   setBackgroundColor(color: string): Promise<void>
   exportDebugLogs(): Promise<string>

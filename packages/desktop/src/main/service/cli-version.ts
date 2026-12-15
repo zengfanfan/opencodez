@@ -7,6 +7,13 @@ export function parseCliVersion(output: string) {
   return version
 }
 
+// A failed or malformed CLI lookup must never be interpreted as ephemeral port 0.
+export function parseServicePort(output: string) {
+  const port = output.trim()
+  if (!/^[1-9]\d{0,4}$/.test(port) || Number(port) > 65535) throw new Error("Invalid CLI service port")
+  return Number(port)
+}
+
 export function serviceVersion(input: {
   readonly channel: "local" | "dev" | "beta" | "prod"
   readonly isolated?: boolean

@@ -134,6 +134,15 @@ export async function checkServerHealth(
 
     if (signal?.aborted) return unreachable
 
+    // Proxies can return a plain HTTP error instead of a typed protocol response.
+    const failure = current.error
+    if (failure instanceof ClientError && failure.reason === "UnexpectedStatus") {
+      const cause = failure.cause
+      if (cause && typeof cause === "object" && "status" in cause) {
+        if (cause.status === 403) return { type: "unreachable", forbidden: true }
+        if (cause.status === 401) return { type: "unauthorized" }
+      }
+    }
     if (isUnauthorizedError(current.error)) return { type: "unauthorized" }
 
     return next(count, retryable(current.error, signal))
@@ -174,6 +183,7 @@ export function createServerHealth(
 ) {
   const [machine, setMachine] = createSignal(createServerHealthState())
   const [status, setStatus] = createStore<Record<ServerConnection.Key, ServerHealth | undefined>>({})
+  const [nextPoll, setNextPoll] = createSignal(0)
   let timer: ReturnType<typeof setInterval> | undefined
 
   const dispatch = (event: ServerHealthEvent) =>
@@ -190,6 +200,9 @@ export function createServerHealth(
           const settled = (answer: ServerProbeResult) =>
             dispatch({ type: "probe.settled", key: effect.key, attempt: effect.attempt, result: answer })
 
+          // Manual recovery must not replay a recently cached failure.
+          if (event.type === "retry.requested" || event.type === "stream.unauthorized")
+            healthCache.delete(endpointCredentials(effect.http))
           void Promise.try(() => check(effect.http)).then(settled, () => settled(unreachable))
 
           return
@@ -200,10 +213,12 @@ export function createServerHealth(
         if (effect.type === "waiters.resolve") return effect.resolvers.forEach((resolve) => resolve())
 
         clearInterval(timer)
-        timer =
-          effect.type === "timer.start"
-            ? setInterval(() => dispatch({ type: "poll.due" }), effect.intervalMs)
-            : undefined
+        if (effect.type === "timer.stop") return setNextPoll(0)
+        setNextPoll(Date.now() + effect.intervalMs)
+        timer = setInterval(() => {
+          setNextPoll(Date.now() + effect.intervalMs)
+          dispatch({ type: "poll.due" })
+        }, effect.intervalMs)
       })
     })
 
@@ -219,6 +234,8 @@ export function createServerHealth(
 
   return {
     status,
+    nextPoll,
+    verifyIdentity: (key: ServerConnection.Key) => dispatch({ type: "stream.unauthorized", key }),
     /** Probes every server now instead of at the next poll; resolves when each has answered or left the list. */
     retry: () => new Promise<void>((resolve) => dispatch({ type: "retry.requested", resolve })),
   }

@@ -1,3 +1,4 @@
+import { IncomingMessage } from "node:http"
 import { ServerAuth } from "../auth"
 import { UnauthorizedError } from "@opencode/protocol/errors"
 import { Authorization } from "@opencode/protocol/middleware/authorization"
@@ -56,9 +57,36 @@ export function unauthorizedResponse(request: HttpServerRequest.HttpServerReques
   )
 }
 
+// Route middleware can wrap a request, but the underlying HTTP transport stays the same.
+const leases = new WeakMap<object, (source: unknown) => boolean>()
+export function browserLease(request: HttpServerRequest.HttpServerRequest) {
+  return request.source instanceof IncomingMessage ? leases.get(request.source) : undefined
+}
+
 export function authorizedRequest(request: HttpServerRequest.HttpServerRequest, config: ServerAuth.Info) {
   return credentialFromRequest(request).pipe(
-    Effect.map((credential) => ServerAuth.authorized(credential, config) || authorizedSessionCookie(request, config)),
+    Effect.map((credential) => {
+      const basic = ServerAuth.authorized(credential, config)
+      if (!basic && !authorizedSessionCookie(request, config)) return false
+      const token = basic
+        ? Redacted.value(credential.password)
+        : request.cookies[ServerAuth.sessionCookieName(request.headers.host)]
+      const devices = config.devices
+      const source = request.source
+      if (!devices || !token || !(source instanceof IncomingMessage) || !ServerAuth.verifySession(token, config))
+        return true
+      if (leases.has(source)) return true
+      const attach = (next: unknown) => {
+        if (!(next instanceof IncomingMessage) || !ServerAuth.verifySession(token, config)) return false
+        const socket = next.socket
+        const release = devices.track(token, () => socket.destroy())
+        socket.once("close", release)
+        return true
+      }
+      leases.set(source, attach)
+      if (request.url.split("?")[0] === "/api/event" || request.headers.upgrade === "websocket") return attach(source)
+      return true
+    }),
   )
 }
 

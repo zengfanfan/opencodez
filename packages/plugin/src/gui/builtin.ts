@@ -414,6 +414,58 @@ export interface Lifecycle {
 
 /** The main context as the desktop host builds it for every plugin, with the members only built-ins use. */
 export interface BuiltinMainContext extends MainContext {
+  /**
+   * Local device management, available only to built-in main plugins. The host retains the service credential.
+   * Use devices and revoke for authorizations, lan and setLan for the separate HTTPS listener.
+   */
+  readonly browserAccess?: {
+    /** Opens the current local conversation with a single-use sign-in ticket in the default browser. */
+    open(): Promise<void>
+    /** Lists browser authorizations without exposing their credentials. */
+    devices(): Promise<{
+      /** Individual unexpired authorizations. */
+      devices: {
+        /** Opaque identifier accepted by revoke. */
+        id: string
+        /** Display name of the browser. */
+        browser: string
+        /** Last activity in milliseconds since the Unix epoch. */
+        lastUsed: number
+        /** Expiry in milliseconds since the Unix epoch. */
+        expires: number
+      }[]
+    }>
+    /**
+     * Disconnects a browser and invalidates its authorization.
+     * @param id - A device identifier or "all" for every browser.
+     */
+    revoke(id: string): Promise<void>
+    /** Reads the current HTTPS listener. */
+    lan(): Promise<{
+      /** HTTPS origin, or null while disabled. */
+      origin: string | null
+    }>
+    /**
+     * Changes the local network listener without changing the loopback address.
+     * @param input - A certificate configuration or an explicit request to stop listening.
+     */
+    setLan(input: {
+      /** Hostname covered by the certificate. */
+      hostname: string
+      /** Port for HTTPS connections. */
+      port: number
+      /** Path to the certificate chain. */
+      cert: string
+      /** Path to the private key file. */
+      key: string
+    } | {
+      /** Stop serving local network requests. */
+      enabled: false
+    }): Promise<{
+      /** HTTPS origin after the change, or null while disabled. */
+      origin: string | null
+    }>
+  }
   /** Synchronous storage whose stores may import older homes. */
   readonly storage: BuiltinMainStorage
   /** Restarts the app, keeping this plugin through a handoff. */

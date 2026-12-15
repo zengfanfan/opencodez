@@ -288,6 +288,13 @@ export const DESKTOP_NATIVE_ENGLISH = {
   "desktop.menu.reportBug": "Report a Bug",
   "desktop.menu.ariaLabel": "OpenCode menu",
 
+  "desktop.menu.openBrowser": "Open in Browser",
+  "desktop.browser.confirm": "Allow this browser to access OpenCode?",
+  "desktop.browser.detail":
+    "{{browser}} at {{origin}}\n\nOnly approve if the code in your browser matches {{code}}. This browser will be able to access your projects and run commands on this computer.",
+  "desktop.browser.deny": "Deny",
+  "desktop.browser.allow": "Allow access",
+  "desktop.browser.failed": "Could not open OpenCode in your browser. Check the local service and try again.",
   "desktop.cli.installed.title": "CLI Installed",
   "desktop.cli.installed.message": "CLI installed to {{path}}\n\nRestart your terminal to use the 'opencode' command.",
   "desktop.cli.failed.title": "Installation Failed",

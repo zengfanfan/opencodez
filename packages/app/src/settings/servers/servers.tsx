@@ -1,3 +1,4 @@
+import { BrowserLogout } from "@/servers/connect/desktop-approval"
 import { Button } from "@opencode/ui/button"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { createMemo, For, Show, type Component } from "solid-js"
@@ -96,6 +97,7 @@ function SettingsServersHeader(props: { title: string; onAddServer: () => void }
           <span class="text-11-regular text-v2-text-text-muted">{language.t("settings.servers.description")}</span>
         </div>
         <div class="settings-tab-header-actions">
+          <BrowserLogout />
           <AddServerMenu onAddServer={props.onAddServer} />
         </div>
       </div>

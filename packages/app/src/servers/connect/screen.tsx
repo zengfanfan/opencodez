@@ -1,4 +1,6 @@
-import { lazy, Show, Suspense, type Component, type ComponentProps } from "solid-js"
+import { usePlatform } from "@/runtime/platform/platform"
+import { DesktopApproval } from "./desktop-approval"
+import { createSignal, lazy, Show, Suspense, type Component, type ComponentProps } from "solid-js"
 import { Button } from "@opencode/ui/button"
 import { TextInput } from "@opencode/ui/text-input"
 import { Wordmark } from "@opencode/ui/wordmark"
@@ -13,12 +15,26 @@ export function ConnectServerScreen(props: { url?: string } = {}) {
   // Read once: the screen leaves when the server it signs in to answers, so its address does not change while it shows.
   const form = createServerConnectController({ surface: "screen", target: { kind: "connect", url: props.url } })
 
-  return <ConnectServerForm form={form} scanner={PairingScanner} />
+  const platform = usePlatform()
+  const [other, setOther] = createSignal(false)
+  const local = platform.browserAccess && props.url === location.origin
+
+  return (
+    <Show
+      when={local && !other()}
+      fallback={
+        <ConnectServerForm form={form} scanner={PairingScanner} onDesktop={local ? () => setOther(false) : undefined} />
+      }
+    >
+      <DesktopApproval onOther={() => setOther(true)} />
+    </Show>
+  )
 }
 
 export function ConnectServerForm(props: {
   form: ReturnType<typeof createServerConnectController>
   scanner: Component<ComponentProps<typeof PairingScanner>>
+  onDesktop?: () => void
 }) {
   const language = useLanguage()
 
@@ -146,6 +162,11 @@ export function ConnectServerForm(props: {
             </Button>
           </Show>
           <Show when={view().cameraHint}>{(hint) => <p>{hint()}</p>}</Show>
+          <Show when={props.onDesktop}>
+            <Button variant="neutral" onClick={() => props.onDesktop?.()}>
+              {language.t("server.browser.request")}
+            </Button>
+          </Show>
           <ConnectMethodSwitch
             method={view().draft.method}
             disabled={view().disabled}

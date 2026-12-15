@@ -12,6 +12,7 @@ import {
   type TabSeed,
 } from "../utils/app"
 import { mockServers, type MockServerConfig } from "../utils/mock-server"
+import { mockWorkspace, openSession, openSettings } from "../utils/workspace"
 import { expectSessionTitle } from "../utils/waits"
 
 const directoryA = "C:/server-a"
@@ -525,4 +526,87 @@ test("deleting a session's tab in the customized sidebar removes it from the lis
   await expectSessionTitle(page, second.title)
   // The session the app had loaded must not come back as a recent row, which would open a missing session.
   await expect(sidebar.getByText(first.title)).toHaveCount(0)
+})
+
+test("browser approval restores the requested session and clears the pairing marker", async ({ page, baseURL }) => {
+  test.skip(baseURL !== SERVER, "Browser approval requires a same-origin web server")
+  const access = { authenticated: false, granted: false }
+  const workspace = await mockWorkspace(page, { name: "Browser approval", browserLogin: access })
+  const target = sessionHref(workspace.sessions[0].id)
+  await page.goto(target)
+  await page.getByRole("button", { name: "Request desktop approval" }).click()
+  await expect(page.getByText("012345", { exact: true })).toBeVisible()
+  access.granted = true
+  await expectSessionTitle(page, "Browser approval")
+  await expect(page).toHaveURL(target)
+  await expect(page.getByText("Connected. You can close the pairing window in the desktop app.")).toHaveCount(0)
+})
+
+test("browser ticket opens the requested session without retaining the ticket", async ({ page, baseURL }) => {
+  test.skip(baseURL !== SERVER, "Ticket exchange requires a same-origin web server")
+  const access = { authenticated: false, ticket: "one-time" }
+  const workspace = await mockWorkspace(page, { name: "Browser ticket", browserLogin: access })
+  const target = sessionHref(workspace.sessions[0].id)
+  await page.goto(target + "#oc-ticket=one-time")
+  await expectSessionTitle(page, "Browser ticket")
+  await expect(page.getByText("Connected. You can close the pairing window in the desktop app.")).toHaveCount(0)
+  await expect(page).toHaveURL(target)
+  expect(access.ticket).toBeUndefined()
+})
+
+test("browser recovery sends the saved draft and receives completion after a server restart", async ({ page }) => {
+  const access = { authenticated: true, offline: false }
+  const prompts: Parameters<NonNullable<MockServerConfig["onPrompt"]>>[0]["body"]["text"][] = []
+  const { editor, push, session, directory } = await openSession(page, {
+    name: "Browser recovery",
+    browserLogin: access,
+    onPrompt: ({ body }) => void prompts.push(body.text),
+  })
+  await editor.fill("Keep this draft")
+  access.offline = true
+  const notice = page.getByText("Connection interrupted. Reconnecting…")
+  await expect(notice).toBeVisible({ timeout: 30000 })
+  await editor.press("Enter")
+  await expect(editor).toHaveText("Keep this draft")
+  expect(prompts).toHaveLength(0)
+  access.offline = false
+  await page.getByRole("button", { name: "Try again", exact: true }).click()
+  await expect(notice).toBeHidden()
+  await expect(editor).toHaveText("Keep this draft")
+  await editor.press("Enter")
+  await expect.poll(() => prompts).toEqual(["Keep this draft"])
+  const stop = page.getByRole("button", { name: "Stop", exact: true })
+  const run = { location: { directory }, data: { sessionID: session.id } }
+  await push([
+    {
+      ...run,
+      id: "evt_after_restart_start",
+      created: T0 + 1,
+      type: "session.execution.started",
+      durable: { aggregateID: session.id, seq: 1, version: 1 },
+    },
+  ])
+  await expect(stop).toBeVisible()
+  await push([
+    {
+      ...run,
+      id: "evt_after_restart_done",
+      created: T0 + 2,
+      type: "session.execution.succeeded",
+      durable: { aggregateID: session.id, seq: 2, version: 1 },
+    },
+  ])
+  await expect(stop).toBeHidden()
+})
+
+test("browser logout returns to approval and keeps other login methods available", async ({ page, baseURL }) => {
+  test.skip(baseURL !== SERVER, "Browser sign-out requires a same-origin web server")
+  const access = { authenticated: true }
+  const { settings } = await openSettings(page, { name: "Browser logout", browserLogin: access })
+  await settings.getByRole("tab", { name: "Server", exact: true }).click()
+  await settings.getByRole("button", { name: "Sign out of this browser" }).click()
+  await expect(page.getByRole("button", { name: "Request desktop approval" })).toBeEnabled()
+  expect(access.authenticated).toBe(false)
+  await page.getByRole("button", { name: "Use a pairing link, QR code or password" }).click()
+  await expect(page.getByLabel("Pairing link", { exact: true })).toBeEditable()
 })

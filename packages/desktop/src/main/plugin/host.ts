@@ -1,4 +1,5 @@
 import { app, BrowserWindow } from "electron"
+import { browserManagement } from "../service/browser-access"
 import { builtins } from "@opencode/gui-plugins/main"
 import {
   pluginIdAvailable,
@@ -816,6 +817,7 @@ export function createHost(input: {
 
     // Every plugin's context has the members only built-ins use, which `builtinMainContext` reads.
     const context: BuiltinMainContext = {
+      browserAccess: builtin && !loaded.client ? browserManagement(signal, getLastFocusedWindow) : undefined,
       id,
       options: loaded.options ?? {},
       get client() {

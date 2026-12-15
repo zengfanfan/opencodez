@@ -145,6 +145,7 @@ export const Info = Schema.Struct({
   url: Schema.String,
   pid: Schema.Int.check(Schema.isGreaterThan(0)),
   password: Schema.optional(Schema.String),
+  browserToken: Schema.optional(Schema.String),
 })
 
 const decode = Schema.decodeUnknownEffect(Schema.fromJsonString(Info))

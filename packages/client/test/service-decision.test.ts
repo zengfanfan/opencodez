@@ -12,6 +12,17 @@ function service(input: Pick<LocalService, "state" | "compatible" | "version">) 
   } satisfies LocalService
 }
 
+test("a stale isolated desktop port is neither adopted nor replaced, even across versions", () => {
+  const ready = service({ state: "ready", compatible: true, version: "local" })
+  const stale = { ...ready, endpoint: { url: "http://127.0.0.1:28895" } }
+  expect(decide(ready, { expectedPort: 4096 })).toEqual({ _tag: "reuse" })
+  for (const version of [undefined, "new"]) {
+    const result = decide(stale, { expectedPort: 3084, version })
+    expect(result._tag).toBe("fail")
+    if (result._tag === "fail") expect(result.error.message).toMatch(/28895.*Restart.*3084/)
+  }
+})
+
 test("a missing health endpoint fails unless the caller requires a different version", () => {
   const missing = service({ version: "2.0.0", state: "ready", compatible: false })
   expect(decide(missing, {})).toEqual({ _tag: "fail", error: new Error(protocolError) })

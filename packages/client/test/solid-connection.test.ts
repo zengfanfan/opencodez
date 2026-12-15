@@ -1,7 +1,15 @@
 import { expect, test } from "bun:test"
 import { createRoot } from "solid-js"
+import { streamRetryDelay } from "../src/solid/connection"
 import { createClientConnection } from "../src/solid"
 import { OpenCode, type OpenCodeEvent } from "../src/promise"
+
+test("stream retries spread out and stay within thirty seconds", () => {
+  expect(streamRetryDelay(1, 0)).toBe(1000)
+  expect(streamRetryDelay(2, 0)).toBe(1600)
+  expect(streamRetryDelay(2, 1)).toBe(2000)
+  expect(streamRetryDelay(1000, 1)).toBe(30000)
+})
 
 const connected = { id: "evt_connected", created: 1, type: "server.connected", data: {} }
 
@@ -157,6 +165,8 @@ test.each([
     end(fake.streams[0])
     await until(() => ctx.connection.status() === "reconnecting")
     expect(ctx.connection.error()).toBe(message)
+    ctx.connection.wake()
+    ctx.connection.wake()
     await until(() => fake.streams.length === 2)
   } finally {
     ctx.dispose()
@@ -174,6 +184,8 @@ test("a reconnect does not ask the volatile event stream to replay", async () =>
 
     fake.streams[0].error(new Error("retry with event id"))
     await until(() => fake.streams.length === 2)
+    ctx.connection.wake()
+    expect(fake.streams[1].aborted).toBe(false)
     expect(fake.streams[1].headers.get("last-event-id")).toBeNull()
   } finally {
     ctx.dispose()

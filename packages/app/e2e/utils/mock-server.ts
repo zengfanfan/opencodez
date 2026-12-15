@@ -177,6 +177,7 @@ export interface MockServerConfig {
   strictDirectory?: boolean
   // Answers 401 UnauthorizedError unless a request carries this password; a function may change it mid-test.
   password?: Resolvable<string>
+  browserLogin?: { authenticated: boolean; offline?: boolean; ticket?: string; granted?: boolean }
   // Serves GET /auth/connect/:code: `code` redeems once for `token` (send it as the password); others answer 401.
   pairing?: { code: string; token: string }
 }
@@ -207,8 +208,34 @@ export async function mockOpenCodeServer(page: Page, config: MockServerConfig) {
 
   mockedOrigins(page).add(server)
 
+  const access = config.browserLogin
+  if (access) {
+    await page.route(server + "/auth/browser/*", async (route) => {
+      const action = new URL(route.request().url()).pathname.split("/").at(-1)
+      const body = route.request().postDataJSON()
+      if (action === "status")
+        return route.fulfill({ json: { instance: "fixture", authenticated: access.authenticated } })
+      if (action === "exchange" && access.ticket && body.ticket === access.ticket) {
+        access.ticket = undefined
+        access.authenticated = true
+        return route.fulfill({ json: { ok: true } })
+      }
+      if (action === "request")
+        return route.fulfill({ json: { proof: "private-fixture", code: "012345", expires: Date.now() + 120000 } })
+      if (action === "poll" && body.proof === "private-fixture") {
+        if (access.granted) access.authenticated = true
+        return route.fulfill({ json: { status: access.granted ? "approved" : "pending" } })
+      }
+      if (action === "logout") {
+        access.authenticated = false
+        return route.fulfill({ json: { ok: true } })
+      }
+      return route.fulfill({ status: 401, json: { error: "Invalid request" } })
+    })
+  }
+
   await page.addInitScript(
-    ({ server, retry, keepalive: idle }) => {
+    ({ server, retry, keepalive: idle, instanceID }) => {
       // SAFETY: only this script, `installSseTransport`, and the benchmarks' event source write these globals, in the declared shapes.
       const host = window as MockStreamWindow
 
@@ -254,7 +281,9 @@ export async function mockOpenCodeServer(page: Page, config: MockServerConfig) {
             if (retry !== undefined) controller.enqueue(encoder.encode(`retry: ${retry}\n\n`))
             controller.enqueue(
               encoder.encode(
-                frame(JSON.stringify({ id: `evt_mock_connected_${id}`, type: "server.connected", data: {} })),
+                frame(
+                  JSON.stringify({ id: `evt_mock_connected_${id}`, type: "server.connected", data: { instanceID } }),
+                ),
               ),
             )
             state.buffer.splice(0).forEach((item) => controller.enqueue(encoder.encode(item)))
@@ -294,7 +323,12 @@ export async function mockOpenCodeServer(page: Page, config: MockServerConfig) {
 
       Object.defineProperty(window, "fetch", { configurable: true, writable: true, value: fetch })
     },
-    { server, retry: config.eventRetry, keepalive: config.keepalive !== false },
+    {
+      server,
+      retry: config.eventRetry,
+      keepalive: config.keepalive !== false,
+      instanceID: access ? server : undefined,
+    },
   )
 
   // Delivers events on this server's mock stream; buffered until the app connects.
@@ -372,9 +406,11 @@ export async function mockOpenCodeServer(page: Page, config: MockServerConfig) {
 
     const password = config.password === undefined ? undefined : resolve(config.password)
 
+    if (access?.offline) return route.abort("connectionrefused")
     if (
-      password !== undefined &&
-      (await route.request().headerValue("authorization")) !== `Basic ${btoa(`opencode:${password}`)}`
+      (access && !access.authenticated) ||
+      (password !== undefined &&
+        (await route.request().headerValue("authorization")) !== `Basic ${btoa(`opencode:${password}`)}`)
     ) {
       return route.fulfill({
         status: 401,

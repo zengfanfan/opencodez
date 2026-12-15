@@ -70,7 +70,7 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
       const serviceOptions = options.mode === "service" ? yield* ServiceConfig.options() : undefined
       const config = options.mode === "service" ? yield* ServiceConfig.read() : {}
       const hostname = options.hostname ?? config.hostname ?? "127.0.0.1"
-      const port = options.port ?? config.port ?? (options.mode === "service" ? ServiceConfig.defaultPort() : undefined)
+      const port = options.port ?? (options.mode === "service" ? ServiceConfig.servicePort(config.port) : undefined)
       const findIncumbent =
         serviceOptions !== undefined && port !== undefined
           ? Service.incumbent({ ...serviceOptions, url: serviceURL(hostname, port) })
@@ -96,6 +96,8 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
             : randomBytes(32).toString("base64url")
       if (!password) return yield* Effect.fail(new Error("Missing server password"))
       const instanceID = randomUUID()
+      // Never pass the desktop approval capability through argv or a child environment.
+      const browserToken = randomBytes(32).toString("hex")
       const transform = yield* WebUi.handler()
       const remote = { urls: [] as ReadonlyArray<string> }
       const launch = start(
@@ -152,6 +154,7 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
         serviceOptions === undefined
           ? undefined
           : {
+              browser: { token: browserToken, file: serviceOptions.file },
               onListen: (address, shutdown) =>
                 Effect.gen(function* () {
                   if (!config.password) yield* ServiceConfig.password(password)
@@ -159,6 +162,7 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
                     address,
                     password,
                     id: instanceID,
+                    browserToken,
                     file: serviceOptions.file,
                     shutdown,
                   })

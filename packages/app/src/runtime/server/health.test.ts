@@ -30,6 +30,11 @@ function abortFromInput(input: RequestInfo | URL, init?: RequestInit) {
 }
 
 describe("checkServerHealth", () => {
+  test("a forbidden server needs permission, not another login", async () => {
+    const fetch = fakeFetch(async () => new Response("Forbidden", { status: 403 }))
+    expect(await checkServerHealth(server, fetch)).toEqual({ type: "unreachable", forbidden: true })
+  })
+
   test.each([undefined, "secret"])("reads /api/info authenticating with only the password (%s)", async (password) => {
     const requests: { path: string; authorization: string | null }[] = []
 

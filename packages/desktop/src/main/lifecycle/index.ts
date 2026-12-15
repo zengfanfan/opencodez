@@ -3,11 +3,12 @@ export * as ApplicationLifecycle from "./index"
 import { app, BrowserWindow } from "electron"
 import type { Event } from "electron"
 import { Context, Effect, Layer } from "effect"
+import { watchBrowserAccess } from "../service/browser-access"
 import { DeepLinks } from "../deep-links"
 import { DesktopLogging, scoped } from "../native/logging"
 import { DesktopStorage } from "../storage"
 import { safeWebContentsURL } from "../windows/state"
-import { getLastFocusedWindow, mainWindows } from "../windows"
+import { getLastFocusedWindow, getMainWindows, mainWindows } from "../windows"
 import type { Scope } from "@opencode/plugin/gui/host"
 import { marks } from "./marks"
 import {
@@ -100,6 +101,9 @@ const runtime = Layer.effect(
       win.focus()
     }
 
+    const active = () => getLastFocusedWindow() ?? getMainWindows()[0]
+    const stopBrowserAccess = watchBrowserAccess(active)
+
     const deepLinks = yield* DeepLinks.make(focusWindow)
 
     const secondInstance = (_event: Event, argv: string[]) => {
@@ -164,6 +168,7 @@ const runtime = Layer.effect(
     process.on("SIGTERM", signal)
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
+        stopBrowserAccess()
         app.off("second-instance", secondInstance)
         app.off("open-url", openUrl)
         app.off("before-quit", beforeQuit)

@@ -1,3 +1,5 @@
+import { execFile } from "node:child_process"
+import { promisify } from "node:util"
 import { app } from "electron"
 import type { Endpoint } from "@opencode/client/service"
 import { Context, Effect, FileSystem, Layer, Option, Path, Schema } from "effect"
@@ -7,7 +9,7 @@ import { emitIpcEvent } from "../ipc-events"
 import { getMainWindows } from "../windows"
 import { BackgroundServiceMachine } from "./background-service-machine"
 import { cleanStages } from "./cli-stages"
-import { keptStages, serviceVersion, shouldRetryEnsure } from "./cli-version"
+import { keptStages, parseServicePort, serviceVersion, shouldRetryEnsure } from "./cli-version"
 import { DesktopCli } from "./desktop-cli"
 import { SidecarCredentials } from "./sidecar-credentials"
 import { takeSidecarProbe } from "./sidecar-probe"
@@ -51,6 +53,8 @@ const probe = Effect.fn("BackgroundService.probe")(function* () {
   if (!service) return undefined
   const setup = yield* prepare("initial")
 
+  if (setup.expectedPort !== undefined && Number(new URL(service.url).port || 80) !== setup.expectedPort)
+    return undefined
   return (yield* adopt(setup, service, true)).credentials
 })
 
@@ -62,14 +66,9 @@ const ensure = Effect.fn("BackgroundService.ensure")(function* (mode: Background
     setup.client.Service.ensure({
       file: setup.file,
       version,
-      // A fixed port makes a second contender fail to bind and back off; port 0 never collides, so two
-      // services could boot against the same database.
-      command: [
-        ...setup.cli.command,
-        "serve",
-        "--service",
-        ...(setup.isolated ? ["--hostname", "0.0.0.0", "--port", String(0x0c0c)] : []),
-      ],
+      // Use the configured port on startup and on pairing restarts.
+      expectedPort: setup.expectedPort,
+      command: [...setup.cli.command, "serve", "--service"],
       onStart: (reason, previousVersion) =>
         runFork(Effect.logInfo("v2 CLI background service starting", { reason, previousVersion })),
     })
@@ -117,7 +116,23 @@ const prepare = Effect.fn("BackgroundService.prepare")(function* (mode: Backgrou
         )
       : undefined
 
-  return { cli, client, file, isolated, version }
+  // A reconnect must stay on the known origin. Re-read configuration only at desktop startup.
+  const current = SidecarCredentials.get()
+  const expectedPort = !isolated
+    ? undefined
+    : current
+      ? Number(new URL(current.url).port || 80)
+      : yield* desktopPort(cli.command)
+  return { cli, client, file, isolated, version, expectedPort }
+})
+
+// The CLI owns the config path and channel. Never read its private service configuration in Electron.
+const desktopPort = Effect.fn("BackgroundService.desktopPort")(function* (command: readonly string[]) {
+  const [bin = "opencode", ...args] = command
+  const result = yield* Effect.promise(() =>
+    promisify(execFile)(bin, [...args, "service", "get", "port"], { windowsHide: true, timeout: 30_000 }),
+  )
+  return parseServicePort(result.stdout)
 })
 
 const adopt = Effect.fn("BackgroundService.adopt")(function* (
@@ -131,6 +146,7 @@ const adopt = Effect.fn("BackgroundService.adopt")(function* (
   const url = new URL(service.url)
 
   if (url.hostname === "0.0.0.0") url.hostname = "127.0.0.1"
+  if (url.hostname === "[::]") url.hostname = "[::1]"
 
   const runningVersion = yield* fs.readFileString(setup.file ?? setup.client.fallback()).pipe(
     Effect.map(

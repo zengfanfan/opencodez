@@ -115,7 +115,18 @@ const setup: Plugin.MainSetup = (ctx) => {
   if (stored.value) dispatch({ type: "screen.set", enabled: true, started: false })
   ctx.onCleanup(() => dispatch({ type: "disposed" }))
 
+  const access = () => {
+    const management = builtinMainContext(ctx).browserAccess
+    if (!management) throw new Error("Browser management unavailable")
+    return management
+  }
+
   ctx.provide(Pairing, {
+    open: () => access().open(),
+    devices: () => access().devices(),
+    revoke: (id) => access().revoke(id),
+    lan: () => access().lan(),
+    setLan: (input) => access().setLan(input),
     remote: async (_, caller) => (await service({ kind: "get-remote" }, caller.signal)) === true,
     // Changing the setting stops the service, and starting it again brings it back. A window that closes meanwhile
     // does not cancel the change.

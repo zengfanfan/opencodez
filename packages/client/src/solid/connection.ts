@@ -31,6 +31,12 @@ export type ClientConnectionOptions = {
 
 const connectTimeout = 2_000
 const reconnectDelay = 1_000
+
+// Keep the first retry fast. Spread later attempts so tabs do not all reconnect at once.
+export function streamRetryDelay(attempt: number, random: number) {
+  if (attempt <= 1) return reconnectDelay
+  return Math.round(Math.min(30_000, reconnectDelay * 2 ** (attempt - 1)) * (0.8 + random * 0.2))
+}
 const connectionHistoryLimit = 50
 export const defaultIdleTimeout = 45_000
 // Longer than one server keepalive interval: a stream that is silent this long when the page
@@ -56,6 +62,7 @@ export function createClientConnection(initialApi: OpenCodeClient, options: Clie
   let generation = 0
   let lastActivity = 0
   let forced = false
+  let sleeping: AbortController | undefined
 
   function record(status: ClientConnectionEvent["data"]["status"], attempt: number, error?: string) {
     history.push({ type: "client.connection", created: Date.now(), data: { status, attempt, error } })
@@ -178,7 +185,9 @@ export function createClientConnection(initialApi: OpenCodeClient, options: Clie
         forced = false
         continue
       }
-      await wait(reconnectDelay, controller.signal)
+      sleeping = controller
+      await wait(options.reconnect ? reconnectDelay : streamRetryDelay(attempt, Math.random()), controller.signal)
+      if (sleeping === controller) sleeping = undefined
     }
   }
 
@@ -251,6 +260,8 @@ export function createClientConnection(initialApi: OpenCodeClient, options: Clie
     status: () => connection.status,
     attempt: () => connection.attempt,
     error: () => connection.error,
+    // A successful health check can wake a backed-off stream without interrupting a live request.
+    wake: () => sleeping?.abort(),
     internal: {
       history: () => history.slice(),
       resync,

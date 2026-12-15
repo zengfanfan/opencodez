@@ -8,7 +8,7 @@ export const SERVER_HEALTH_POLL_MS = 10_000
 export type ServerProbeResult =
   | { readonly type: "healthy"; readonly version?: string; readonly hostname?: string }
   | { readonly type: "unauthorized" }
-  | { readonly type: "unreachable" }
+  | { readonly type: "unreachable"; readonly forbidden?: boolean }
 
 /**
  * What the app knows about a server's health. `checking` waits for the first answer from the current endpoint; a
@@ -78,6 +78,7 @@ export type ServerProbe = {
 export type ServerHealthEvent =
   | { readonly type: "servers.synced"; readonly servers: readonly ServerHealthInput[] }
   | { readonly type: "poll.due" }
+  | { readonly type: "stream.unauthorized"; readonly key: ServerConnection.Key }
   | { readonly type: "retry.requested"; readonly resolve: () => void }
   | {
       readonly type: "probe.settled"
@@ -113,6 +114,8 @@ export function transitionServerHealth(state: ServerHealthState, event: ServerHe
 
   if (event.type === "poll.due") return polled(state)
 
+  if (event.type === "stream.unauthorized") return polled(state, event.key)
+
   if (event.type === "retry.requested") return retried(state, event.resolve)
 
   if (event.type === "probe.settled") return answered(state, event)
@@ -141,6 +144,14 @@ export function selectServerHealth(slot: ServerHealthSlot): ServerHealth {
   if (slot.type === "checking") return { type: "checking", managed: slot.endpoint.managed }
 
   return { ...slot.result }
+}
+
+/** The notice owns only its elapsed clock. Checks stay on the shared health poll. */
+export function recoveryTiming(start: number, now: number, nextPoll: number) {
+  return {
+    expanded: now - start >= 15_000,
+    seconds: Math.max(0, Math.ceil((nextPoll - now) / 1000)),
+  }
 }
 
 export function isServerHealthy(health: ServerHealth | undefined) {
@@ -242,9 +253,11 @@ function listed(slot: ServerHealthSlot | undefined, input: ServerHealthInput): S
 }
 
 // A probe still in flight keeps running: a server slower than the poll interval still gets its answer.
-function polled(state: ServerHealthState): ServerHealthTransition {
+function polled(state: ServerHealthState, target?: ServerConnection.Key): ServerHealthTransition {
   const due = [...state.entries].flatMap(([key, slot]) =>
-    slot.type === "settled" ? [{ key, next: { ...slot, type: "refreshing" as const, attempt: slot.attempt + 1 } }] : [],
+    slot.type === "settled" && (target === undefined || target === key)
+      ? [{ key, next: { ...slot, type: "refreshing" as const, attempt: slot.attempt + 1 } }]
+      : [],
   )
 
   if (!due.length) return { state, effects: [] }
@@ -257,6 +270,11 @@ function polled(state: ServerHealthState): ServerHealthTransition {
 
 // A retry replaces any probe in flight, so one that hangs cannot hold the caller.
 function retried(state: ServerHealthState, resolve: () => void): ServerHealthTransition {
+  // Several surfaces can offer retry for the same outage. Share the first manual attempt.
+  const active = state.waiters[0]
+  if (active) {
+    return { state: { ...state, waiters: [...state.waiters, { resolve, targets: active.targets }] }, effects: [] }
+  }
   const restarted = [...state.entries].flatMap(([key, slot]) => {
     if (slot.type === "staged") return []
 

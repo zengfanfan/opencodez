@@ -21,7 +21,8 @@ import {
   type PairingEffect,
   type PairingEvent,
 } from "./machine"
-import { remoteAddress } from "./remote"
+import { AccessSettings } from "./access-settings"
+import { localAddress, remoteAddress } from "./remote"
 
 type Client = IpcClient<typeof Pairing.spec>
 
@@ -36,6 +37,7 @@ type CopyTimer = { id?: ReturnType<typeof setTimeout> }
  * on every call and follows a restarted server.
  */
 export type PairingServer = {
+  readonly url?: string
   readonly client: {
     readonly server: {
       info(options: { signal: AbortSignal }): Promise<{ readonly urls: readonly string[] }>
@@ -143,10 +145,9 @@ export default function PairingPage(props: {
           .remote({ signal })
           .then((enabled) => dispatch({ type: "read.succeeded", attempt, enabled }), fail)
 
-      // Main restarts the background service on every change, so a setting that already matches is left alone unless
-      // `restart` asks for it, as a tunnel that never connected needs.
+      // Setting the same value would restart the background service unnecessarily.
       return void (async () => {
-        if (effect.restart || (await live.value.remote({ signal })) !== effect.enabled)
+        if ((await live.value.remote({ signal })) !== effect.enabled)
           await live.value.setRemote(effect.enabled, { signal })
       })().then(() => dispatch({ type: "change.succeeded", attempt }), fail)
     }
@@ -207,9 +208,9 @@ export default function PairingPage(props: {
     },
   )
   createKeyed(
-    () => ({ available: !!props.server() }),
-    (server) => dispatch({ type: "server.changed", available: server.available }),
-    { equals: (previous, next) => previous.available === next.available },
+    () => ({ available: !!props.server(), local: localAddress(props.server()?.url) }),
+    (server) => dispatch({ type: "server.changed", ...server }),
+    { equals: (previous, next) => previous.available === next.available && previous.local === next.local },
   )
   onCleanup(() => dispatch({ type: "disposed" }))
 
@@ -242,7 +243,10 @@ export default function PairingPage(props: {
         }
       >
         <ui.SettingsRow title={ctx.t("pair.title")} description={ctx.t("pair.description")}>
-          <ui.Button disabled={pageView().pairDisabled} onClick={() => dispatch({ type: "dialog.opened" })}>
+          <ui.Button
+            disabled={pageView().pairDisabled}
+            onClick={() => dispatch({ type: "dialog.opened", target: "local" })}
+          >
             {ctx.t("pair.open")}
           </ui.Button>
         </ui.SettingsRow>
@@ -252,6 +256,14 @@ export default function PairingPage(props: {
             title={ctx.t("remote.title")}
             description={ctx.t("remote.description")}
           >
+            <Show when={pageView().remoteChecked && !pageView().remoteDisabled}>
+              <ui.Button
+                disabled={pageView().pairDisabled}
+                onClick={() => dispatch({ type: "dialog.opened", target: "internet" })}
+              >
+                {ctx.t("remote.pair")}
+              </ui.Button>
+            </Show>
             <ui.Switch
               label={ctx.t("remote.title")}
               hideLabel
@@ -275,6 +287,15 @@ export default function PairingPage(props: {
           </ui.SettingsRow>
         </Show>
       </ui.SettingsSection>
+      <Show when={main()?.value} keyed>
+        {(client) => (
+          <AccessSettings
+            client={client}
+            local={pairingState().local}
+            pair={(lan) => dispatch({ type: "dialog.opened", target: { lan } })}
+          />
+        )}
+      </Show>
     </ui.SettingsLayout>
   )
 }
@@ -385,19 +406,25 @@ function DialogPairing(props: {
   return (
     <Dialog fit>
       <DialogHeader>
-        <DialogTitleGroup title={ctx.t("pair.title")} description={ctx.t("dialog.description")} />
+        <DialogTitleGroup
+          title={ctx.t("pair.title")}
+          description={ready() ? ctx.t(payload() ? "dialog.description" : "dialog.local") : undefined}
+        />
       </DialogHeader>
       <DialogBody class="flex flex-col gap-4 px-4 pb-4">
         <Switch>
           <Match when={ready()}>
             {(current) => (
               <>
-                <div
-                  class={`${frame} bg-v2-background-bg-base p-6 [&>svg]:size-full`}
-                  role="img"
-                  aria-label={ctx.t("qr")}
-                  innerHTML={qr()}
-                />
+                <Show when={qr()}>
+                  <p class="text-center text-12-regular text-v2-text-text-muted">{new URL(current().url).origin}</p>
+                  <div
+                    class={`${frame} bg-v2-background-bg-base p-6 [&>svg]:size-full`}
+                    role="img"
+                    aria-label={ctx.t("qr")}
+                    innerHTML={qr()}
+                  />
+                </Show>
                 <div class="flex flex-wrap items-center gap-2">
                   <span
                     class="me-auto text-12-regular leading-[var(--line-height-compact)] tabular-nums text-v2-text-text-muted"

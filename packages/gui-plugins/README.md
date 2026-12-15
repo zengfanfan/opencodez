@@ -496,9 +496,9 @@ A built-in always runs, whatever setting is saved under its id, so Extensions â€
 
 ## Build your first plugin
 
-Pairing connects another device to this machine's server from anywhere, and keeps the display awake. It is small and uses both processes: a main entry that turns on remote access through the CLI and owns a power-save blocker, and a window entry that adds a settings page and a command. The window asks the local server for its remote address and pairing codes through `ctx.servers`: that server's `ServerRef` is already authenticated in the window, so its credentials never leave main. Each block below is its shipping source.
+Pairing lets users open a local browser, pair over a private HTTPS network, or explicitly enable internet access. The window adds a settings page and a command. It requests pairing codes and the tunnel address through the local server's authenticated `ServerRef`. The main process manages browser authorizations, the LAN listener, the remote access setting and the display sleep blocker. Each block below is its shipping source.
 
-1. **Define the contract.** `contract.ts` holds the tokens other code may import, here the Ipc between pairing's main and window entries. It carries only what needs the main process: remote access, a setting of the background service, and the display sleep blocker. The schemas type both sides and encode every value.
+1. **Define the contract.** `contract.ts` holds the tokens other code may import. Pairing's Ipc schemas describe the calls between the window and main. The window passes certificate and key file paths for LAN setup. Credentials for managing browsers stay in main.
 
 <!-- source: src/pairing/contract.ts -->
 
@@ -514,6 +514,24 @@ import { Ipc } from "@opencode/plugin/gui"
 export const Pairing = Ipc.define({
   id: "pairing",
   methods: {
+    /** Main opens the default browser without exposing the ticket in this window. */
+    open: {},
+    devices: {
+      output: Schema.Struct({
+        devices: Schema.Array(
+          Schema.Struct({ id: Schema.String, browser: Schema.String, lastUsed: Schema.Number, expires: Schema.Number }),
+        ),
+      }),
+    },
+    revoke: { input: Schema.String },
+    lan: { output: Schema.Struct({ origin: Schema.NullOr(Schema.String) }) },
+    setLan: {
+      input: Schema.Union([
+        Schema.Struct({ hostname: Schema.String, port: Schema.Number, cert: Schema.String, key: Schema.String }),
+        Schema.Struct({ enabled: Schema.Literal(false) }),
+      ]),
+      output: Schema.Struct({ origin: Schema.NullOr(Schema.String) }),
+    },
     /** Whether remote access is on: the background service serves an OpenTunnel address. */
     remote: { output: Schema.Boolean },
     /**
@@ -529,18 +547,19 @@ export const Pairing = Ipc.define({
 })
 ```
 
-2. **Write the definition.** Pairing declares only its copy: its Ipc is provided at runtime, and its state lives in main.
+2. **Write the definition.** Pairing declares its English fallback inline and loads Simplified Chinese on demand. Main provides its Ipc at runtime.
 
 <!-- source: src/pairing/index.ts -->
 
 ```ts
 import { Plugin } from "@opencode/plugin/gui"
+import { builtinCatalog } from "@opencode/plugin/gui/builtin"
 import en from "./i18n/en"
 
-export default Plugin.define({ i18n: { en } })
+export default Plugin.define({ i18n: builtinCatalog({ en, zh: () => import("./i18n/zh") }) })
 ```
 
-3. **Provide it from main.** Whether main keeps the display awake is a main store, read synchronously and imported once from the key the desktop kept it under before; a built-in names that older home through `builtinMainContext`. Remote access runs `opencode service` through `ctx.cli`, one command at a time through the machine in `main-machine.ts`, with the same `createDispatch` loop as the settings page: a read stops when its caller goes away, a change goes on when the window closes, and every command has a timeout, so a hung one never holds the queue. `ctx.onCleanup` disposes the machine, which releases the blocker.
+3. **Provide it from main.** Whether main keeps the display awake is a main store, read synchronously and imported once from the key the desktop kept it under before; a built-in names that older home through `builtinMainContext`. The built-in uses `builtinMainContext(ctx).browserAccess` to open the browser, manage authorizations and configure LAN access. Remote access runs `opencode service` through `ctx.cli`, one command at a time through the machine in `main-machine.ts`, with the same `createDispatch` loop as the settings page: a read stops when its caller goes away, a change goes on when the window closes, and every command has a timeout, so a hung one never holds the queue. `ctx.onCleanup` disposes the machine, which releases the blocker.
 
 <!-- source: src/pairing/main.ts -->
 
@@ -662,7 +681,18 @@ const setup: Plugin.MainSetup = (ctx) => {
   if (stored.value) dispatch({ type: "screen.set", enabled: true, started: false })
   ctx.onCleanup(() => dispatch({ type: "disposed" }))
 
+  const access = () => {
+    const management = builtinMainContext(ctx).browserAccess
+    if (!management) throw new Error("Browser management unavailable")
+    return management
+  }
+
   ctx.provide(Pairing, {
+    open: () => access().open(),
+    devices: () => access().devices(),
+    revoke: (id) => access().revoke(id),
+    lan: () => access().lan(),
+    setLan: (input) => access().setLan(input),
     remote: async (_, caller) => (await service({ kind: "get-remote" }, caller.signal)) === true,
     // Changing the setting stops the service, and starting it again brings it back. A window that closes meanwhile
     // does not cancel the change.

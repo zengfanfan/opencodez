@@ -21,15 +21,17 @@ export type Scope = Target & {
   readonly workspaceID?: Workspace.ID
 }
 
-type Stored = {
+// A ticket must not outlive the session that minted it. The owner validates and attaches the upgraded transport.
+type Lease = { readonly authorize?: (transport: unknown) => boolean }
+type Stored = Lease & {
   readonly target: string
   readonly directory?: string
   readonly workspaceID?: Workspace.ID
 }
 
 export interface Interface {
-  issue(input: Scope): Effect.Effect<typeof ConnectToken.Type>
-  consume(input: Scope & { readonly ticket: string }): Effect.Effect<boolean>
+  issue(input: Scope & Lease): Effect.Effect<typeof ConnectToken.Type>
+  consume(input: Scope & { readonly ticket: string; readonly transport?: unknown }): Effect.Effect<boolean>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/PtyTicket") {}
@@ -60,11 +62,15 @@ export const make = (ttl: Duration.Input = DEFAULT_TTL) =>
     return Service.of({
       issue: Effect.fn("PtyTicket.issue")(function* (input) {
         const ticket = crypto.randomUUID()
-        yield* Cache.set(cache, ticket, stored(input))
+        yield* Cache.set(cache, ticket, { ...stored(input), authorize: input.authorize })
         return { ticket, expires_in: expiresIn }
       }),
       consume: Effect.fn("PtyTicket.consume")(function* (input) {
-        return yield* Cache.invalidateWhen(cache, input.ticket, (record) => matches(record, stored(input)))
+        return yield* Cache.invalidateWhen(
+          cache,
+          input.ticket,
+          (record) => matches(record, stored(input)) && (record.authorize?.(input.transport) ?? true),
+        )
       }),
     })
   })

@@ -14,6 +14,17 @@ const itExpiring = testEffect(
 )
 
 describe("PTY websocket tickets", () => {
+  it.live("checks the issuing session before attaching a new transport", () =>
+    Effect.gen(function* () {
+      const tickets = yield* PtyTicket.Service
+      const scope = { ptyID: Pty.ID.ascending() }
+      const issued = yield* tickets.issue({ ...scope, authorize: () => false })
+      expect(yield* tickets.consume({ ...scope, ticket: issued.ticket })).toBe(false)
+      const allowed = yield* tickets.issue({ ...scope, authorize: (transport) => transport === "current" })
+      expect(yield* tickets.consume({ ...scope, ticket: allowed.ticket, transport: "current" })).toBe(true)
+    }),
+  )
+
   it.live("consumes tickets once", () =>
     Effect.gen(function* () {
       const tickets = yield* PtyTicket.Service

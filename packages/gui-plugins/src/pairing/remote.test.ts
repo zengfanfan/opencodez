@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { remoteAddress } from "./remote"
+import { localAddress, remoteAddress } from "./remote"
 
 test.each([
   [
@@ -16,4 +16,14 @@ test.each([
   ["nothing from a malformed address", ["not a url"], undefined],
 ])("remote address: %s", (_, urls, expected) => {
   expect(remoteAddress(urls)).toBe(expected)
+})
+
+test("local pairing only uses the desktop server's loopback origin", () => {
+  expect(localAddress("http://127.0.0.1:3084/")).toBe("http://127.0.0.1:3084")
+  expect(localAddress("http://[::1]:3084/")).toBe("http://[::1]:3084")
+  expect(localAddress("http://localhost:3084/")).toBe("http://localhost:3084")
+  expect(localAddress("http://192.168.0.1:3084")).toBeUndefined()
+  expect(localAddress("http://localhost.example.com")).toBeUndefined()
+  expect(localAddress("https://pair.example")).toBeUndefined()
+  expect(localAddress(undefined)).toBeUndefined()
 })

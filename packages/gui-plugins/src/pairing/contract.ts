@@ -9,6 +9,24 @@ import { Ipc } from "@opencode/plugin/gui"
 export const Pairing = Ipc.define({
   id: "pairing",
   methods: {
+    /** Main opens the default browser without exposing the ticket in this window. */
+    open: {},
+    devices: {
+      output: Schema.Struct({
+        devices: Schema.Array(
+          Schema.Struct({ id: Schema.String, browser: Schema.String, lastUsed: Schema.Number, expires: Schema.Number }),
+        ),
+      }),
+    },
+    revoke: { input: Schema.String },
+    lan: { output: Schema.Struct({ origin: Schema.NullOr(Schema.String) }) },
+    setLan: {
+      input: Schema.Union([
+        Schema.Struct({ hostname: Schema.String, port: Schema.Number, cert: Schema.String, key: Schema.String }),
+        Schema.Struct({ enabled: Schema.Literal(false) }),
+      ]),
+      output: Schema.Struct({ origin: Schema.NullOr(Schema.String) }),
+    },
     /** Whether remote access is on: the background service serves an OpenTunnel address. */
     remote: { output: Schema.Boolean },
     /**

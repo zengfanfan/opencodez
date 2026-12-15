@@ -14,6 +14,7 @@ import { usePluginHost } from "@/runtime/plugin/host"
 import { usePluginAttachment } from "@/runtime/plugin/host-apis"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useWorkspaceLocation } from "@/workspaces/location"
+import { canUseServer } from "@/runtime/server/health-machine"
 import { useData, useServer } from "@/runtime/server/current"
 import { useServerSDK } from "@/runtime/server/client"
 import { readLocalImage } from "@/runtime/server/image"
@@ -51,9 +52,17 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
   const sdk = useWorkspaceLocation()
   const data = useData()
   const server = useServer()
+  const platform = usePlatform()
 
-  const available = () =>
-    server.conn.type !== "plugin" || !server.conn.managed || server.ctx.sdk.connection.status() === "connected"
+  const available = () => {
+    // A healthy HTTP probe can precede the stream that delivers the turn's completion.
+    if (server.conn.type === "http")
+      return (
+        canUseServer(server.health) &&
+        (platform.platform !== "web" || server.ctx.sdk.connection.status() === "connected")
+      )
+    return server.conn.type !== "plugin" || !server.conn.managed || server.ctx.sdk.connection.status() === "connected"
+  }
 
   const files = useFile()
   const links = usePluginHost().links
@@ -62,7 +71,6 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
   const dialog = useDialog()
   const command = useCommand()
   const language = useLanguage()
-  const platform = usePlatform()
   const serverSDK = useServerSDK()
   const tabs = useTabs()
   const prompt = adapter.state

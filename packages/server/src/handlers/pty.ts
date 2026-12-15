@@ -7,6 +7,7 @@ import { Effect, Queue } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder, HttpApiSchema } from "effect/http-api"
 import { Socket } from "effect/socket"
+import { browserLease } from "../middleware/authorization"
 import { Api } from "../api"
 import { CorsConfig, isAllowedRequestOrigin } from "../cors"
 import { ForbiddenError, PtyNotFoundError } from "@opencode/protocol/errors"
@@ -93,6 +94,7 @@ export const PtyHandler = HttpApiBuilder.group(Api, "server.pty", (handlers) =>
           yield* pty.get(ctx.params.ptyID).pipe(Effect.catchTag("Pty.NotFoundError", () => notFound(ctx.params.ptyID)))
           return yield* response(
             tickets.issue({
+              authorize: browserLease(request),
               ptyID: ctx.params.ptyID,
               directory: location.directory,
               workspaceID: location.workspaceID,
@@ -112,6 +114,7 @@ export const PtyHandler = HttpApiBuilder.group(Api, "server.pty", (handlers) =>
           if (
             ticket &&
             !(yield* tickets.consume({
+              transport: ctx.request.source,
               ticket,
               ptyID: ctx.params.ptyID,
               directory: ref.directory,

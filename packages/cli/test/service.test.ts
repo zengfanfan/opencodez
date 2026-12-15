@@ -20,6 +20,19 @@ import { testEffect } from "../../core/test/lib/effect"
 
 const it = testEffect(NodeFileSystem.layer)
 
+test("the isolated desktop and pairing restart share a fixed default below the configured port", () => {
+  expect(ServiceConfig.servicePort(undefined, true)).toBe(3084)
+  expect(ServiceConfig.servicePort(4912, true)).toBe(4912)
+  expect(ServiceConfig.servicePort(undefined, false)).toBe(ServiceConfig.defaultPort())
+  expect(
+    ServiceConfig.processEnv({
+      OPENCODE_DESKTOP_ISOLATED_SERVER: "0",
+      XDG_CONFIG_HOME: "other",
+      OPENCODE_CONFIG_DIR: "other",
+    }),
+  ).toEqual({})
+})
+
 test("managed service ports are stable per installation channel", () => {
   expect(ServiceConfig.defaultPort("latest", "linux")).toBe(0xc0de)
   expect(ServiceConfig.defaultPort("dev", "linux")).toBe(0xc0de)
@@ -528,6 +541,26 @@ test.each([
   },
   30_000,
 )
+
+test("pairing restarts the isolated service on its configured port without losing its password", async () => {
+  const home = await startManagedService("opencode-pairing-restart-")
+  const env = { ...serviceEnv(home.root), OPENCODE_DESKTOP_ISOLATED_SERVER: "1" }
+  try {
+    const change = Bun.spawn(
+      [process.execPath, path.join(import.meta.dir, "../src/index.ts"), "service", "set", "remote", "false", "--restart"],
+      { env, stderr: "pipe", stdout: "ignore" },
+    )
+    const log = new Response(change.stderr).text()
+    expect(await change.exited, await log).toBe(0)
+    const after = await waitForInfo(home.registration)
+    expect(after.pid).not.toBe(home.info.pid)
+    expect(after.url).toBe(`http://127.0.0.1:${home.port}`)
+    expect(after.password === home.info.password).toBe(true)
+  } finally {
+    await Effect.runPromise(Service.stop({ file: home.registration }).pipe(Effect.provide(NodeFileSystem.layer)))
+    await stopManagedService(home)
+  }
+}, 60_000) // Two real service launches and two Windows shutdown handshakes.
 
 test("the original managed service contender binds when the occupied port is released", async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-service-bind-retry-"))

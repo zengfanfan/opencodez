@@ -78,7 +78,19 @@ export function pairingRemote(input: {
     },
   }
 
+  const browsers = [{ id: "one", browser: "Chrome · Windows", lastUsed: Date.now(), expires: Date.now() + 60_000 }]
+  const lan = { origin: null as string | null }
   const client: IpcClient<typeof Pairing.spec> = {
+    open: async () => undefined,
+    devices: async () => ({ devices: [...browsers] }),
+    revoke: async (id) => {
+      if (id === "all" || id === "one") browsers.splice(0)
+    },
+    lan: async () => ({ ...lan }),
+    setLan: async (input) => {
+      lan.origin = "enabled" in input ? null : `https://${input.hostname}:${input.port}`
+      return { ...lan }
+    },
     remote: async () => {
       fail("Remote read fails")
 

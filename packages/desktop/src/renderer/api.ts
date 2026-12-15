@@ -83,6 +83,7 @@ export const api: ElectronAPI = {
   claimTaskbarBadgeMount: (signal) => cancellable("WindowClaimTaskbarBadgeMount", undefined, signal),
   setTitlebar: (theme) => invoke("WindowSetTitlebar", { theme }),
   setTrafficLightsPosition: (position) => invoke("WindowSetTrafficLightsPosition", position),
+  menuRouteChanged: (path) => send("MenuRouteChanged", { path }),
   runDesktopMenuAction: (action) => invoke("MenuRunAction", { action }),
   setBackgroundColor: (color) => invoke("AppSetBackgroundColor", { color }),
   exportDebugLogs: () => invoke("AppExportDebugLogs"),

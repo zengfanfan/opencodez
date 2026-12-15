@@ -55,8 +55,6 @@ export type RemoteState =
       readonly generation: number
       readonly attempt: number
       readonly enabled: boolean
-      /** Restarts the service even when the setting already matches, as a tunnel that never connected needs. */
-      readonly restart: boolean
       /** The setting before the change, when it was known. */
       readonly previous: boolean | undefined
     }
@@ -101,10 +99,10 @@ export type DialogState =
       readonly step: "polling" | "waiting"
       readonly retries: number
     }
-  | { readonly status: "code"; readonly attempt: number; readonly tunnel: string }
+  | { readonly status: "code"; readonly attempt: number; readonly origin: string }
   | {
       readonly status: "ready"
-      readonly tunnel: string
+      readonly origin: string
       readonly code: string
       readonly url: string
       readonly expiresIn: number
@@ -112,11 +110,11 @@ export type DialogState =
       /** The attempt fetching the next code while this one stays on screen. */
       readonly refreshing: number | undefined
     }
-  | { readonly status: "code-error"; readonly tunnel: string }
+  | { readonly status: "code-error"; readonly origin: string }
   | { readonly status: "failed"; readonly reason: "remote" | "tunnel" }
 
 /**
- * The pairing page: the remote access setting, the dialog that turns it on, and the display sleep setting. One
+ * The pairing page: the remote access setting, the pairing dialog, and the display sleep setting. One
  * transition owns them, so the dialog follows every change of remote access in the same event, and both settings
  * follow main's generations together. `issued` is the last attempt handed out.
  */
@@ -124,6 +122,9 @@ export type PairingState = {
   readonly issued: number
   /** Whether the local server is listed. Codes come from it, so they never wait for main. */
   readonly server: boolean
+  readonly local?: string
+  /** Explicit local and LAN links must stay on their chosen origin even while a tunnel is enabled. */
+  readonly target?: "local" | "internet" | { readonly lan: string }
   readonly remote: RemoteState
   readonly screen: ScreenState
   readonly dialog: DialogState
@@ -131,7 +132,7 @@ export type PairingState = {
 
 export type PairingEvent =
   | { readonly type: "main.changed"; readonly main: MainStatus }
-  | { readonly type: "server.changed"; readonly available: boolean }
+  | { readonly type: "server.changed"; readonly available: boolean; readonly local?: string }
   | { readonly type: "read.succeeded"; readonly attempt: number; readonly enabled: boolean }
   /** The read failed or timed out. */
   | { readonly type: "read.failed"; readonly attempt: number }
@@ -151,7 +152,7 @@ export type PairingEvent =
   /** The display sleep setting's change failed or timed out. */
   | { readonly type: "screen.change.failed"; readonly attempt: number }
   /** The user clicked "Pair device". */
-  | { readonly type: "dialog.opened" }
+  | { readonly type: "dialog.opened"; readonly target?: PairingState["target"] }
   | { readonly type: "dialog.closed" }
   | { readonly type: "tunnel.found"; readonly attempt: number; readonly tunnel: string }
   /** The server advertises no tunnel yet, or the request failed or timed out. */
@@ -180,7 +181,6 @@ export type PairingEffect =
       readonly generation: number
       readonly attempt: number
       readonly enabled: boolean
-      readonly restart: boolean
       readonly timeoutMs: number
     }
   | { readonly type: "read-screen"; readonly generation: number; readonly attempt: number; readonly timeoutMs: number }
@@ -296,9 +296,13 @@ export function transitionPairing(state: PairingState, event: PairingEvent): Pai
     return transitionScreen(state, event)
 
   if (event.type === "server.changed") {
-    if (state.server === event.available) return { state, effects: NONE }
+    if (state.server === event.available && state.local === event.local) return { state, effects: NONE }
 
-    return settle({ ...state, server: event.available }, NONE)
+    const next = { ...state, server: event.available, local: event.local }
+
+    if (state.dialog.status === "closed") return { state: next, effects: NONE }
+
+    return setUp(next, NONE)
   }
 
   if (event.type === "read.succeeded" || event.type === "read.failed") {
@@ -348,10 +352,10 @@ export function transitionPairing(state: PairingState, event: PairingEvent): Pai
 
   if (event.type === "toggled") {
     if (remote.status === "ready" && remote.enabled !== event.enabled)
-      return settle(...change(state, NONE, event.enabled, false))
+      return settle(...change(state, NONE, event.enabled))
 
     // A change reads the setting before it writes, so the switch also works after a read that never answered.
-    if (remote.status === "failed") return settle(...change(state, NONE, event.enabled, false))
+    if (remote.status === "failed") return settle(...change(state, NONE, event.enabled))
 
     return { state, effects: NONE }
   }
@@ -374,11 +378,8 @@ export function transitionPairing(state: PairingState, event: PairingEvent): Pai
   if (event.type === "dialog.opened") {
     if (dialog.status !== "closed") return { state, effects: NONE }
 
-    const opened: PairingState = { ...state, dialog: { status: "turning-on" } }
+    const opened: PairingState = { ...state, target: event.target, dialog: { status: "turning-on" } }
     const effects: readonly PairingEffect[] = [{ type: "open-dialog" }]
-
-    // Every pairing goes through remote access, so opening the dialog tries again after a failure.
-    if (remote.status === "failed") return settle(...change(opened, effects, true, false))
 
     return settle(opened, effects)
   }
@@ -390,9 +391,20 @@ export function transitionPairing(state: PairingState, event: PairingEvent): Pai
 
     const retrying: PairingState = { ...state, dialog: { status: "turning-on" } }
 
-    // A tunnel that never connected comes back when the service starts it again.
-    if (remote.status === "ready" || remote.status === "failed")
-      return settle(...change(retrying, NONE, true, dialog.reason === "tunnel"))
+    // Retrying pairing only reads the setting. Only the explicit switch may restart the service.
+    if (remote.status === "failed") {
+      const attempt = state.issued + 1
+      const generation = remote.generation
+
+      return {
+        state: {
+          ...retrying,
+          issued: attempt,
+          remote: { status: "loading", generation, attempt, step: "reading", failures: 0 },
+        },
+        effects: [{ type: "read-remote", generation, attempt, timeoutMs: REMOTE_READ_TIMEOUT_MS }],
+      }
+    }
 
     return settle(retrying, NONE)
   }
@@ -530,7 +542,7 @@ function transitionCode(state: PairingState, event: PairingEvent): PairingTransi
       return { state, effects: NONE }
 
     return {
-      state: { ...state, issued: attempt, dialog: { status: "code", attempt, tunnel: event.tunnel } },
+      state: { ...state, issued: attempt, dialog: { status: "code", attempt, origin: event.tunnel } },
       effects: [
         { type: "abort", attempt: event.attempt },
         { type: "fetch-code", attempt, timeoutMs: CODE_TIMEOUT_MS },
@@ -582,7 +594,7 @@ function transitionCode(state: PairingState, event: PairingEvent): PairingTransi
 
     if (!current) return { state, effects: NONE }
 
-    const url = event.type === "code.loaded" ? URL.parse(`/auth/connect/${event.code}`, dialog.tunnel)?.href : undefined
+    const url = event.type === "code.loaded" ? URL.parse(`/auth/connect/${event.code}`, dialog.origin)?.href : undefined
 
     return {
       state: {
@@ -591,14 +603,14 @@ function transitionCode(state: PairingState, event: PairingEvent): PairingTransi
           event.type === "code.loaded" && url
             ? {
                 status: "ready",
-                tunnel: dialog.tunnel,
+                origin: dialog.origin,
                 code: event.code,
                 url,
                 expiresIn: event.expiresIn,
                 loadedAt: event.now,
                 refreshing: undefined,
               }
-            : { status: "code-error", tunnel: dialog.tunnel },
+            : { status: "code-error", origin: dialog.origin },
       },
       effects: [{ type: "abort", attempt: event.attempt }],
     }
@@ -607,7 +619,7 @@ function transitionCode(state: PairingState, event: PairingEvent): PairingTransi
   if (event.type === "code.refresh") {
     if (dialog.status === "code-error")
       return {
-        state: { ...state, issued: attempt, dialog: { status: "code", attempt, tunnel: dialog.tunnel } },
+        state: { ...state, issued: attempt, dialog: { status: "code", attempt, origin: dialog.origin } },
         effects: [{ type: "fetch-code", attempt, timeoutMs: CODE_TIMEOUT_MS }],
       }
 
@@ -641,7 +653,6 @@ function change(
   state: PairingState,
   effects: readonly PairingEffect[],
   enabled: boolean,
-  restart: boolean,
 ): [PairingState, readonly PairingEffect[]] {
   const remote = state.remote
 
@@ -658,7 +669,6 @@ function change(
         generation: remote.generation,
         attempt,
         enabled,
-        restart,
         previous: remote.status === "ready" ? remote.enabled : remote.previous,
       },
     },
@@ -669,7 +679,6 @@ function change(
         generation: remote.generation,
         attempt,
         enabled,
-        restart,
         timeoutMs: REMOTE_CHANGE_TIMEOUT_MS,
       },
     ],
@@ -683,6 +692,9 @@ function settle(state: PairingState, effects: readonly PairingEffect[]): Pairing
 
   if (dialog.status === "closed") return { state, effects }
 
+  // A remote setting change cannot redirect a chosen local or LAN link to a tunnel.
+  if (state.target && state.target !== "internet" && dialog.status !== "turning-on") return { state, effects }
+
   // Codes and the tunnel address come from the local server.
   if (!state.server) return toDialog(state, effects, { status: "unavailable" })
 
@@ -695,20 +707,26 @@ function settle(state: PairingState, effects: readonly PairingEffect[]): Pairing
     if (remote.status === "failed") return toDialog(state, effects, { status: "failed", reason: "remote" })
 
     // Main going away or restarting is a suspension: the code needs only the server.
-    if (remote.status !== "changing" && !(remote.status === "ready" && !remote.enabled)) return { state, effects }
+    if (remote.status !== "changing") {
+      if (remote.status !== "ready") return { state, effects }
+
+      const usesTunnel = dialog.status === "tunnel" || dialog.origin !== state.local
+
+      if (usesTunnel === remote.enabled) return { state, effects }
+    }
 
     return setUp(state, effects)
   }
 
   if (dialog.status === "failed") {
-    if (remote.status === "inactive") return toDialog(state, effects, { status: "unavailable" })
+    if (!state.server || remote.status === "inactive") return toDialog(state, effects, { status: "unavailable" })
 
     if (remote.status === "changing") return toDialog(state, effects, { status: "turning-on" })
 
     if (remote.status === "failed") return toDialog(state, effects, { status: "failed", reason: "remote" })
 
-    // A tunnel that never connected waits for "Try again", which restarts the service.
-    if (dialog.reason === "remote" && remote.status === "ready" && remote.enabled) return startTunnel(state, effects)
+    // A failed tunnel waits for an explicit retry.
+    if (remote.status === "ready" && (dialog.reason === "remote" || !remote.enabled)) return setUp(state, effects)
 
     return { state, effects }
   }
@@ -719,15 +737,24 @@ function settle(state: PairingState, effects: readonly PairingEffect[]): Pairing
 function setUp(state: PairingState, effects: readonly PairingEffect[]): PairingTransition {
   const remote = state.remote
 
-  if (remote.status === "inactive") return toDialog(state, effects, { status: "unavailable" })
+  if (!state.server || remote.status === "inactive") return toDialog(state, effects, { status: "unavailable" })
 
-  if (remote.status === "failed") return toDialog(state, effects, { status: "failed", reason: "remote" })
+  if (!state.target || state.target === "internet") {
+    if (remote.status === "failed") return toDialog(state, effects, { status: "failed", reason: "remote" })
+    if (remote.status !== "ready") return toDialog(state, effects, { status: "turning-on" })
+    if (remote.enabled) return startTunnel(state, effects)
+    if (state.target === "internet") return toDialog(state, effects, { status: "unavailable" })
+  }
 
-  if (remote.status === "ready" && remote.enabled) return startTunnel(state, effects)
-
-  if (remote.status === "ready") return toDialog(...change(state, effects, true, false), { status: "turning-on" })
-
-  return toDialog(state, effects, { status: "turning-on" })
+  const lan = typeof state.target === "object" ? state.target.lan : undefined
+  const origin = lan ?? state.local
+  if (!origin || (lan !== undefined && (URL.parse(lan)?.origin !== lan || !lan.startsWith("https://"))))
+    return toDialog(state, effects, { status: "unavailable" })
+  const attempt = state.issued + 1
+  return {
+    state: { ...state, issued: attempt, dialog: { status: "code", attempt, origin } },
+    effects: [...effects, ...abortDialog(state.dialog), { type: "fetch-code", attempt, timeoutMs: CODE_TIMEOUT_MS }],
+  }
 }
 
 function startTunnel(state: PairingState, effects: readonly PairingEffect[]): PairingTransition {
@@ -829,14 +856,15 @@ export type DialogView =
       readonly kind: "ready"
       readonly url: string
       /** The QR code's content, as `opencode pair --remote` prints it: {"code","urls"} JSON the app's scanner reads. */
-      readonly qr: string
+      readonly qr: string | undefined
       readonly refreshing: boolean
     }
   | { readonly kind: "code-error" }
   | { readonly kind: "failed" }
 
 export function viewDialog(dialog: DialogState): DialogView {
-  if (dialog.status === "turning-on" || dialog.status === "tunnel") return { kind: "loading", setup: true }
+  if (dialog.status === "turning-on" || dialog.status === "tunnel")
+    return { kind: "loading", setup: dialog.status === "tunnel" }
 
   if (dialog.status === "code") return { kind: "loading", setup: false }
 
@@ -844,7 +872,9 @@ export function viewDialog(dialog: DialogState): DialogView {
     return {
       kind: "ready",
       url: dialog.url,
-      qr: JSON.stringify({ code: dialog.code, urls: [dialog.tunnel] }),
+      qr: dialog.origin.startsWith("https://")
+        ? JSON.stringify({ code: dialog.code, urls: [dialog.origin] })
+        : undefined,
       refreshing: dialog.refreshing !== undefined,
     }
 

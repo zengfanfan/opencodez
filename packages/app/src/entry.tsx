@@ -6,7 +6,8 @@ import { render } from "solid-js/web"
 import { AppBaseProviders, AppInterface } from "@/app"
 import { loadInitialLocale } from "@/runtime/i18n/language"
 import { PlatformProvider } from "@/runtime/platform/platform"
-import { createWebPlatform } from "@/runtime/platform/web"
+import { startBrowserLogin, takeTicket } from "@/servers/connect/browser-auth"
+import { createWebPlatform, getCurrentServerUrl } from "@/runtime/platform/web"
 import { isStandalone, PwaRoutePersistence, restorePwaRoute } from "@/runtime/platform/pwa"
 import { KeyboardInsets } from "@/runtime/platform/keyboard"
 import en from "@/runtime/i18n/en"
@@ -49,8 +50,12 @@ const clearAuthToken = () => {
   history.replaceState(null, "", location.pathname + (params.size ? `?${params}` : "") + location.hash)
 }
 
-// package.json carries the last stable version on every channel, so the server's build passes its own release.
-const web = createWebPlatform(import.meta.env.VITE_OPENCODE_VERSION ?? pkg.version)
+const auth = authFromToken(new URLSearchParams(location.search).get("auth_token"))
+clearAuthToken()
+
+const paired = location.hash === "#oc-paired"
+if (paired) history.replaceState(history.state, "", location.pathname + location.search)
+const ticket = takeTicket(new URL(location.href), (path) => history.replaceState(history.state, "", path))
 
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
   window.addEventListener("load", () => void navigator.serviceWorker.register("/sw.js"), { once: true })
@@ -78,13 +83,15 @@ if (import.meta.env.VITE_SENTRY_DSN) {
 if (root instanceof HTMLElement && root.dataset.opencodeMounted === undefined) {
   // Lazy chunks can import the entry chunk back under a distinct URL, so claim the root before async startup.
   root.dataset.opencodeMounted = ""
-  void loadInitialLocale().then((locale) => {
-    const auth = authFromToken(new URLSearchParams(location.search).get("auth_token"))
-    clearAuthToken()
+  void Promise.all([
+    loadInitialLocale(),
+    startBrowserLogin(getCurrentServerUrl(), location.origin, ticket),
+  ]).then(([locale, access]) => {
+    const web = createWebPlatform(import.meta.env.VITE_OPENCODE_VERSION ?? pkg.version, access)
     const standalone = isStandalone()
     root.dataset.standalone = String(standalone)
 
-    if (standalone) restorePwaRoute()
+    if (standalone && ticket === undefined && !paired) restorePwaRoute()
 
     const server: ServerConnection.Http | undefined = web.currentServerUrl
       ? {

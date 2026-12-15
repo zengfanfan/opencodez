@@ -1,5 +1,6 @@
 export * as ServerAuth from "./auth"
 
+import type { BrowserDevices } from "./browser-devices"
 import { Context, Layer, Option, Redacted } from "effect"
 import { createHmac, timingSafeEqual } from "node:crypto"
 
@@ -9,6 +10,7 @@ export type DecodedCredentials = {
 }
 
 export type Info = {
+  readonly devices?: BrowserDevices
   readonly password: Option.Option<string>
   readonly username: string
 }
@@ -16,7 +18,7 @@ export type Info = {
 export const SESSION_TTL_SECONDS = 30 * 24 * 60 * 60
 
 export class Config extends Context.Service<Config, Info>()("@opencode/ServerAuthConfig") {
-  static configLayer(input: Pick<Info, "password">) {
+  static configLayer(input: Pick<Info, "password" | "devices">) {
     return Layer.succeed(this, this.of({ ...input, username: "opencode" }))
   }
 
@@ -36,15 +38,17 @@ export function authorized(credentials: DecodedCredentials, config: Info) {
   return password === config.password.value || verifySession(password, config)
 }
 
-// Sessions are signed with a key derived from the server password, so rotating the password revokes every session.
+// Standalone servers without a device registry use password-signed pairing sessions.
 export function issueSession(config: Info, now = Date.now()) {
-  if (Option.isNone(config.password)) return
+  if (config.devices || Option.isNone(config.password)) return
   const expires = String(Math.floor(now / 1000) + SESSION_TTL_SECONDS)
   return `${expires}.${sign(config.password.value, expires)}`
 }
 
 export function verifySession(token: string, config: Info, now = Date.now()) {
   if (Option.isNone(config.password)) return false
+  // Managed services accept only grants recorded for this instance. Never fall back to a signed token.
+  if (config.devices) return config.devices.valid(token, now)
   const parts = token.split(".")
   if (parts.length !== 2) return false
   const expires = Number(parts[0])

@@ -53,6 +53,12 @@ export function defaultPort(channel = OPENCODE_CHANNEL, platform = process.platf
   return port
 }
 
+// Both desktop startup and the pairing CLI inherit the isolated desktop environment.
+// Keep this default below explicit flags and persisted configuration.
+export function servicePort(port: number | undefined, isolated = process.env.OPENCODE_DESKTOP_ISOLATED_SERVER === "1") {
+  return port ?? (isolated ? 3084 : defaultPort())
+}
+
 function channelPort(channel: string) {
   if (channel === "latest" || channel === "dev" || channel === "beta" || channel === "next") return 0xc0de
   if (channel === "local") return 0xc0df
@@ -133,20 +139,29 @@ const paths = Effect.gen(function* () {
 
 // Clients find the service at its registration under XDG_STATE_HOME. A saved value would move the
 // registration away from them, and children of the service (tool shells, a relaunched Desktop) would
-// look for it in the wrong place, so the service keeps the state directory it was launched with.
+// look for it in the wrong place. The same applies to the config root and isolated desktop mode:
+// switching either while restarting the service would change its effective address or credentials.
 export function processEnv(env: Info["env"]) {
   if (env === undefined) return undefined
-  const { XDG_STATE_HOME: _state, ...rest } = env
+  const {
+    XDG_STATE_HOME: _state,
+    XDG_CONFIG_HOME: _config,
+    OPENCODE_CONFIG_DIR: _directory,
+    OPENCODE_DESKTOP_ISOLATED_SERVER: _isolated,
+    ...rest
+  } = env
   return rest
 }
 
 export const options = Effect.fnUntraced(function* (input: { readonly checkVersion?: boolean } = {}) {
   const { file, legacyRegistrationFiles } = yield* paths
   yield* Effect.forEach(legacyRegistrationFiles, (legacy) => migrateRegistration(legacy, file))
+  const config = yield* read()
   return {
     file,
+    expectedPort: process.env.OPENCODE_DESKTOP_ISOLATED_SERVER === "1" ? servicePort(config.port) : undefined,
     version: input.checkVersion ? OPENCODE_VERSION : undefined,
-    env: processEnv((yield* read()).env),
+    env: processEnv(config.env),
     command: [...selfCommand(), "serve", "--service"],
   }
 })
@@ -231,6 +246,7 @@ export const get = Effect.fn("cli.service-config.get")(function* (key?: string, 
     }
     case "port": {
       const port = (yield* read()).port
+      if (process.env.OPENCODE_DESKTOP_ISOLATED_SERVER === "1") return String(servicePort(port))
       return port === undefined ? "" : String(port)
     }
     case "password": {
@@ -245,6 +261,31 @@ export const get = Effect.fn("cli.service-config.get")(function* (key?: string, 
     }
   }
   throw new Error(`Unknown service config key: ${key}`)
+})
+
+// Pairing owns the restart. Keep the old route until the replacement has actually started,
+// so a failed configuration change can bring the previous service back at its original address.
+export const changeRemote = Effect.fn("cli.service-config.changeRemote")(function* (value: string) {
+  if (value !== "true" && value !== "false") throw new Error("Remote must be true or false")
+  if (value === "true") yield* RemoteTunnel.ensure()
+  const previous = yield* read()
+  const startup = yield* options()
+  // Validate a live registration before stopping it. Never replace a stale desktop endpoint implicitly.
+  if (startup.expectedPort !== undefined && (yield* Service.discover(startup))) yield* Service.ensure(startup)
+  yield* Service.stop(startup)
+  yield* Effect.gen(function* () {
+    if (value === "true") yield* remote()
+    else yield* disableRemote()
+    yield* Service.ensure(startup)
+  }).pipe(
+    Effect.catchCause((cause) =>
+      Effect.gen(function* () {
+        yield* write(previous)
+        yield* Service.ensure(startup)
+        return yield* Effect.failCause(cause)
+      }),
+    ),
+  )
 })
 
 export const set = Effect.fn("cli.service-config.set")(function* (key: string, value: string, nestedValue?: string) {

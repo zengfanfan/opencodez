@@ -129,3 +129,27 @@ test("rotates the HTTP client with the endpoint", async () => {
     },
   ])
 })
+
+test.each([401, 403, 500])("only event stream 401 requests an identity check (HTTP %d)", async (status) => {
+  let checks = 0
+  const transport = createServerTransport({
+    http: { url: "http://127.0.0.1:4100" },
+    onStreamUnauthorized: () => checks++,
+    fetch: Object.assign(async () => Response.json({ _tag: "UnauthorizedError", message: "Denied" }, { status }), {
+      preconnect() {},
+    }),
+  })
+
+  try {
+    await transport.api.server.info().catch(() => undefined)
+    expect(checks).toBe(0)
+    await transport.api.event
+      .subscribe()
+      [Symbol.asyncIterator]()
+      .next()
+      .catch(() => undefined)
+    expect(checks).toBe(status === 401 ? 1 : 0)
+  } finally {
+    transport.dispose()
+  }
+})

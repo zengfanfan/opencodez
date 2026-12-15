@@ -531,8 +531,8 @@ function split(text: string) {
   return pieces
 }
 
-export function createBrowserDraftStore(): DraftStore {
-  const request = indexedDB.open("opencode-drafts", 1)
+export function createBrowserDraftStore(instance?: string): DraftStore {
+  const request = indexedDB.open(instance ? "opencode-drafts-" + instance : "opencode-drafts", 1)
   request.addEventListener("upgradeneeded", () => {
     request.result.createObjectStore("documents")
     request.result.createObjectStore("blobs")

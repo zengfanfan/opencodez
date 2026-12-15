@@ -14,6 +14,9 @@ import { Cause, Context, Effect, Exit, Latch, Layer, Option, Ref, Scope } from "
 import { HttpMiddleware, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { NetAddress } from "effect/net"
 import { createServer } from "node:http"
+import { browserAccess } from "./browser-access"
+import { browserDevices, type BrowserDevices } from "./browser-devices"
+import { makeLan } from "./browser-lan"
 import { ServerAuth } from "./auth"
 import { isAllowedCorsOrigin } from "./cors"
 import { authorizedRequest, unauthorizedResponse } from "./middleware/authorization"
@@ -25,6 +28,7 @@ import { Status } from "./service-status"
 import type { ServerOptions } from "./options"
 
 export interface Lifecycle<E = never, R = never> {
+  readonly browser?: { readonly token: string; readonly file: string }
   readonly onListen: (
     address: NetAddress.SocketAddress,
     shutdown: Effect.Effect<void>,
@@ -68,7 +72,30 @@ export const start = Effect.fn("ServerProcess.start")(function* <E, R>(
   }
   const urls = () => [...localURLs(), ...(remoteURLs?.() ?? [])]
   const application = yield* Ref.make(Option.none<App>())
-  const app = dispatch(password, status, application, options.app?.version ?? "unknown", urls, Global.Path.tmp)
+  const config = lifecycle?.browser
+  const devices = config ? browserDevices(config.file + ".devices", password) : undefined
+  const lan = config ? makeLan(config.file + ".lan", bound.server) : undefined
+  const access =
+    config && devices
+      ? browserAccess({
+          admin: config.token,
+          password,
+          devices,
+          urls,
+          port: "port" in bound.http.address ? bound.http.address.port : 0,
+          lan,
+        })
+      : undefined
+  const app = dispatch(
+    password,
+    status,
+    application,
+    options.app?.version ?? "unknown",
+    urls,
+    Global.Path.tmp,
+    devices,
+    access,
+  )
   // Request fibers may continue inbound trace context, but must not inherit the server startup parent.
   yield* bound.http
     .serve(
@@ -80,6 +107,10 @@ export const start = Effect.fn("ServerProcess.start")(function* <E, R>(
       errorResponseLogger,
     )
     .pipe(Effect.provide(NodeHttpServer.layerHttpServices), withoutParentSpan)
+  if (lan) {
+    yield* Effect.addFinalizer(() => Effect.promise(lan.close))
+    yield* Effect.promise(lan.restore)
+  }
   if (lifecycle)
     yield* lifecycle.onListen(bound.http.address, shutdown.open.pipe(Effect.asVoid)).pipe(
       Effect.flatMap((cleanup) =>
@@ -107,6 +138,8 @@ export const start = Effect.fn("ServerProcess.start")(function* <E, R>(
           password,
         },
         urls,
+        [],
+        devices,
       ).pipe(Layer.provideMerge(NodeHttpServer.layerHttpServices)),
       applicationScope,
     )
@@ -186,14 +219,20 @@ function dispatch(
   version: string,
   urls: () => ReadonlyArray<string>,
   tmp: string,
+  devices?: BrowserDevices,
+  access?: ReturnType<typeof browserAccess>,
 ): App {
-  const auth = ServerAuth.Config.of({ password: Option.some(password), username: "opencode" })
+  const auth = ServerAuth.Config.of({ password: Option.some(password), username: "opencode", devices })
   return Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest
     const url = new URL(request.url, "http://localhost")
     const state = yield* status.current
     const app = yield* Ref.get(application)
     const ready = state.type === "ready" && Option.isSome(app)
+    if (access && url.pathname.startsWith("/auth/browser/")) {
+      if (!ready) return unavailable(state)
+      return yield* access.handle(request, url.pathname.slice("/auth/browser/".length))
+    }
     if (request.method === "GET" && url.pathname === "/api/info" && !ready) {
       if (!(yield* authorizedRequest(request, auth))) return unauthorizedResponse(request)
       return yield* infoResponse(status, version, urls, tmp)

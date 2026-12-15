@@ -71,6 +71,7 @@ type ServerSDKBase = {
   media: MediaCache
   connection: {
     status: Accessor<ServerConnectionStatus>
+    wake?: () => void
     attempt: Accessor<number>
     error: Accessor<string | undefined>
   }
@@ -81,9 +82,19 @@ type ServerSDKBase = {
 // a controller, and so a transport, from the moment it is listed.
 const unready = { url: "http://127.0.0.1:0" }
 
-function createServerSdkContextBase(server: ServerConnection.Any, scope: ServerScope): ServerSDKBase {
+function createServerSdkContextBase(
+  server: ServerConnection.Any,
+  scope: ServerScope,
+  onStreamUnauthorized: () => void,
+): ServerSDKBase {
   const platform = usePlatform()
-  const transport = createServerTransport({ http: ServerConnection.http(server) ?? unready, fetch: platform.fetch })
+
+  const transport = createServerTransport({
+    http: ServerConnection.http(server) ?? unready,
+    fetch: platform.fetch,
+    onStreamUnauthorized: platform.platform === "web" ? onStreamUnauthorized : undefined,
+  })
+
   const media = createMediaCache(() => transport.api)
   const serverKey = ServerConnection.key(server)
   setMediaBlobLoader(serverKey, (uri) => media.load(uri))
@@ -133,7 +144,7 @@ function createServerSdkContextBase(server: ServerConnection.Any, scope: ServerS
     },
     log: {
       info(message, data) {
-        if (message !== "event stream disconnected") return
+        if (message !== "event stream disconnected" || data?.attempt !== 1) return
         const managed = server.type === "plugin" ? server.managed : !!reconnect
         console.info("[global-sdk] event stream disconnected", { url: transport.url, managed, ...data })
       },
@@ -228,8 +239,12 @@ export interface ServerTransport {
 export function createServerTransport(input: {
   http: ServerConnection.HttpBase
   fetch?: typeof globalThis.fetch
+  onStreamUnauthorized?: () => void
 }): ServerTransport {
-  const queue = createRequestQueue({ fetch: input.fetch ?? globalThis.fetch })
+  const queue = createRequestQueue({
+    fetch: input.fetch ?? globalThis.fetch,
+    onStreamUnauthorized: input.onStreamUnauthorized,
+  })
 
   // Keeps the endpoint as plain values: a plugin's endpoint can be a store proxy that already reads the next password,
   // and the client built here keeps the one it started with.
@@ -265,8 +280,12 @@ export type ServerSDK = ServerSDKBase & {
   ensureDirSdkContext: (directory: string) => ReturnType<typeof createDirSdkContext>
 }
 
-export function createServerSdkContext(server: ServerConnection.Any, scope: ServerScope): ServerSDK {
-  const sdk = createServerSdkContextBase(server, scope)
+export function createServerSdkContext(
+  server: ServerConnection.Any,
+  scope: ServerScope,
+  onStreamUnauthorized: () => void,
+): ServerSDK {
+  const sdk = createServerSdkContextBase(server, scope, onStreamUnauthorized)
 
   return Object.assign(sdk, {
     ensureDirSdkContext: createRefCountMap((dir) => createDirSdkContext(dir, sdk)),

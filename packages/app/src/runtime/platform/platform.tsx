@@ -95,6 +95,7 @@ type PlatformBase = {
 
   /** Prompt drafts, history, and their blobs. */
   draftStore?: DraftStore
+  browserAccess?: import("@/servers/connect/browser-auth").BrowserAccess
 
   /** Fetch override */
   fetch?: typeof fetch

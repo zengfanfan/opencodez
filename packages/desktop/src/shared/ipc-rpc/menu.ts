@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 
 const DesktopMenuAction = Schema.Literals([
+  "app.openBrowser",
   "app.installCli",
   "app.relaunch",
   "edit.undo",
@@ -27,4 +28,8 @@ export const MenuRunAction = Rpc.make("MenuRunAction", {
   payload: { action: DesktopMenuAction },
 })
 
-export const MenuRpcs = RpcGroup.make(MenuRunAction)
+export const MenuRouteChanged = Rpc.make("MenuRouteChanged", {
+  payload: { path: Schema.String.check(Schema.isMaxLength(512)) },
+})
+
+export const MenuRpcs = RpcGroup.make(MenuRunAction, MenuRouteChanged)

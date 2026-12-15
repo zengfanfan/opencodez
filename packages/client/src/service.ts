@@ -26,6 +26,8 @@ export type EnsureReason = "missing" | "version-mismatch"
 
 /** Options used to ensure the local OpenCode service is running. */
 export type EnsureOptions = DiscoverOptions & {
+  /** A managed desktop must not replace or adopt a registered service at a different port. */
+  readonly expectedPort?: number
   /** Service command and arguments. Defaults to `opencode serve --service`. */
   readonly command?: ReadonlyArray<string>
   /** Environment variables added to the inherited service process environment. */
@@ -54,4 +56,6 @@ export type Info = {
   readonly pid: number
   /** Private service password, when authentication is enabled. */
   readonly password?: string
+  /** Per-process proof for browser approval, read only by the desktop main process. */
+  readonly browserToken?: string
 }

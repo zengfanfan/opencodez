@@ -1,6 +1,6 @@
 import { homedir } from "node:os"
 import { join } from "node:path"
-import type { DiscoverOptions, Endpoint, Info } from "./service.js"
+import type { Endpoint, EnsureOptions, Info } from "./service.js"
 import { defaultEnsureTiming } from "./service-timing.js"
 import { matchesVersion } from "./service-version.js"
 
@@ -19,7 +19,15 @@ export type LocalService = {
  * What `ensure()` does with a registered service that answered: return it, keep polling while
  * it starts, replace it because its version does not meet the requirement, or fail.
  */
-export function decide(service: LocalService, options: DiscoverOptions) {
+export function decide(service: LocalService, options: EnsureOptions) {
+  if (options.expectedPort !== undefined) {
+    const url = new URL(service.endpoint.url)
+    const port = Number(url.port || (url.protocol === "https:" ? 443 : 80))
+    if (port !== options.expectedPort)
+      return fail(
+        `The background service is running on port ${port}. Restart it to use the configured port ${options.expectedPort}.`,
+      )
+  }
   if (!matchesVersion(service.version, options))
     return { _tag: "replace", pty: service.state === "ready" ? "handoff" : "clear" } as const
   if (!service.compatible)

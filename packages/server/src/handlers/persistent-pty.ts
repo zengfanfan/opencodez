@@ -15,6 +15,7 @@ import { Effect, Queue } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder, HttpApiSchema } from "effect/http-api"
 import { Socket } from "effect/socket"
+import { browserLease } from "../middleware/authorization"
 import { Api } from "../api"
 import { CorsConfig, isAllowedRequestOrigin } from "../cors"
 import { makeArtifact } from "./artifact"
@@ -141,7 +142,7 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
           )
             return yield* new ForbiddenError({ message: "Invalid persistent PTY connect token request" })
           yield* pty.get(ctx.params.ptyID).pipe(mapTerminalError)
-          return { data: yield* tickets.issue({ ptyID: ctx.params.ptyID }) }
+          return { data: yield* tickets.issue({ authorize: browserLease(request), ptyID: ctx.params.ptyID }) }
         }),
       )
       .handleRaw(
@@ -152,7 +153,7 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
 
           const url = new URL(ctx.request.url, "http://localhost")
           const ticket = url.searchParams.get(PTY_CONNECT_TICKET_QUERY)
-          if (ticket && !(yield* tickets.consume({ ticket, ptyID: ctx.params.ptyID })))
+          if (ticket && !(yield* tickets.consume({ transport: ctx.request.source, ticket, ptyID: ctx.params.ptyID })))
             return HttpServerResponse.empty({ status: 403 })
 
           const cursor = Number(url.searchParams.get("cursor") ?? "0")

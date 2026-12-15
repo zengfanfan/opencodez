@@ -8,6 +8,7 @@ import { Effect, Queue } from "effect"
 import { HttpServerResponse } from "effect/http"
 import { HttpApiBuilder, HttpApiSchema } from "effect/http-api"
 import { Socket } from "effect/socket"
+import { browserLease } from "../middleware/authorization"
 import { Api } from "../api"
 import { CorsConfig, isAllowedRequestOrigin } from "../cors"
 import { locationErrors, requestRef, response } from "../location"
@@ -81,6 +82,7 @@ export const McpHandler = HttpApiBuilder.group(Api, "server.mcp", (handlers) =>
           const location = yield* Location.Service
           return yield* response(
             tickets.issue({
+              authorize: browserLease(ctx.request),
               mcpClient: ctx.query.name,
               directory: location.directory,
               workspaceID: location.workspaceID,
@@ -99,6 +101,7 @@ export const McpHandler = HttpApiBuilder.group(Api, "server.mcp", (handlers) =>
           if (
             ctx.query.ticket &&
             !(yield* tickets.consume({
+              transport: ctx.request.source,
               ticket: ctx.query.ticket,
               mcpClient: name,
               directory: ref.directory,

@@ -3,6 +3,7 @@ import {
   canUseServer,
   createServerHealthState,
   isServerFailed,
+  recoveryTiming,
   selectServerHealthRank,
   selectServerHealthRecord,
   selectServerIndicator,
@@ -171,6 +172,42 @@ test("the poll runs only while a server has an endpoint", () => {
   expect(ready.effects).toContainEqual({ type: "timer.start", intervalMs: SERVER_HEALTH_POLL_MS })
 
   expect(transitionServerHealth(ready.state, synced()).effects).toEqual([{ type: "timer.stop" }])
+})
+
+test("a short outage stays compact and a long one counts down to the shared check", () => {
+  expect(recoveryTiming(100, 15099, 20100)).toEqual({ expanded: false, seconds: 6 })
+  expect(recoveryTiming(100, 15100, 20100)).toEqual({ expanded: true, seconds: 5 })
+  expect(recoveryTiming(100, 21100, 20100)).toEqual({ expanded: true, seconds: 0 })
+})
+
+test("a stream 401 shares a fresh identity probe only for its own server", () => {
+  const initial = replay([
+    synced(endpoint("a"), endpoint("b")),
+    answered("a", 1, { type: "healthy" }),
+    answered("b", 1, { type: "healthy" }),
+  ])
+  const rejected = { type: "stream.unauthorized", key: key("a") } as const
+  const checking = transitionServerHealth(initial.state, rejected)
+
+  expect(probes(checking.effects)).toEqual(["http://a #2"])
+  expect(health(checking.state, "a")).toEqual({ type: "healthy" })
+  expect(transitionServerHealth(checking.state, rejected).effects).toEqual([])
+  expect(health(replay([answered("a", 2, { type: "unauthorized" })], checking.state).state, "a")).toEqual({
+    type: "unauthorized",
+  })
+  expect(health(replay([answered("a", 2, { type: "healthy" })], checking.state).state, "a")).toEqual({
+    type: "healthy",
+  })
+})
+
+test("simultaneous manual retries share one check and resolve both callers", () => {
+  const retry = { type: "retry.requested", resolve: () => {} } as const
+  const first = replay([synced(endpoint("a")), retry])
+  const second = transitionServerHealth(first.state, retry)
+  expect(second.effects).toEqual([])
+  const done = transitionServerHealth(second.state, answered("a", 2, { type: "healthy" }))
+  expect(done.state.waiters).toHaveLength(0)
+  expect(done.effects).toContainEqual({ type: "waiters.resolve", resolvers: [retry.resolve, retry.resolve] })
 })
 
 test("retry probes every server again and resolves once each answers", () => {

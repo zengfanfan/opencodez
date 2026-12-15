@@ -27,7 +27,7 @@ function PairingStory(args: Args) {
       {(mock) => (
         <PairingHost copy={mock.copy}>
           <PairingPage
-            server={() => (args.localServer ? mock.server : undefined)}
+            server={() => (args.localServer ? { ...mock.server, url: "http://127.0.0.1:3084" } : undefined)}
             pairing={() => {
               if (args.mainProcess === "pending") return { status: "pending" }
 
@@ -74,13 +74,13 @@ export default {
   },
 }
 
-/** Remote access is on, so Pair device shows the QR code at once. */
+/** Internet pairing has its own action when remote access is on. */
 export const RemoteOn = story()
 
-/** The first pairing turns remote access on, then shows the QR code once the tunnel connects. */
+/** Local pairing offers a link without enabling remote access. */
 export const FirstPairing = story({ remoteAccess: false })
 
-/** Remote access cannot be turned on, so the dialog offers to try again. */
+/** The switch fails to turn on remote access. */
 export const SetupFails = story({ remoteAccess: false, response: "Remote change fails" })
 
 /** Pairing's main side is not running, so remote access cannot be turned on and pairing is unavailable. */

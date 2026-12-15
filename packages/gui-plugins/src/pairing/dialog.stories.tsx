@@ -8,7 +8,7 @@ function PairingDialogStory(props: { preset: Preset; localServer: boolean }) {
   const mock = pairingRemote(props.preset)
 
   const client = props.preset.holdSetup
-    ? { ...mock.client, setRemote: () => new Promise<never>(() => {}) }
+    ? { ...mock.client, remote: () => new Promise<never>(() => {}) }
     : mock.client
 
   const [opened, setOpened] = createSignal(false)
@@ -25,7 +25,7 @@ function PairingDialogStory(props: { preset: Preset; localServer: boolean }) {
     <PairingHost copy={mock.copy}>
       <div ref={root}>
         <PairingPage
-          server={() => (!opened() || props.localServer ? mock.server : undefined)}
+          server={() => (!opened() || props.localServer ? { ...mock.server, url: "http://127.0.0.1:3084" } : undefined)}
           pairing={() => ({ status: "active", value: client, generation: 1 })}
         />
       </div>
@@ -48,11 +48,11 @@ export const Ready = story({ enabled: true })
 
 export const SettingUp = story({ enabled: false, holdSetup: true })
 
-/** Turns on remote access and waits for the tunnel to connect before the first code arrives. */
-export const FirstPairing = story({ enabled: false, response: "Tunnel connects slowly" })
+/** Local pairing needs no tunnel. */
+export const FirstPairing = story({ enabled: false })
 
-/** Try again turns remote access on after the first attempt fails. */
-export const Failed = story({ enabled: false, response: "Remote change fails" })
+/** Try again reads the remote setting after a failure. */
+export const Failed = story({ enabled: false, response: "Remote read fails" })
 
 export const Unavailable = story({ enabled: true }, { localServer: false })
 

@@ -26,6 +26,7 @@ const setupRequestHeadersTimeoutMs = 10 * 60_000
 
 export function createRequestQueue(input: {
   fetch: typeof globalThis.fetch
+  onStreamUnauthorized?: () => void
   limit?: number
   slowLimit?: number
   stallMs?: number
@@ -108,7 +109,15 @@ export function createRequestQueue(input: {
       const request = new Request(resource, init)
       const kind = classifyRequest(request.method, new URL(request.url))
 
-      if (kind.bypass) return base(request)
+      if (kind.bypass) {
+        const response = await base(request)
+        // A rejected event stream is a hint. Only a fresh identity probe can sign the user out.
+        if (response.status === 401 && !request.signal.aborted && queue.status !== "disposed") {
+          input.onStreamUnauthorized?.()
+        }
+
+        return response
+      }
 
       if (request.signal.aborted || queue.status === "disposed") throw reason(request.signal)
 
