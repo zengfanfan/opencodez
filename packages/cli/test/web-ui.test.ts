@@ -4,10 +4,11 @@ import { afterAll, describe, expect, test } from "bun:test"
 import { Effect } from "effect"
 import { HttpServer, HttpServerError, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { createServer } from "node:http"
-import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { brotliCompressSync } from "node:zlib"
+import { sourceAssets } from "../src/app-assets"
 import { WebUi } from "../src/services/web-ui"
 import { it } from "../../core/test/lib/effect"
 
@@ -15,6 +16,21 @@ const root = await mkdtemp(path.join(tmpdir(), "opencode-web-ui-"))
 afterAll(() => rm(root, { recursive: true, force: true }))
 
 describe("web UI", () => {
+  it.live("indexes local files by URL path even on Windows", () =>
+    Effect.gen(function* () {
+      yield* Effect.promise(async () => {
+        await mkdir(path.join(root, "_assets"), { recursive: true })
+        await mkdir(path.join(root, "icons", "dev"), { recursive: true })
+        await writeFile(path.join(root, "_assets", "main.js"), "start()")
+        await writeFile(path.join(root, "icons", "dev", "icon.png"), new Uint8Array([0, 255]))
+      })
+      const files = yield* sourceAssets(root)
+      expect(files["_assets/main.js"]).toBe("start()")
+      expect(Array.from(files["icons/dev/icon.png"] as Uint8Array)).toEqual([0, 255])
+      expect(files["_assets/missing.js"]).toBeUndefined()
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  )
+
   it.live("serves the web shell and assets before server authentication", () =>
     Effect.gen(function* () {
       const transform = yield* WebUi.handler({

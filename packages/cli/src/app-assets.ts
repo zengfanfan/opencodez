@@ -20,12 +20,11 @@ export const load = Effect.fn("cli.app-assets.load")(function* () {
       brotli: embedded.value,
     }
   if (!OPENCODE_LOCAL) return yield* Effect.fail(new Error("Web UI assets are missing from the CLI build"))
-  return { files: yield* sourceAssets(), brotli: undefined }
+  return { files: yield* sourceAssets(path.resolve(import.meta.dirname, "../../app/dist")), brotli: undefined }
 })
 
-const sourceAssets = Effect.fnUntraced(function* () {
+export const sourceAssets = Effect.fnUntraced(function* (root: string) {
   const fs = yield* FileSystem.FileSystem
-  const root = path.resolve(import.meta.dirname, "../../app/dist")
   const files = yield* fs.readDirectory(root, { recursive: true })
   const assets = Object.fromEntries(
     (yield* Effect.forEach(
@@ -33,7 +32,8 @@ const sourceAssets = Effect.fnUntraced(function* () {
       Effect.fnUntraced(function* (file) {
         const target = path.join(root, file)
         if ((yield* fs.stat(target)).type === "Directory") return
-        return [file, target] as const
+        // URLs use forward slashes even when Windows returns native directory separators.
+        return [file.replaceAll(path.sep, "/"), target] as const
       }),
       { concurrency: "unbounded" },
     )).filter((asset) => asset !== undefined),
