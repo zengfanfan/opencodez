@@ -267,10 +267,17 @@ const progressOverflowCommand = (bytes: number, release: string) =>
     ? `[Console]::Out.Write(('x' * ${bytes})); while (!(Test-Path -LiteralPath '${release}')) { Start-Sleep -Milliseconds 50 }`
     : `head -c ${bytes} /dev/zero | tr '\\0' 'x'; while [ ! -e '${release}' ]; do sleep 0.05; done`
 
+// Register the explicit shell test model before the session validates its selection.
+const registerShellModel = (location: Location.Ref) =>
+  Provider.Service.use((providers) =>
+    providers.transform((editor) => editor.models.update(sessionModel.providerID, sessionModel.id, () => {})),
+  ).pipe(Effect.provide(LocationServiceMap.Service.get(location)))
+
 const withSession = <A, E, R>(directory: string, body: (registry: Tool.Interface) => Effect.Effect<A, E, R>) =>
   Effect.gen(function* () {
     const sessions = yield* Session.Service
     const location = Location.Ref.make({ directory: AbsolutePath.make(directory) })
+    yield* registerShellModel(location)
     yield* sessions.create({
       id: sessionID,
       title: "shell test",
@@ -1832,6 +1839,7 @@ describe("ShellTool", () => {
         const bus = yield* Bus.Service
         const locations = yield* LocationServiceMap.Service
         const location = Location.Ref.make({ directory: AbsolutePath.make(tmp.path) })
+        yield* registerShellModel(location)
         yield* sessions.create({ id: sessionID, title: "shell test", location, model: sessionModel })
         const admitted = yield* bus.subscribe(SessionEvent.InboxEnqueued).pipe(
           Stream.filter((event) => event.data.sessionID === sessionID && event.data.item.type === "synthetic"),
@@ -2395,6 +2403,7 @@ describe("ShellTool stopped", () => {
         const sessions = yield* Session.Service
         const locations = yield* LocationServiceMap.Service
         const location = Location.Ref.make({ directory: AbsolutePath.make(tmp.path) })
+        yield* registerShellModel(location)
         yield* sessions.create({ id: sessionID, title: "shell test", location, model: sessionModel })
         yield* Effect.gen(function* () {
           const plugins = yield* Plugin.Service

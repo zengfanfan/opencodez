@@ -21,6 +21,7 @@ import { SessionRevert } from "./revert.js"
 import { SessionShell } from "./shell.js"
 import { SessionSkill } from "./skill.js"
 import { SessionSchema } from "./schema.js"
+import { validateModel } from "./validate-model.js"
 import { SessionStore } from "./store.js"
 import { SessionSynthetic } from "./synthetic.js"
 
@@ -102,6 +103,7 @@ export const make = Effect.fn("Session.make")(function* () {
     input: { model: Model.Ref },
   ) {
     const session = yield* get(sessionID)
+    yield* validateModel(instances, session, input.model)
     if (
       session.model?.providerID === input.model.providerID &&
       session.model.id === input.model.id &&

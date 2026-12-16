@@ -13,6 +13,58 @@ const hostOptions = (directory: string) => ({
   fs: { filewatcher: false },
 })
 
+test("model validation uses the session's instance, including calls during plugin setup", async () => {
+  await using directory = await tmpdir("opencode-instance-models-")
+  const location = { directory: directory.path }
+  const configured: string[] = []
+  const model = { providerID: "account", id: "alpha" }
+  let rejectedDuringSetup = false
+  await using host = await OpenCode.create({
+    ...hostOptions(directory.path),
+    instances: {
+      key: (session) => metadata(session.metadata).account,
+      configure(key) {
+        configured.push(key)
+        return {
+          plugins: [
+            {
+              id: "account-models",
+              async setup(ctx) {
+                if (key === "beta") {
+                  // Waiting on the same instance's activation here would deadlock the outer create.
+                  await ctx.session.create({ metadata: { account: key }, model }).catch(() => {
+                    rejectedDuringSetup = true
+                  })
+                }
+                await ctx.provider.transform((editor) => {
+                  editor.update("account", (provider) => {
+                    provider.activation = "enabled"
+                    provider.package = "@opencode/ai/providers/openai-compatible"
+                    provider.settings = { baseURL: "https://provider.example/v1" }
+                  })
+                  editor.models.update("account", key, (entry) => {
+                    entry.name = key
+                  })
+                })
+              },
+            },
+          ],
+        }
+      },
+    },
+  })
+  const alpha = await host.sessions.create({ location, metadata: { account: "alpha" }, model })
+  const beta = { location, metadata: { account: "beta" } }
+  await expect(host.sessions.create({ ...beta, model })).rejects.toThrow()
+  expect(rejectedDuringSetup).toBe(true)
+  const other = await host.sessions.create({ ...beta, model: { ...model, id: "beta" } })
+  await expect(host.sessions.switchModel({ sessionID: other.id, model })).rejects.toThrow()
+  expect((await host.sessions.get({ sessionID: other.id })).model?.id).toBe("beta")
+  expect((await host.sessions.get({ sessionID: alpha.id })).model?.id).toBe("alpha")
+  expect((await host.sessions.list()).data).toHaveLength(2)
+  expect(configured).toEqual(["alpha", "beta"])
+}, 20_000)
+
 test("Promise instances are lazy, share by key and Location, and stay isolated between hosts", async () => {
   await using directory = await tmpdir("opencode-promise-instances-")
   const otherDirectory = join(directory.path, "other")

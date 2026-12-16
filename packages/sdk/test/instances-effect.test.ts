@@ -109,7 +109,6 @@ it.live(
       const session = yield* first.sessions.create({
         title: "Recovery fixture",
         location: Location.Ref.make({ directory: AbsolutePath.make(directory.path) }),
-        model: model.ref,
         metadata: { threadID: "thread-recovery" },
       })
       expect(configured).toEqual([])
@@ -203,13 +202,11 @@ it.live(
       const first = yield* opencode.sessions.create({
         title: "First placement",
         location: Location.Ref.make({ directory: AbsolutePath.make(directory.path), workspaceID: firstWorkspace }),
-        model: model.ref,
         metadata: { threadID: "same-thread" },
       })
       const second = yield* opencode.sessions.create({
         title: "Second placement",
         location: Location.Ref.make({ directory: AbsolutePath.make(directory.path), workspaceID: secondWorkspace }),
-        model: model.ref,
         metadata: { threadID: "same-thread" },
       })
       for (const session of [first, second]) {

@@ -70,7 +70,7 @@ const runChannel = (channel: "dev" | "latest") =>
     const session = yield* sessions.create({
       title: `channel-${channel}`,
       agent: Agent.ID.make("build"),
-      model: model.ref,
+      // The mocked runner supplies its own model without a catalog selection.
       location,
     })
 

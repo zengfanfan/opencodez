@@ -16,6 +16,14 @@ export interface Interface {
   readonly live?: (session: Session.Info) => Effect.Effect<boolean>
 }
 
+// Identify a plugin calling back into its own SDK instance during activation.
+export const PluginCaller = Context.Reference<{ instance: Interface; models: object } | undefined>(
+  "@opencode/Instance/PluginCaller",
+  {
+    defaultValue: () => undefined,
+  },
+)
+
 export class Service extends Context.Service<Service, Interface>()("@opencode/Instance") {}
 
 export const node = LayerNode.unbound(Service, Node.tags.values.global)

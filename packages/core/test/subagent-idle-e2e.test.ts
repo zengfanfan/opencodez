@@ -46,7 +46,7 @@ import { Global } from "@opencode/util/global"
 import { Context, Deferred, Effect, Exit, Fiber, Layer, Logger, Ref, Schedule, Schema, Scope, Stream } from "effect"
 import { TestClock } from "effect/testing"
 import { tempGlobalLayer } from "./fixture/global"
-import { offlineModels } from "./fixture/models"
+import { offlineModels, runnerCatalog } from "./fixture/models"
 import { tmpdirScoped } from "./fixture/tmpdir"
 import { testEffect } from "./lib/effect"
 import { executeTool, registerToolPlugin, toolIdentity } from "./lib/tool"
@@ -171,6 +171,7 @@ const boot = (
         Database.node.replace(Database.configured({ path: input.database })),
         Global.node.replace(Layer.succeedContext(input.global)),
         offlineModels,
+        runnerCatalog("parent"),
         PluginSupervisor.node.replace(pluginSupervisor),
         LayerNodePlatform.llmClient.replace(Layer.succeedContext(input.llm)),
         SessionRunnerModel.node.replace(modelLayer),

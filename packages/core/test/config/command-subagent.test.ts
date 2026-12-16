@@ -17,7 +17,7 @@ import { SessionRunnerModel } from "@opencode/core/session/runner/model"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Global } from "@opencode/util/global"
 import { tempGlobalLayer } from "../fixture/global"
-import { offlineModels } from "../fixture/models"
+import { offlineModels, runnerCatalog } from "../fixture/models"
 import { tmpdirScoped } from "../fixture/tmpdir"
 import { testEffect } from "../lib/effect"
 
@@ -28,6 +28,7 @@ const it = testEffect(
     AppNodeBuilder.build(LayerNode.group([Session.node, LocationServiceMap.node]), [
       Global.node.replace(tempGlobalLayer),
       offlineModels,
+      runnerCatalog("parent", "override", "child"),
       Watcher.node.replace(Watcher.configured({ enabled: false })),
       LayerNodePlatform.llmClient.replace(llmLayer),
       SessionRunnerModel.node.replace(

@@ -7,7 +7,7 @@ import type { InstancePlugins } from "@opencode/core/plugin/instance"
 import type { Session } from "@opencode/schema/session"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
 import type { LayerNode } from "@opencode/util/effect/layer-node"
-import { Context, Duration, Effect, Layer, LayerMap, RcMap, Scope } from "effect"
+import { Context, Deferred, Duration, Effect, Equal, Layer, LayerMap, RcMap, Scope } from "effect"
 
 export interface Configuration {
   readonly plugins: InstancePlugins.List
@@ -55,7 +55,25 @@ export function layer(options: Options, replacements: () => LayerNode.Replacemen
         key: options.key(session),
         ...LocationServiceMap.canonical(session.location),
       })
-      const provide = (session: Session.Info) => Effect.provide(instances.get(key(session)))
+      // A plugin can create a session while its own instance is still waiting for plugin activation.
+      // Only that instance's own host can borrow the built graph before activation completes.
+      const activating = new WeakMap<
+        Instance.Interface,
+        { input: ReturnType<typeof key>; built: Deferred.Deferred<Context.Context<Instance.Services>, Instance.Error> }
+      >()
+      const provide = (session: Session.Info) =>
+        Effect.provide(
+          Layer.unwrap(
+            Effect.gen(function* () {
+              const target = key(session)
+              const caller = yield* Instance.PluginCaller
+              const pending = caller && activating.get(caller.instance)
+              if (pending && Equal.equals(pending.input, target))
+                return Layer.succeedContext(yield* Deferred.await(pending.built))
+              return instances.get(target)
+            }),
+          ),
+        )
       const instances: LayerMap.LayerMap<
         ReturnType<typeof key>,
         Instance.Services,
@@ -65,18 +83,22 @@ export function layer(options: Options, replacements: () => LayerNode.Replacemen
           Layer.unwrap(
             Effect.gen(function* () {
               const configuration = yield* options.configure(input.key).pipe(Effect.orDie)
+              const caller = Instance.Service.of({ provide })
+              const built = yield* Deferred.make<Context.Context<Instance.Services>, Instance.Error>()
+              activating.set(caller, { input, built })
               return Instance.layer(input, {
                 plugins: configuration.plugins,
                 replacements: [
                   ...replacements(),
                   // Instances borrow this selector and the host's Location map instead of retaining
                   // their Layer scopes; retaining the selector would block its shutdown on its own entries.
-                  Instance.node.replace(Layer.succeed(Instance.Service, { provide })),
+                  Instance.node.replace(Layer.succeed(Instance.Service, caller)),
                   LocationServiceMap.node.replace(Layer.succeed(LocationServiceMap.Service, locations)),
                 ],
               }).pipe(
                 Layer.tap((context) =>
                   Effect.gen(function* () {
+                    yield* Deferred.succeed(built, context)
                     const plugins = yield* Plugin.Service
                     yield* plugins.awaitActivation
                     // Covers setup failures and IDs colliding with host plugins; Core reports both in the inventory.
@@ -89,8 +111,10 @@ export function layer(options: Options, replacements: () => LayerNode.Replacemen
                       yield* Effect.die(
                         new Error(`Instance plugin setup failed: ${failed.map((plugin) => plugin.id).join(", ")}`),
                       )
+                    activating.delete(caller)
                   }).pipe(Effect.provide(context)),
                 ),
+                Layer.tapCause((cause) => Deferred.failCause(built, cause)),
               )
             }),
           ).pipe(

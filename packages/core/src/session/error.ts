@@ -11,6 +11,11 @@ export class NotFoundError extends Schema.TaggedError<NotFoundError>()("Session.
   sessionID: SessionSchema.ID,
 }) {}
 
+export class InvalidModelError extends Schema.TaggedError<InvalidModelError>()("Session.InvalidModelError", {
+  reason: Schema.Literals(["model", "variant", "catalog"]),
+  message: Schema.String,
+}) {}
+
 export class InvalidListCursorError extends Schema.TaggedError<InvalidListCursorError>()(
   "Session.InvalidListCursorError",
   {},

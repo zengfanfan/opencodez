@@ -1250,6 +1250,47 @@ describe("Session.create", () => {
     }),
   )
 
+  it.effect("rejects unavailable models and variants without creating or mutating a session", () =>
+    Effect.gen(function* () {
+      const session = yield* Session.Service
+      const initial = Model.Ref.make({ providerID: Provider.ID.anthropic, id: Model.ID.make("haiku") })
+      const created = yield* session.create({ location, model: initial })
+      for (const model of [
+        Model.Ref.make({ ...initial, id: Model.ID.make("missing") }),
+        Model.Ref.make({ ...initial, variant: Model.VariantID.make("low") }),
+      ]) {
+        const id = Session.ID.create()
+        const error = yield* session.create({ id, location, model }).pipe(Effect.flip)
+        expect(error._tag).toBe("Session.InvalidModelError")
+        expect((yield* session.get(id).pipe(Effect.flip))._tag).toBe("Session.NotFoundError")
+        const rejected = yield* session.switchModel({ sessionID: created.id, model }).pipe(Effect.flip)
+        expect(rejected._tag).toBe("Session.InvalidModelError")
+        expect(yield* session.get(created.id)).toEqual(created)
+        // A retry adopts the original session without applying the new selection.
+        expect(yield* session.create({ id: created.id, location, model })).toEqual(created)
+      }
+    }),
+  )
+
+  it.effect("validates model variants against the inherited or selected session location", () =>
+    Effect.gen(function* () {
+      const session = yield* Session.Service
+      const model = Model.Ref.make({
+        providerID: Provider.ID.anthropic,
+        id: Model.ID.make("sonnet"),
+        variant: Model.VariantID.make("high"),
+      })
+      const parent = yield* session.create({ location })
+      expect((yield* session.create({ parentID: parent.id, model })).model).toEqual(model)
+      const other = yield* session.create({ location: Location.Ref.make({ directory: AbsolutePath.make("/other") }) })
+      const child = yield* session.create({ parentID: other.id, model }).pipe(Effect.flip)
+      expect(child._tag).toBe("Session.InvalidModelError")
+      const rejected = yield* session.switchModel({ sessionID: other.id, model }).pipe(Effect.flip)
+      expect(rejected._tag).toBe("Session.InvalidModelError")
+      expect((yield* session.get(other.id)).model).toBeUndefined()
+    }),
+  )
+
   it.effect("switches the selected model through the durable Session event", () =>
     Effect.gen(function* () {
       const session = yield* Session.Service

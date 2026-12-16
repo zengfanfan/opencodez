@@ -27,7 +27,7 @@ import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Global } from "@opencode/util/global"
 import { tempGlobalLayer } from "./fixture/global"
 import { initRepo } from "./fixture/git"
-import { offlineModels } from "./fixture/models"
+import { offlineModels, testModel } from "./fixture/models"
 import { tmpdirScoped } from "./fixture/tmpdir"
 import { testEffect } from "./lib/effect"
 
@@ -64,7 +64,7 @@ const countingModels = Model.node.replace(
           available: () =>
             Effect.suspend(() => {
               counters.catalogLookups++
-              return models.available()
+              return models.available().pipe(Effect.map((items) => [...items, testModel("boot")]))
             }),
           transform: (update) =>
             models.transform((editor) => {

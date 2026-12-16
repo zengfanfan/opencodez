@@ -7,6 +7,7 @@ import { Watcher } from "@opencode/core/filesystem/watcher"
 import { Form } from "@opencode/core/form"
 import { Instance } from "@opencode/core/instance"
 import { LocationServiceMap } from "@opencode/core/location-service-map"
+import { Model } from "@opencode/core/model"
 import { ModelsDev } from "@opencode/core/models-dev"
 import { Permission } from "@opencode/core/permission"
 import { Plugin } from "@opencode/core/plugin"
@@ -77,7 +78,27 @@ it.live(
                     if (!config) throw new Error(`No instance configuration for ${id}`)
                     return Instance.layer(location, {
                       discovery: false,
-                      replacements: bindings,
+                      // Same directory, distinct catalogs. Only this instance supports its test variant.
+                      replacements: [
+                        ...bindings,
+                        Model.node.replace(
+                          Model.node.mapLayer((base) =>
+                            Layer.effect(
+                              Model.Service,
+                              Effect.map(Model.Service, (catalog) => ({
+                                ...catalog,
+                                available: () =>
+                                  Effect.succeed([
+                                    Model.Info.make({
+                                      ...Model.Info.default(model.ref.providerID, model.ref.id),
+                                      variants: [{ id: Model.VariantID.make(config.tool) }],
+                                    }),
+                                  ]),
+                              })),
+                            ).pipe(Layer.provide(base)),
+                          ),
+                        ),
+                      ],
                       plugins: [
                         define({
                           id: "session-instance",
@@ -183,7 +204,7 @@ it.live(
           id: config.id,
           title: config.tool,
           agent: Agent.ID.make("build"),
-          model: model.ref,
+          model: { ...model.ref, variant: Model.VariantID.make(config.tool) },
           location,
         }),
       )
@@ -197,7 +218,7 @@ it.live(
           expect(yield* Effect.promise<unknown>(() => response.json())).toEqual({ data: [] })
         }
       }
-      // Reading permissions or forms builds the Session's Instance and starts its plugin activation at once; the
+      // Validating the initial model builds the Session's Instance and starts plugin activation; the
       // ordering assertion after the prompts is what proves each Session boots exactly once.
 
       for (const config of configs) {

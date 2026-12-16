@@ -218,7 +218,22 @@ it.live(
   () =>
     withEmbedded("opencode-embedded-", (fixture) =>
       Effect.gen(function* () {
-        const opencode = yield* fixture.sdk.OpenCode.create({ events: { persist: true } })
+        const opencode = yield* fixture.sdk.OpenCode.create({
+          events: { persist: true },
+          config: {
+            directory: fixture.directory,
+            project: false,
+            content: JSON.stringify({
+              providers: {
+                test: {
+                  package: "aisdk:@ai-sdk/openai-compatible",
+                  settings: { baseURL: "https://provider.example/v1" },
+                  models: { embedded: {} },
+                },
+              },
+            }),
+          },
+        })
         const id = sessionID(fixture)
         const model = fixture.sdk.Model.Ref.make({
           id: fixture.sdk.Model.ID.make("embedded"),

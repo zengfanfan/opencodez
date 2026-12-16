@@ -6,7 +6,7 @@ import { EventManifest } from "@opencode/schema/event-manifest"
 import type { Event } from "@opencode/schema/event"
 import { ServerConfig } from "@opencode/schema/mcp"
 import { App } from "../app.js"
-import { Effect, Schema, Stream } from "effect"
+import { Effect, Option, Schema, Stream } from "effect"
 import { Agent } from "../agent.js"
 import { Artifact } from "../artifact.js"
 import { AISDK } from "../aisdk.js"
@@ -16,6 +16,7 @@ import { Bus } from "../bus.js"
 import { Integration } from "../integration.js"
 import { IntegrationConnection } from "../integration/connection.js"
 import { KV } from "../kv.js"
+import { Instance } from "../instance/service.js"
 import { Location } from "../location.js"
 import { LocationServiceMap } from "../location-service-map.js"
 import { Model } from "../model.js"
@@ -74,6 +75,8 @@ export const make = Effect.fn("PluginHost.make")(function* (plugin: Pick<Interfa
   const permission = yield* Permission.Service
   const hooks = yield* PluginHooks.Service
   const sessions = yield* Session.Service
+  const instance = Option.getOrUndefined(yield* Effect.serviceOption(Instance.Service))
+  const caller = instance && { instance, models }
   const instructionEntries = yield* InstructionEntry.Service
   const persistentPty = yield* PersistentPty.Service
   const locations = yield* LocationServiceMap.Service
@@ -568,25 +571,27 @@ export const make = Effect.fn("PluginHost.make")(function* (plugin: Pick<Interfa
       hook: (name, callback, options) => hooks.register("session", name, callback, options),
       list: sessions.list,
       create: (input) =>
-        sessions.create({
-          id: input?.id,
-          title: input?.title,
-          agent: input?.agent,
-          model: input?.model,
-          metadata: input?.metadata,
-          permissions: input?.permissions,
-          ...(input?.parentID === undefined
-            ? {
-                location:
-                  input?.location ??
-                  Location.Ref.make({ directory: location.directory, workspaceID: location.workspaceID }),
-              }
-            : { parentID: input.parentID }),
-        }),
+        sessions
+          .create({
+            id: input?.id,
+            title: input?.title,
+            agent: input?.agent,
+            model: input?.model,
+            metadata: input?.metadata,
+            permissions: input?.permissions,
+            ...(input?.parentID === undefined
+              ? {
+                  location:
+                    input?.location ??
+                    Location.Ref.make({ directory: location.directory, workspaceID: location.workspaceID }),
+                }
+              : { parentID: input.parentID }),
+          })
+          .pipe(Effect.provideService(Instance.PluginCaller, caller)),
       get: (input) => sessions.get(input.sessionID),
       remove: (input) => sessions.remove(input.sessionID),
       switchAgent: sessions.switchAgent,
-      switchModel: sessions.switchModel,
+      switchModel: (input) => sessions.switchModel(input).pipe(Effect.provideService(Instance.PluginCaller, caller)),
       prompt: sessions.prompt,
       generate: sessions.generate,
       command: (input) => sessions.command({ ...input, command: input.name }),
@@ -654,6 +659,7 @@ export const requirements = LayerNode.group([
   Generate.node,
   Permission.node,
   PluginHooks.node,
+  Instance.node,
   Session.node,
   InstructionEntry.node,
   PersistentPty.node,

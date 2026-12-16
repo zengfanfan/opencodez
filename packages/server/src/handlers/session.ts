@@ -30,6 +30,12 @@ import { AbsolutePath } from "@opencode/core/schema"
 import { locationErrors } from "../location"
 import { failedMessageDecode, failedSnapshot, missingMessage, missingSession } from "./session-error"
 
+const modelErrors = {
+  "Session.NotFoundError": missingSession,
+  "Session.InvalidModelError": (error: Session.InvalidModelError) =>
+    new InvalidRequestError({ message: error.message, kind: error.reason, field: "model" }),
+}
+
 function missingForm(id: Form.ID) {
   return new FormNotFoundError({ id, message: `Form not found: ${id}` })
 }
@@ -114,7 +120,7 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
                   ? { location: ctx.payload.location ?? { directory: AbsolutePath.make(process.cwd()) } }
                   : { parentID: ctx.payload.parentID }),
               })
-              .pipe(Effect.catchTag("Session.NotFoundError", missingSession)),
+              .pipe(Effect.catchTags(modelErrors)),
           }
         }),
       )
@@ -232,7 +238,7 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
         Effect.fn(function* (ctx) {
           yield* session
             .switchModel({ sessionID: ctx.params.sessionID, model: ctx.payload.model })
-            .pipe(Effect.catchTag("Session.NotFoundError", missingSession))
+            .pipe(Effect.catchTags(modelErrors))
           return HttpApiSchema.NoContent.make()
         }),
       )

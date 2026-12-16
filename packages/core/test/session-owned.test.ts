@@ -3,7 +3,6 @@ import { and, eq } from "drizzle-orm"
 import { Cause, Context, DateTime, Deferred, Effect, Exit, Fiber, Layer, Scope } from "effect"
 import { Agent } from "@opencode/schema/agent"
 import { Event } from "@opencode/schema/event"
-import { Model } from "@opencode/schema/model"
 import { Money } from "@opencode/schema/money"
 import { Project } from "@opencode/schema/project"
 import { Provider } from "@opencode/schema/provider"
@@ -17,6 +16,7 @@ import { EventTable } from "../src/event/sql.js"
 import { Image } from "../src/image.js"
 import { Instance } from "../src/instance/service.js"
 import { Location } from "../src/location.js"
+import { Model } from "../src/model.js"
 import { Plugin } from "../src/plugin.js"
 import { PluginHooks } from "../src/plugin/hooks.js"
 import { ProjectTable } from "../src/project/sql.js"
@@ -125,6 +125,10 @@ const setup = Effect.fnUntraced(function* (options?: {
   const services = Layer.mergeAll(
     Layer.succeed(PluginHooks.Service, hooks),
     Layer.mock(Image.Service, {}),
+    Layer.mock(Model.Service, {
+      available: () =>
+        Effect.succeed([Model.Info.default(Provider.ID.make("test-provider"), Model.ID.make("test-model"))]),
+    }),
     options?.shell ?? Layer.mock(Shell.Service, { handoffPrepared: () => false }),
   )
   const servicesFor = (ref: Location.Ref) => {
@@ -166,7 +170,7 @@ const setup = Effect.fnUntraced(function* (options?: {
 })
 
 describe("Session-owned handles", () => {
-  it.live("owns state changes and message reads without caller services or Location acquisition", () =>
+  it.live("owns state changes and reads without caller services, acquiring Location only for model changes", () =>
     Effect.gen(function* () {
       const fixture = yield* setup()
       const handle = fixture.sessions.forSession(sessionID)
@@ -209,7 +213,9 @@ describe("Session-owned handles", () => {
       expect(session.time.viewed && DateTime.toEpochMillis(session.time.viewed)).toBe(0)
       expect(yield* fixture.sessions.forSession(otherID).message(messageID)).toBeUndefined()
       expect((yield* fixture.sessions.forSession(otherID).get()).title).toBe("Owned session")
-      expect(fixture.locations).toEqual([])
+      // An explicit selection must still be valid if the catalog changed since the previous call.
+      expect(fixture.activationWaits).toEqual([source, source])
+      expect(fixture.locations).toEqual([source, source])
       expect(fixture.wakes).toEqual([])
       const events = yield* fixture.db
         .select()
