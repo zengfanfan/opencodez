@@ -1279,8 +1279,6 @@ export const dict = {
   "settings.plugins.unsupported": "Bu ulgamda elýeterli däl.",
   "settings.plugins.part.server": "Serwer",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'Açarlar diňe pluginiň iş stoly interfeýsini öçürýär. Onuň serwer bölegini öçürmek üçin global opencode.json faýlyňyzdaky plugins-e "-<id>" goşuň, TUI bölegini öçürmek üçin bolsa cli.json-daky plugins-e "-" we onuň TUI plugininiň ID-sini goşuň.',
   "settings.about.copyVersionFailed": "Wersiýany göçürip bolmady",
   "settings.about.notices.title": "Üçünji tarap bildirişleri",
   "settings.about.notices.description": "OpenCode aşakdaky açyk çeşmeli programma üpjünçiligini öz içine alýar.",

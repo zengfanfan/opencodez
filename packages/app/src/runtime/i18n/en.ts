@@ -982,7 +982,7 @@ export const dict = {
   "settings.plugins.part.server": "Server",
   "settings.plugins.part.tui": "TUI",
   "settings.plugins.parts.note":
-    'Switches turn off only a plugin\'s desktop UI. Add "-<id>" to plugins in your global opencode.json to turn off its server part, or "-" and its TUI plugin\'s ID to plugins in cli.json to turn off its TUI part.',
+    'A switch turns a plugin off everywhere it runs in the desktop app, server part included. The terminal part is turned off separately in cli.json.',
   "settings.tab.about": "About",
   "settings.about.version": "Version {{version}}",
   "settings.about.devVersion": "development",
@@ -1095,6 +1095,10 @@ export const dict = {
   "project.settings.extensions.tab.lsps": "LSPs",
   "project.settings.extensions.added": "Added to this project",
   "project.settings.extensions.shared": "Shared with all projects",
+  "project.settings.extensions.plugins.status.disabled": "Disabled",
+  "project.settings.extensions.plugins.globalDisabled":
+    "This plugin is disabled in global settings. You can still change the project setting, which takes effect when the plugin is enabled globally.",
+  "project.settings.extensions.plugins.projectBlocked": "Project configuration currently prevents this plugin from running.",
   "project.settings.extensions.empty.mcps.title": "No MCPs yet",
   "project.settings.extensions.empty.mcps.description": "MCPs available to OpenCode will appear here",
   "project.settings.extensions.empty.plugins.title": "No plugins yet",

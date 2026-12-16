@@ -1321,8 +1321,6 @@ export const dict = {
   "settings.plugins.unsupported": "Auf diesem System nicht verfügbar.",
   "settings.plugins.part.server": "Server",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'Schalter deaktivieren nur die Desktop-Oberfläche eines Plugins. Fügen Sie "-<id>" zu plugins in Ihrer globalen opencode.json hinzu, um seinen Serverteil zu deaktivieren, oder "-" plus die ID seines TUI-Plugins zu plugins in cli.json, um seinen TUI-Teil zu deaktivieren.',
   "settings.about.copyVersionFailed": "Version konnte nicht kopiert werden",
   "settings.about.notices.title": "Hinweise zu Drittanbietern",
   "settings.about.notices.description": "OpenCode enthält die folgende Open-Source-Software.",

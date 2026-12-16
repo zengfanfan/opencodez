@@ -75,7 +75,7 @@ const configuredPlugins = Effect.fn("SkillPlugin.configuredPlugins")(function* (
   return (yield* config.entries())
     .filter((entry): entry is Document => entry.type === "document")
     .flatMap((entry) => entry.info.plugins ?? [])
-    .map((entry) => (typeof entry === "string" ? entry : entry.package))
+    .flatMap((entry) => (typeof entry === "string" ? [entry] : "package" in entry ? [entry.package] : []))
     .toSorted()
 })
 

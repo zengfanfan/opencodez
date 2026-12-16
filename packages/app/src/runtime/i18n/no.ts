@@ -1347,8 +1347,6 @@ export const dict = {
   "settings.plugins.unsupported": "Ikke tilgjengelig på dette systemet.",
   "settings.plugins.part.server": "Server",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'Bryterne slår bare av et programtilleggs skrivebordsgrensesnitt. Legg til "-<id>" i plugins i den globale opencode.json for å slå av serverdelen, eller "-" og ID-en til TUI-programtillegget i plugins i cli.json for å slå av TUI-delen.',
   "settings.about.copyVersionFailed": "Kunne ikke kopiere versjonen",
   "settings.about.notices.title": "Tredjepartsmerknader",
   "settings.about.notices.description": "OpenCode inneholder følgende programvare med åpen kildekode.",

@@ -1330,8 +1330,6 @@ export const dict = {
   "settings.plugins.unsupported": "Šioje sistemoje nepasiekiamas.",
   "settings.plugins.part.server": "Serveris",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'Jungikliai išjungia tik papildinio darbalaukio sąsają. Norėdami išjungti jo serverio dalį, pridėkite "-<id>" prie plugins globaliame opencode.json, o norėdami išjungti TUI dalį – pridėkite "-" ir jo TUI papildinio ID prie plugins faile cli.json.',
   "settings.about.copyVersionFailed": "Nepavyko nukopijuoti versijos",
   "settings.about.notices.title": "Trečiųjų šalių pranešimai",
   "settings.about.notices.description": "OpenCode apima šią atvirojo kodo programinę įrangą.",

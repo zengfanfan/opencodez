@@ -1326,8 +1326,6 @@ export const dict = {
   "settings.plugins.unsupported": "Ni na voljo v tem sistemu.",
   "settings.plugins.part.server": "Strežnik",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    "Stikala izklopijo samo namizni vmesnik vtičnika. Za izklop strežniškega dela dodajte „-<id>“ med plugins v globalni opencode.json, za izklop dela TUI pa med plugins v cli.json dodajte „-“ in ID njegovega vtičnika TUI.",
   "settings.about.copyVersionFailed": "Različice ni bilo mogoče kopirati",
   "settings.about.notices.title": "Obvestila tretjih oseb",
   "settings.about.notices.description": "OpenCode vključuje naslednjo odprtokodno programsko opremo.",

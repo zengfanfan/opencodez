@@ -1271,8 +1271,6 @@ export const dict = {
   "settings.plugins.unsupported": "Selles süsteemis pole saadaval.",
   "settings.plugins.part.server": "Server",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'Lülitid lülitavad välja ainult plugina töölaua kasutajaliidese. Serveriosa väljalülitamiseks lisa globaalse opencode.json-i jaotisesse plugins "-<id>"; TUI-osa väljalülitamiseks lisa cli.json-i jaotisesse plugins "-" koos selle TUI-plugina ID-ga.',
   "settings.about.copyVersionFailed": "Versiooni kopeerimine ebaõnnestus",
   "settings.about.notices.title": "Kolmandate osapoolte teatised",
   "settings.about.notices.description": "OpenCode sisaldab järgmist avatud lähtekoodiga tarkvara.",

@@ -1283,8 +1283,6 @@ export const dict = {
   "settings.plugins.unsupported": "Ei saatavilla tässä järjestelmässä.",
   "settings.plugins.part.server": "Palvelin",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'Kytkimet poistavat käytöstä vain laajennuksen työpöytäkäyttöliittymän. Poista sen palvelinosa käytöstä lisäämällä "-<id>" plugins-kohtaan globaalissa opencode.json-tiedostossasi, tai sen TUI-osa lisäämällä "-" ja sen TUI-laajennuksen tunnus plugins-kohtaan cli.json-tiedostossa.',
   "settings.about.copyVersionFailed": "Version kopiointi epäonnistui",
   "settings.about.notices.title": "Kolmannen osapuolen ilmoitukset",
   "settings.about.notices.description": "OpenCode sisältää seuraavia avoimen lähdekoodin ohjelmistoja.",

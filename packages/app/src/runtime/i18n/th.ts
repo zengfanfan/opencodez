@@ -1318,8 +1318,6 @@ export const dict = {
   "settings.plugins.unsupported": "ไม่พร้อมใช้งานบนระบบนี้",
   "settings.plugins.part.server": "เซิร์ฟเวอร์",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'สวิตช์จะปิดเฉพาะ UI เดสก์ท็อปของปลั๊กอินเท่านั้น หากต้องการปิดส่วนเซิร์ฟเวอร์ ให้เพิ่ม "-<id>" ใน plugins ของ opencode.json ส่วนกลาง หรือหากต้องการปิดส่วน TUI ให้เพิ่ม "-" ตามด้วย ID ของปลั๊กอิน TUI ใน plugins ของ cli.json',
   "settings.about.copyVersionFailed": "คัดลอกเวอร์ชันไม่สำเร็จ",
   "settings.about.notices.title": "ประกาศของบุคคลที่สาม",
   "settings.about.notices.description": "OpenCode มีซอฟต์แวร์โอเพนซอร์สต่อไปนี้",

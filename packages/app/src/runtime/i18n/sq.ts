@@ -1289,8 +1289,6 @@ export const dict = {
   "settings.plugins.unsupported": "Nuk disponohet në këtë sistem.",
   "settings.plugins.part.server": "Serveri",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'Çelësat çaktivizojnë vetëm ndërfaqen desktop të një shtojce. Shtoni "-<id>" te plugins në opencode.json global për të çaktivizuar pjesën e saj të serverit, ose "-" dhe ID-në e shtojcës TUI te plugins në cli.json për të çaktivizuar pjesën TUI.',
   "settings.about.copyVersionFailed": "Kopjimi i versionit dështoi",
   "settings.about.notices.title": "Njoftimet e palëve të treta",
   "settings.about.notices.description": "OpenCode përfshin softuerin me burim të hapur të mëposhtëm.",

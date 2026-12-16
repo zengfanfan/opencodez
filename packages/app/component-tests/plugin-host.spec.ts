@@ -18,6 +18,8 @@ import { expect, sourceURL, story } from "../../stories/playwright/story"
 
 const fixture = sourceURL(new URL("./plugin-host.fixture.tsx", import.meta.url))
 
+const projectRuntimeFixture = sourceURL(new URL("./project-plugin-runtime.fixture.tsx", import.meta.url))
+
 /** What the code block cases drive from the page. */
 type CodeBlocksHost = ReturnType<typeof mountCodeBlocks>
 
@@ -39,6 +41,71 @@ type Reads = { state?: () => string; font?: () => string; prefs?: { value?: { co
 story.beforeEach(async ({ mount }) => {
   // Any story loads the app; the fixture mounts the real host beside it.
   await mount("ui-line-comment--editor")
+})
+
+story("global disable explains why the project plugin is stopped without locking its switch", async ({ page }) => {
+  await page.evaluate(async (fixture) => {
+    const { mountProjectPluginActions } = await import(fixture)
+    mountProjectPluginActions()
+  }, fixture)
+
+  const actions = page.getByTestId("project-plugin-actions")
+
+  const description =
+    "This plugin is disabled in global settings. You can still change the project setting, which takes effect when the plugin is enabled globally."
+
+  const icon = page.getByRole("img", { name: description, exact: true })
+  const trigger = actions.locator('[tabindex="0"]').filter({ has: icon })
+  const toggle = actions.getByRole("switch", { name: "Project plugin", exact: true })
+
+  await expect(toggle).not.toBeChecked()
+  await trigger.focus()
+  await expect(page.getByRole("tooltip")).toHaveText(description)
+  await toggle.press("Space")
+  await expect(toggle).toBeChecked()
+  await icon.hover()
+  await expect(page.getByRole("tooltip")).toHaveText(description)
+})
+
+story("project plugin frames retain B while A is disabled in the same window", async ({ page }) => {
+  const host = await page.evaluateHandle(async (fixture) => {
+    const { mountProjectPluginRuntime } = await import(fixture)
+
+    return mountProjectPluginRuntime()
+  }, projectRuntimeFixture)
+
+  const a = page.getByTestId("project-A")
+  const b = page.getByTestId("project-B")
+  const panelA = a.frameLocator("iframe")
+  const panelB = b.frameLocator("iframe")
+  await expect(panelA.locator("p")).toHaveText("A:0")
+  await expect(panelB.locator("p")).toHaveText("B:0")
+  await expect(panelB.locator("p")).toHaveCSS("color", "rgb(77, 88, 99)")
+  await expect(b).not.toHaveCSS("color", "rgb(77, 88, 99)")
+  await expect.poll(() => host.evaluate((host) => host.commands())).toEqual(["B"])
+  await host.evaluate((host) => host.run())
+  await expect(panelB.locator("p")).toHaveText("B:1")
+  await host.evaluate((host) => { host.parkB(); host.disableA() })
+  await expect(a.locator("iframe")).toHaveCount(0)
+  await expect(b.locator("iframe")).toHaveCount(0)
+  await host.evaluate((host) => { host.returnB(); host.focusB() })
+  await expect(panelB.locator("p")).toHaveText("B:1")
+  await expect.poll(() => host.evaluate((host) => host.usageDisabled())).toBe(false)
+  await host.evaluate((host) => host.focusA())
+  await expect.poll(() => host.evaluate((host) => host.usageDisabled())).toBe(true)
+  await host.evaluate((host) => host.focusB())
+  await expect.poll(() => host.evaluate((host) => host.usageDisabled())).toBe(false)
+  await host.evaluate((host) => host.run())
+  await expect(panelB.locator("p")).toHaveText("B:2")
+  await host.evaluate((host) => host.failListing(true))
+  await expect.poll(() => host.evaluate((host) => host.usageDisabled())).toBe(true)
+  await host.evaluate((host) => host.failListing(false))
+  await expect.poll(() => host.evaluate((host) => host.usageDisabled())).toBe(false)
+  await host.evaluate((host) => host.connect(false))
+  await expect.poll(() => host.evaluate((host) => host.usageDisabled())).toBe(true)
+  await host.evaluate((host) => host.connect(true))
+  await expect.poll(() => host.evaluate((host) => host.usageDisabled())).toBe(false)
+  await host.evaluate((host) => host.unmount())
 })
 
 story("a plugin that finishes loading after the host unmounts is never set up", async ({ page }) => {
@@ -1404,26 +1471,26 @@ story("Extensions › Plugins merges the own server's plugins with the desktop G
 
     await until(() => !!host.container.textContent?.includes("cli.json") && host.status("flaky") === "failed")
 
-    return calls
+    return { calls, refresh: host.refreshPlugins }
   }, fixture)
 
   const plugins = page.getByTestId("extension-plugins")
   await plugins.screenshot({ path: info.outputPath("extension-plugins.png") })
-  // One row per plugin id, in the server's order, then what only main reports, then failed built-ins.
+  // Keep server and desktop entries in name order, followed by failed built-ins.
   await expect(plugins.locator(".settings-extension-name")).toHaveText([
     "acme",
-    "windows-only",
     "flaky",
-    "lint-rules",
-    "notes",
-    "main-only",
     "garbled",
+    "lint-rules",
+    "main-only",
+    "notes",
+    "windows-only",
     "terminal",
   ])
   // Only plugins from the config tag their other parts, and one note says how to turn those off.
   await expect(plugins.getByText("Server", { exact: true })).toHaveCount(1)
   await expect(plugins.getByText("TUI", { exact: true })).toHaveCount(1)
-  await expect(plugins.getByText(/Switches turn off only a plugin's desktop UI/)).toHaveCount(1)
+  await expect(plugins.getByText(/A switch turns a plugin off everywhere it runs/)).toHaveCount(1)
   await expect(plugins.getByText("Not available on this system.", { exact: true })).toBeVisible()
   // An error shows its first line; the rest, such as a stack trace, is behind a toggle that a one-line error lacks.
   await expect(plugins.getByText("SyntaxError: garbled bundle", { exact: true })).toBeVisible()
@@ -1436,19 +1503,48 @@ story("Extensions › Plugins merges the own server's plugins with the desktop G
   await expect(flaky.locator("pre")).toHaveText(/^Error: flaky broke\s+at /)
   await expect(flaky.getByRole("button", { name: "Hide details" })).toHaveAttribute("aria-expanded", "true")
   // Every plugin settled: none still says it loads.
-  await expect(plugins.getByText("Failed", { exact: true })).toHaveCount(3)
+  await expect(plugins.getByText("Failed", { exact: true })).toHaveCount(2)
   await expect(plugins.getByText("Loading", { exact: true })).toHaveCount(0)
   await expect(plugins.getByText("Built-in", { exact: true })).toHaveCount(1)
   // A built-in always runs, so it has no switch; the switches carry on and off without a status label.
   await expect(plugins.getByRole("switch")).toHaveCount(4)
   await expect(plugins.getByRole("switch", { name: "terminal" })).toHaveCount(0)
-  await expect(plugins.getByRole("button", { name: "Reload" })).toHaveCount(5)
+  await expect(plugins.getByRole("button", { name: "Reload" })).toHaveCount(1)
+  await expect(plugins.getByText("Window controls follow the focused project")).toHaveCount(0)
   await expect(plugins.getByText("Active", { exact: true })).toHaveCount(0)
+  // A plugin turned off keeps its row and its switch, off, but Reload has nothing to reload.
+  const notes = plugins.locator(".settings-extension-row").filter({ hasText: "notes" })
+  await expect(notes.getByRole("switch")).not.toBeChecked()
+  await expect(notes.getByRole("button", { name: "Reload" })).toHaveCount(0)
 
-  // The fixture mounts below the story, out of the viewport, so the controls are driven from the keyboard.
-  await plugins.getByRole("switch", { name: "acme" }).press("Space")
-  await plugins.getByRole("button", { name: "Reload" }).nth(1).press("Enter")
-  expect(await calls.jsonValue()).toEqual(["disable acme", "reload flaky"])
+  // Put the focused switch below the fold so replacing its row would lose the scroll anchor.
+  await plugins.evaluate((element) => {
+    element.style.cssText = "position:fixed;inset:0;z-index:9999;height:180px;overflow:auto"
+    const spacer = document.createElement("div")
+    spacer.style.height = "500px"
+    element.prepend(spacer)
+    element.scrollTop = 460
+  })
+  const toggle = plugins.getByRole("switch", { name: "acme" })
+  const control = plugins.locator(".settings-extension-row").filter({ hasText: "acme" }).locator('[data-slot="switch-control"]')
+
+  await control.click()
+  await expect(toggle).not.toBeChecked()
+  await control.evaluate((element) => {
+    if (!(element instanceof HTMLElement)) throw new Error("Missing switch control")
+    element.click()
+    element.click()
+  })
+
+  await expect.poll(() => calls.evaluate((fixture) => fixture.calls)).toEqual(["disable acme"])
+  const offset = await plugins.evaluate((element) => element.scrollTop)
+  expect(offset).toBeGreaterThan(0)
+  await calls.evaluate((fixture) => fixture.refresh())
+  await expect(toggle).not.toBeChecked()
+  await expect(toggle).toBeFocused()
+  expect(await plugins.evaluate((element) => element.scrollTop)).toBe(offset)
+  await plugins.getByRole("button", { name: "Reload" }).press("Enter")
+  expect(await calls.evaluate((fixture) => fixture.calls)).toEqual(["disable acme", "reload terminal"])
 })
 
 const invalidSetups = ["promise", "thenable"]

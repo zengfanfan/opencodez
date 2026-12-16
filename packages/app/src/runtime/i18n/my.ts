@@ -1294,8 +1294,6 @@ export const dict = {
   "settings.plugins.unsupported": "ဤစနစ်တွင် မရရှိနိုင်ပါ။",
   "settings.plugins.part.server": "ဆာဗာ",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'ခလုတ်များသည် ပလပ်အင်၏ desktop UI ကိုသာ ပိတ်သည်။ ၎င်း၏ ဆာဗာအပိုင်းကို ပိတ်ရန် သင်၏ global opencode.json ရှိ plugins တွင် "-<id>" ကို ထည့်ပါ၊ သို့မဟုတ် ၎င်း၏ TUI အပိုင်းကို ပိတ်ရန် cli.json ရှိ plugins တွင် "-" နှင့် ၎င်း၏ TUI ပလပ်အင် ID ကို ထည့်ပါ။',
   "settings.about.copyVersionFailed": "ဗားရှင်းကို ကူးယူ၍ မရပါ",
   "settings.about.notices.title": "ပြင်ပအဖွဲ့ အသိပေးချက်များ",
   "settings.about.notices.description": "OpenCode တွင် အောက်ပါ open source ဆော့ဖ်ဝဲများ ပါဝင်သည်။",

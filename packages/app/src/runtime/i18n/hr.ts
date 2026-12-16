@@ -1310,8 +1310,6 @@ export const dict = {
   "settings.plugins.unsupported": "Nije dostupno na ovom sustavu.",
   "settings.plugins.part.server": "Poslužitelj",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'Prekidači isključuju samo desktop sučelje dodatka. Dodajte "-<id>" u plugins u globalnoj datoteci opencode.json da biste isključili njegov poslužiteljski dio, ili "-" i ID njegova TUI dodatka u plugins u datoteci cli.json da biste isključili njegov TUI dio.',
   "settings.about.copyVersionFailed": "Kopiranje verzije nije uspjelo",
   "settings.about.notices.title": "Obavijesti trećih strana",
   "settings.about.notices.description": "OpenCode uključuje sljedeći softver otvorenog koda.",

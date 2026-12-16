@@ -1,14 +1,7 @@
-import { app, BrowserWindow } from "electron"
+import { app, BrowserWindow, Notification } from "electron"
 import { browserManagement } from "../service/browser-access"
 import { builtins } from "@opencode/gui-plugins/main"
-import {
-  pluginIdAvailable,
-  runsOn,
-  shipsPluginGui,
-  type BridgeMenubarItem,
-  type Entry,
-  type Scope,
-} from "@opencode/plugin/gui/host"
+import { pluginIdAvailable, runsOn, shipsPluginGui, type BridgeMenubarItem, type Entry, type Scope } from "@opencode/plugin/gui/host"
 import {
   MenubarItem,
   type Plugin,
@@ -48,7 +41,7 @@ import {
 import { CHANNEL, VERSION } from "../constants"
 import { emitIpcEvent } from "../ipc-events"
 import { isQuitting, type Handoff, type State } from "../lifecycle/machine"
-import { refreshMenu, setMenubarProvider } from "../native/menu"
+import { refreshMenu, sendMenuCommand, setMenubarProvider } from "../native/menu"
 import { desktopInstanceProof } from "../service/desktop-instance"
 import {
   formatNativeTemplate,
@@ -74,10 +67,11 @@ import {
   type HostEndpoint,
   type HostEvent,
 } from "./host-machine"
-import { evaluateMain } from "./module"
 import { getStore } from "../storage/store"
 import { createStorage } from "./storage"
 import { createEmbeds } from "./embeds"
+import { evaluateMain } from "./module"
+import { createProjectDesktop } from "./project-desktop"
 
 export type PluginHost = ReturnType<typeof createHost>
 
@@ -101,29 +95,12 @@ type ListedPlugin = {
     | { readonly ok: false; readonly cause: unknown }
 }
 
-/**
- * What main keeps of the plugin listing besides the plugins: the ids a built-in claims, and the plugins with a server
- * part and those that export `./tui` (Extensions › Plugins tags those parts).
- */
-type Inventory = {
-  reserved: readonly string[]
-  server: ReadonlySet<string>
-  tui: ReadonlySet<string>
-  /** Plugins whose `os` leaves out this system: listed in Extensions › Plugins, never run. */
-  unsupported: ReadonlySet<string>
-  /**
-   * New plugins whose bundle main could not read, with why: listed in Extensions › Plugins until a listing reads them.
-   */
-  unreadable: ReadonlyMap<string, string>
-}
-
-/** One listing of the app's own server, applied only while it is the current one. */
+/** Keep disabled rows visible even when their bundles are unloaded. */
 type Listing = {
-  readonly plugins: ReadonlyMap<string, ListedPlugin>
-  readonly reserved: readonly string[]
-  readonly parts: Pick<Inventory, "server" | "tui" | "unsupported" | "unreadable">
-  /** Bundles this listing found to run only on other systems, by id, at their revision. */
+  readonly bundles: ReadonlyMap<string, ListedPlugin>
   readonly skipped: ReadonlyMap<string, string>
+  readonly plugins: ReadonlyMap<string, Omit<PluginInstalled, "builtin">>
+  readonly reserved: readonly string[]
 }
 
 const loadClient = () => import("@opencode/client")
@@ -213,20 +190,9 @@ export function createHost(input: {
   )
 
   const embeds = createEmbeds()
-  // Plugins on the app's own server that ship a `./gui-experimental` bundle, each at the bundle main last read and
-  // runs. Main alone lists and reads them, from that server first-hand; windows load what main sends.
   const plugins = new Map<string, ListedPlugin>()
-
-  const inventory: Inventory = {
-    reserved: [],
-    server: new Set(),
-    tui: new Set(),
-    unsupported: new Set(),
-    unreadable: new Map(),
-  }
-
-  // The revision of each bundle that runs only on other systems, so a listing does not evaluate it again.
   const skipped = new Map<string, string>()
+  let listing: Listing = { bundles: plugins, skipped, plugins: new Map(), reserved: [] }
   const entries = new Map<string, Contribution>()
   const ipcs = new Map<string, Provider>()
   const closed = new Set<(win: BrowserWindow) => void>()
@@ -368,7 +334,7 @@ export function createHost(input: {
 
   const lifecycle = createLifecycle({
     loader: (id) => loader(id),
-    enabled: (id) => manager.enabled(id),
+    enabled: (id) => listing.plugins.get(id)?.enabled ?? manager.enabled(id),
     changed: () => changed(),
     state: input.appState,
     restart: input.restart,
@@ -460,6 +426,45 @@ export function createHost(input: {
     return clientFor(sidecar.module, endpoint)
   }
 
+  const projectDesktop = createProjectDesktop({
+    client: sidecarClient,
+    focused: () => BrowserWindow.getFocusedWindow()?.id,
+    publish: refreshMenu,
+    command(window, id) {
+      const target = BrowserWindow.fromId(window)
+
+      if (target && !target.isDestroyed()) sendMenuCommand(target, id)
+    },
+    notify(title, body, done) {
+      if (!Notification.isSupported()) return
+
+      const notification = new Notification({ title, body })
+      notification.once("close", done)
+      notification.once("failed", done)
+      notification.show()
+
+      return () => notification.close()
+    },
+  })
+
+  /**
+   * The server owns the plugin list, so turning one off there stops its server part too, and its GUI and TUI parts
+   * follow from the listing.
+   */
+  const setPluginEnabled = async (id: string, enabled: boolean) => {
+    const client = sidecarClient()
+
+    if (!client) throw new PluginError("unavailable")
+
+    // A refusal surfaces as the switch's error instead of an unhandled promise.
+    await client.experimental.config.update({ plugin: { id, enabled } }).catch((cause: unknown) => {
+      throw new PluginError("failed", {
+        cause,
+        message: cause instanceof Error ? cause.message : String(cause),
+      })
+    })
+  }
+
   // Follows the app's own server, as the TUI does: lists its plugins on each connection and each `plugin.updated`.
   // Every connection and reconnect of the server starts a new follow, so a new endpoint is followed at once.
   let following = createHostState<Instance>(nativeLocale())
@@ -481,9 +486,10 @@ export function createHost(input: {
   const perform = (command: HostCommand<Listing, Instance>) => {
     switch (command.type) {
       case "subscribe-credentials":
-        resources.unfollow = SidecarCredentials.onChange(() =>
-          dispatch({ type: "endpoint.changed", endpoint: sidecarEndpoint(), quitting: quitting() }),
-        )
+        resources.unfollow = SidecarCredentials.onChange(() => {
+          projectDesktop.clear()
+          dispatch({ type: "endpoint.changed", endpoint: sidecarEndpoint(), quitting: quitting() })
+        })
 
         return
       case "unsubscribe-credentials":
@@ -518,11 +524,7 @@ export function createHost(input: {
 
         return
       case "apply-listing":
-        command.listing.skipped.forEach((revision, id) => skipped.set(id, revision))
-
-        return applyPlugins(command.listing.plugins, command.listing.reserved, command.listing.parts)
-      case "log-list-error":
-        return input.log("plugin listing failed", { cause: String(command.cause) })
+        return applyListing(command.listing)
       case "queue-menubar":
         return queueMicrotask(() => dispatch({ type: "menubar.flushed", quitting: quitting() }))
       case "publish-menubar":
@@ -600,31 +602,33 @@ export function createHost(input: {
     dispatch(event)
   }
 
-  // Lists the plugins on the app's own server that ship a `./gui-experimental` bundle and reads each bundle there. A
-  // listing that fails is logged and keeps what main runs.
   const readListing = async (endpoint: HostEndpoint, signal: AbortSignal): Promise<Listing> => {
     const client = clientFor(await loadModule(), endpoint)
     const listed = (await client.plugin.list(undefined, { signal })).data
+    const reserved: string[] = []
 
-    const shipped = listed.filter(shipsPluginGui)
-    const reserved = shipped.flatMap((plugin) => (pluginIdAvailable(plugin.id, definitions) ? [] : [plugin.id]))
+    const shipped = listed.filter(shipsPluginGui).filter((plugin) => pluginIdAvailable(plugin.id, definitions))
+    const parts = { unsupported: new Set<string>(), unreadable: new Map<string, string>(), skipped: new Map<string, string>() }
+    const read = await Promise.all(shipped.map((plugin) => readPlugin(client, plugin.id, parts, signal)))
 
-    const parts = {
-      server: new Set(shipped.flatMap((plugin) => (plugin.features.server ? [plugin.id] : []))),
-      tui: new Set(shipped.flatMap((plugin) => (plugin.features.tui ? [plugin.id] : []))),
-      unsupported: new Set<string>(),
-      unreadable: new Map<string, string>(),
-    }
+    const rows = listed.flatMap((plugin) => {
+      const id = plugin.id
 
-    const found = new Map<string, string>()
+      if (!id || plugin.source.type === "builtin" || plugin.source.type === "sdk") return []
 
-    const read = await Promise.all(
-      shipped
-        .filter((plugin) => !reserved.includes(plugin.id))
-        .map((plugin) => readPlugin(client, plugin.id, { ...parts, skipped: found }, signal)),
-    )
+      if (!pluginIdAvailable(id, definitions)) {
+        reserved.push(id)
 
-    return { plugins: new Map(read.flatMap((entry) => (entry ? [entry] : []))), reserved, parts, skipped: found }
+        return []
+      }
+
+      const enabled = plugin.enablement?.globalEnabled ?? plugin.state.status !== "disabled"
+      const row = { id, enabled, server: !!plugin.features.server, tui: !!plugin.features.tui, unsupported: parts.unsupported.has(id), ...failure(parts.unreadable.get(id)) }
+
+      return [[id, plugin.state.status === "failed" ? { ...row, error: plugin.state.error } : row] as const]
+    })
+
+    return { plugins: new Map(rows), reserved, bundles: new Map(read.flatMap((entry) => entry ? [entry] : [])), skipped: parts.skipped }
   }
 
   // Reads a plugin's bundle and evaluates each new revision once. A read that fails is logged and keeps the bundle
@@ -654,6 +658,9 @@ export function createHost(input: {
 
     if (!bundle) return previous && ([id, previous] as const)
 
+
+    if (bundle.format === "project-view") return undefined
+
     if (previous?.bundle.revision === bundle.revision) return [id, previous] as const
 
     if (skipped.get(id) === bundle.revision) return void parts.unsupported.add(id)
@@ -672,47 +679,24 @@ export function createHost(input: {
     return void parts.unsupported.add(id)
   }
 
-  // Starts, reloads and stops plugins' `main` setups to match a listing, and sends windows the new set: a new bundle
-  // revision reloads its plugin.
-  const applyPlugins = (
-    next: ReadonlyMap<string, ListedPlugin>,
-    reserved: readonly string[],
-    parts: Pick<Inventory, "server" | "tui" | "unsupported" | "unreadable">,
-  ) => {
-    const removed = [...plugins.keys()].filter((id) => !next.has(id))
+  const applyListing = (next: Listing) => {
+    const previous = listing
+    listing = next
+    next.skipped.forEach((revision, id) => skipped.set(id, revision))
+    const removed = [...plugins.keys()].filter((id) => !next.bundles.has(id))
+    const changes = [...next.bundles].filter(([id, value]) => plugins.get(id) !== value)
+    const refresh = removed.length || changes.length || previous.reserved.join("\n") !== next.reserved.join("\n")
 
-    const changes = [...next].flatMap(([id, plugin]) => {
-      const previous = plugins.get(id)
-
-      if (previous === plugin) return []
-
-      return [{ id, plugin, previous }]
-    })
-
-    if (
-      removed.length === 0 &&
-      changes.length === 0 &&
-      reserved.join("\n") === inventory.reserved.join("\n") &&
-      [...parts.server].join("\n") === [...inventory.server].join("\n") &&
-      [...parts.tui].join("\n") === [...inventory.tui].join("\n") &&
-      [...parts.unsupported].join("\n") === [...inventory.unsupported].join("\n") &&
-      [...parts.unreadable].join("\n") === [...inventory.unreadable].join("\n")
-    )
-      return
     removed.forEach((id) => plugins.delete(id))
-    changes.forEach((change) => plugins.set(change.id, change.plugin))
-    inventory.reserved = reserved
-    inventory.server = parts.server
-    inventory.tui = parts.tui
-    inventory.unsupported = parts.unsupported
-    inventory.unreadable = parts.unreadable
-    changed()
-    broadcast(new PluginGuisChanged(pluginGuis()))
-    removed.forEach((id) => void lifecycle.deactivate(id, () => lifecycle.forget(id)))
-    changes.forEach((change) => {
-      if (!change.previous) return void lifecycle.activate(change.id)
+    changes.forEach(([id, value]) => plugins.set(id, value))
 
-      if (manager.enabled(change.id)) void lifecycle.reload(change.id)
+    if (refresh || JSON.stringify([...previous.plugins]) !== JSON.stringify([...next.plugins])) changed()
+
+    if (refresh) broadcast(new PluginGuisChanged(pluginGuis()))
+    removed.forEach((id) => void lifecycle.deactivate(id, () => lifecycle.forget(id)))
+    changes.forEach(([id]) => {
+      if (previous.bundles.has(id)) void lifecycle.reload(id)
+      else void lifecycle.activate(id)
     })
   }
 
@@ -724,7 +708,7 @@ export function createHost(input: {
       code: plugin.bundle.code,
       options: plugin.bundle.options,
     })),
-    reserved: inventory.reserved,
+    reserved: listing.reserved,
   })
 
   /** A loaded revision of the plugin's main code; each instance of it gets its own setup context. */
@@ -937,7 +921,15 @@ export function createHost(input: {
     }
   }
 
-  const known = (id: string) => local.some((definition) => definition.id === id) || plugins.has(id)
+  const updateListedState = (id: string, enabled: boolean) => {
+    const row = listing.plugins.get(id)
+
+    if (!row) return
+    listing = { ...listing, plugins: new Map(listing.plugins).set(id, { ...row, enabled }) }
+    changed()
+  }
+
+  const known = (id: string) => local.some((definition) => definition.id === id) || listing.plugins.has(id)
 
   const installed = (): PluginInstalled[] => [
     ...local.map((definition) => ({
@@ -946,38 +938,22 @@ export function createHost(input: {
       enabled: manager.enabled(definition.id),
       ...failure(lifecycle.failure(definition.id)),
     })),
-
-    ...[...plugins.keys()].map((id) => ({
-      id,
-      builtin: false,
-      enabled: manager.enabled(id),
-      server: inventory.server.has(id),
-      tui: inventory.tui.has(id),
-      ...failure(lifecycle.failure(id)),
-    })),
-
-    ...[...inventory.unsupported].map((id) => ({
-      id,
-      builtin: false,
-      enabled: manager.enabled(id),
-      server: inventory.server.has(id),
-      tui: inventory.tui.has(id),
-      unsupported: true,
-    })),
-
-    ...[...inventory.unreadable].map(([id, error]) => ({
-      id,
-      builtin: false,
-      enabled: manager.enabled(id),
-      server: inventory.server.has(id),
-      tui: inventory.tui.has(id),
-      error,
-    })),
+    ...[...listing.plugins.values()].map((plugin) => ({ ...plugin, builtin: false, ...failure(lifecycle.failure(plugin.id)) })),
   ]
 
   const wire = (win: BrowserWindow) => {
     const window = win.id
-    const forget = () => input.subscriptions.forEach((ids) => ids.delete(window))
+
+    const forget = () => {
+      input.subscriptions.forEach((ids) => ids.delete(window))
+      projectDesktop.forget(window)
+    }
+
+    if (process.platform === "darwin") {
+      win.on("focus", refreshMenu)
+      win.on("blur", refreshMenu)
+    }
+
     win.webContents.on(
       "did-start-navigation",
       (event: Electron.Event<{ isMainFrame: boolean; isSameDocument: boolean }>) => {
@@ -1001,8 +977,8 @@ export function createHost(input: {
 
   onNativeTranslations(() => dispatch({ type: "locale.changed", locale: nativeLocale() }))
 
-  setMenubarProvider(() =>
-    menubarItems().map((entry) => ({
+  setMenubarProvider(() => [
+    ...menubarItems().map((entry) => ({
       menu: entry.item.menu,
       id: entry.id,
       label: entry.item.label,
@@ -1010,11 +986,11 @@ export function createHost(input: {
       enabled: () => entry.item.enabled?.() ?? true,
       run: () => entry.item.run(getLastFocusedWindow() ?? undefined),
     })),
-  )
+    ...projectDesktop.entries(),
+  ])
 
   // Plugins listed from the server before a stop are known already; the listing that follows reconciles the rest.
-  const activateAll = () =>
-    Promise.all([...local.map((definition) => definition.id), ...plugins.keys()].map((id) => lifecycle.activate(id)))
+  const activateAll = () => Promise.all([...local.map((definition) => definition.id), ...plugins.keys()].map((id) => lifecycle.activate(id)))
 
   return {
     /**
@@ -1032,6 +1008,7 @@ export function createHost(input: {
     },
     /** Stops every main plugin but one a restart handoff keeps, and the follow of the server; awaits their cleanups. */
     async stop() {
+      projectDesktop.clear()
       dispatch({ type: "stopped" })
       await lifecycle.stop()
     },
@@ -1039,9 +1016,7 @@ export function createHost(input: {
     demand(ipc: string) {
       if (ipcs.has(ipc)) return
 
-      const id = [...local.map((definition) => definition.id), ...plugins.keys()].find(
-        (id) => ipc === id || ipc.startsWith(`${id}.`),
-      )
+      const id = [...local.map((definition) => definition.id), ...plugins.keys()].find((id) => ipc === id || ipc.startsWith(`${id}.`))
 
       if (id) void lifecycle.activate(id)
     },
@@ -1093,6 +1068,8 @@ export function createHost(input: {
     capture: (window: number, id: string) =>
       embeds.capture(window, id).then((image) => (image ? new Uint8Array(image.toJPEG(90)) : undefined)),
     listMenubarItems,
+    projectMenus: projectDesktop.menus,
+    projectNotify: projectDesktop.notify,
     runMenubarItem(window: number, id: string) {
       const entry = menubarItems().find((item) => item.id === id)
 
@@ -1101,22 +1078,19 @@ export function createHost(input: {
     },
     list: installed,
     async enable(id: string) {
+      if (local.some((definition) => definition.id === id)) throw new PluginError("builtin")
+
       if (!known(id)) throw new PluginError("notFound")
 
-      manager.setEnabled(id, true)
-      changed()
-      await lifecycle.activate(id)
+      await setPluginEnabled(id, true)
+      updateListedState(id, true)
     },
     async disable(id: string) {
-      if (!known(id)) throw new PluginError("notFound")
+      if (local.some((definition) => definition.id === id)) throw new PluginError("builtin")
 
-      manager.setEnabled(id, false)
-      // Windows stop the plugin now; main's teardown may take until its deadline.
-      changed()
-      await lifecycle.deactivate(id)
-      // A plugin that is off shows no error from its last run.
-      lifecycle.forget(id)
-      changed()
+      if (!known(id)) throw new PluginError("notFound")
+      await setPluginEnabled(id, false)
+      updateListedState(id, false)
     },
     /**
      * Reloads a plugin. A reload that fails keeps the last good revision running. A plugin reruns the bundle main

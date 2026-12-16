@@ -79,6 +79,10 @@ export function createPluginBridge(): Bridge {
 
   return {
     packaged: api.getWindowBootstrap().packaged ?? false,
+    projectPlugin: {
+      menus: (input) => send("ProjectPluginMenus", input),
+      notify: (input, signal) => cancellable("ProjectPluginNotify", input, signal),
+    },
     call: (input, signal) =>
       cancellable("PluginCall", input, signal).catch((cause: unknown) => {
         throw failure(cause)

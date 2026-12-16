@@ -1291,8 +1291,6 @@ export const dict = {
   "settings.plugins.unsupported": "ایس سسٹم تے دستیاب نئیں۔",
   "settings.plugins.part.server": "سرور",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'سوئچ صرف پلگ ان دا ڈیسک ٹاپ UI بند کردے نیں۔ ایہدا سرور حصہ بند کرن لئی اپنی گلوبل opencode.json وچ plugins وچ "-<id>" شامل کرو، یا ایہدا TUI حصہ بند کرن لئی cli.json وچ plugins وچ "-" تے ایہدے TUI پلگ ان دی ID شامل کرو۔',
   "settings.about.copyVersionFailed": "ورژن کاپی نئیں ہو سکیا",
   "settings.about.notices.title": "تیجے فریق دے نوٹس",
   "settings.about.notices.description": "OpenCode وچ ایہہ اوپن سورس سافٹ ویئر شامل اے۔",

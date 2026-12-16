@@ -1,4 +1,5 @@
 import type { PluginInfo } from "@opencode/client"
+import { Key } from "@solid-primitives/keyed"
 import { Predicate } from "effect"
 import { createMemo, createSignal, createUniqueId, For, Show } from "solid-js"
 import { Badge } from "@opencode/ui/badge"
@@ -8,13 +9,14 @@ import { Switch } from "@opencode/ui/switch"
 import { pluginLabel } from "@/providers/catalog/plugin"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
+import { createPluginSwitches } from "@/settings/plugin-switch"
 import { SettingsList } from "@/settings/list"
 import { showToast } from "@/shell/notifications/toast"
 import type { PluginUpdateView } from "@/settings/providers/plugin-update-machine"
 import "@/settings/settings.css"
 import { builtins } from "./builtins"
 import { usePluginHost } from "./host"
-import { useReservedPlugins } from "./root"
+import { pluginSettingsRows } from "./plugin-settings-rows"
 
 /** Update controls for the listed plugins' packages; without them the rows offer no update. */
 export type ExtensionPluginUpdates = {
@@ -60,14 +62,21 @@ export function ExtensionPlugins(props: {
 
 /**
  * The plugins of the desktop app's own server, merged by id with what main and this window know of their GUIs: a
- * switch that turns off only the desktop UI, Reload, status and errors, and rows for plugins main lists that the
+ * switch that turns the whole plugin off, Reload, status and errors, and rows for plugins main lists that the
  * server list does not name. Built-ins always run and stay hidden unless they failed, which only this list reports.
  */
 function OwnServerPlugins(props: { plugins: readonly PluginInfo[]; updates?: ExtensionPluginUpdates }) {
   const language = useLanguage()
   const host = usePluginHost()
   const bridge = usePlatform().plugins
-  const reserved = useReservedPlugins()
+
+  const reserved = createMemo(() =>
+    props.plugins.flatMap((plugin) => {
+      if (!plugin.id || !builtins.some((definition) => definition.id === plugin.id)) return []
+
+      return [plugin.id]
+    }),
+  )
 
   const builtin = (id: string) => builtins.some((definition) => definition.id === id)
 
@@ -110,6 +119,9 @@ function OwnServerPlugins(props: { plugins: readonly PluginInfo[]; updates?: Ext
   // Why the window entry or main's entry failed; either fails the plugin.
   const errorOf = (id: string, kind: "builtin" | "config") => host.failure(id)?.error ?? itemOf(id, kind)?.error
 
+  // The user turned the whole plugin off: nothing of it runs, and Reload would have nothing to reload.
+  const off = (id: string) => itemOf(id, "config")?.enabled === false
+
   const failedBuiltins = createMemo(() =>
     host
       .definitions()
@@ -119,7 +131,13 @@ function OwnServerPlugins(props: { plugins: readonly PluginInfo[]; updates?: Ext
   )
 
   // The switch already shows whether a plugin runs; only the states it cannot show get a label.
-  const status = (id: string, kind: "builtin" | "config") => {
+  const status = (id: string, kind: "builtin" | "config", plugin: PluginInfo | undefined) => {
+    if (off(id)) return undefined
+
+    if (plugin?.state.status === "failed") return language.t("settings.plugins.status.failed")
+
+    if (plugin?.state.status === "active") return undefined
+
     const value = host.status(id) ?? "loading"
 
     if (value === "failed" || (value === "active" && itemOf(id, kind)?.error))
@@ -141,7 +159,12 @@ function OwnServerPlugins(props: { plugins: readonly PluginInfo[]; updates?: Ext
       }),
     )
 
-  const toggle = (id: string, next: boolean) => run(next ? bridge?.manager.enable(id) : bridge?.manager.disable(id))
+  const switches = createPluginSwitches((id) => itemOf(id, "config")?.enabled)
+
+  const toggle = (id: string, next: boolean) => {
+    if (!bridge) return
+    run(switches.save(id, next, (enabled) => enabled ? bridge.manager.enable(id) : bridge.manager.disable(id)))
+  }
 
   // Main entries reload through the manager; the renderer entry reloads here.
   const reload = (id: string) => {
@@ -169,14 +192,14 @@ function OwnServerPlugins(props: { plugins: readonly PluginInfo[]; updates?: Ext
                     <Show when={input.builtin}>
                       <Badge>{language.t("settings.plugins.builtin")}</Badge>
                     </Show>
-                    {/* The parts besides the desktop UI that this row's switch leaves running. */}
+                    {/* The parts this plugin also runs, which the switch turns off with it. */}
                     <Show when={itemOf(id(), part)?.server}>
                       <Badge>{language.t("settings.plugins.part.server")}</Badge>
                     </Show>
                     <Show when={itemOf(id(), part)?.tui}>
                       <Badge>{language.t("settings.plugins.part.tui")}</Badge>
                     </Show>
-                    <Show when={status(id(), part)}>
+                    <Show when={status(id(), part, input.plugin)}>
                       {(label) => <span class="text-11-regular text-v2-text-text-muted">{label()}</span>}
                     </Show>
                   </>
@@ -206,12 +229,14 @@ function OwnServerPlugins(props: { plugins: readonly PluginInfo[]; updates?: Ext
               <Show when={input.plugin}>
                 {(plugin) => <PluginUpdateButton plugin={plugin()} updates={props.updates} />}
               </Show>
-              <Button size="small" variant="ghost" onClick={() => reload(id())}>
-                {language.t("settings.plugins.reload")}
-              </Button>
+              <Show when={!off(id()) && input.builtin}>
+                <Button size="small" variant="ghost" onClick={() => reload(id())}>
+                  {language.t("settings.plugins.reload")}
+                </Button>
+              </Show>
               {/* A built-in always runs; it keeps the switch's width, so every Reload lines up. */}
               <Show when={!input.builtin} fallback={<span class="w-6 shrink-0" aria-hidden="true" />}>
-                <Switch hideLabel checked={itemOf(id(), part)?.enabled ?? true} onChange={(next) => toggle(id(), next)}>
+                <Switch hideLabel checked={switches.pending(id()) ?? itemOf(id(), part)?.enabled ?? true} onChange={(next) => toggle(id(), next)}>
                   {id()}
                 </Switch>
               </Show>
@@ -225,8 +250,20 @@ function OwnServerPlugins(props: { plugins: readonly PluginInfo[]; updates?: Ext
   return (
     <>
       <SettingsList variant="catalog">
-        <For each={props.plugins}>{(plugin) => row({ id: plugin.id, name: pluginLabel(plugin), plugin })}</For>
-        <For each={unnamed()}>{(id) => row({ id, name: id })}</For>
+        {/* Keep the focused switch mounted while the server refreshes the plugin list. */}
+        <Key each={pluginSettingsRows(props.plugins, unnamed())} by={(item) => item.id ?? item.name}>
+          {(item) =>
+            row({
+              id: item().id,
+              name: item().name,
+              get plugin() {
+                const current = item()
+
+                return "plugin" in current ? current.plugin : undefined
+              },
+            })
+          }
+        </Key>
         <For each={failedBuiltins()}>{(id) => row({ id, name: id, builtin: true })}</For>
       </SettingsList>
       <Show when={host.installed().some((item) => !item.builtin)}>

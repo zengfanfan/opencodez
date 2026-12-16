@@ -1314,8 +1314,6 @@ export const dict = {
   "settings.plugins.unsupported": "Nu este disponibil pe acest sistem.",
   "settings.plugins.part.server": "Server",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'Comutatoarele dezactivează doar interfața desktop a unui plugin. Adaugă "-<id>" la plugins în opencode.json global pentru a-i dezactiva partea de server, sau "-" urmat de ID-ul pluginului TUI la plugins în cli.json pentru a-i dezactiva partea TUI.',
   "settings.about.copyVersionFailed": "Nu s-a putut copia versiunea",
   "settings.about.notices.title": "Notificări privind terțe părți",
   "settings.about.notices.description": "OpenCode include următorul software open source.",

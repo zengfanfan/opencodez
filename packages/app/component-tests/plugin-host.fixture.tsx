@@ -51,6 +51,7 @@ import { ThemeProvider, useTheme, type ColorScheme } from "@opencode/ui/theme/co
 import { persistedHandle } from "../src/runtime/plugin/stores"
 import { LanguageProvider } from "../src/runtime/i18n/language"
 import { ExtensionPlugins } from "../src/runtime/plugin/extension-plugins"
+import { ProjectPluginActions } from "../src/settings/workspaces/project-plugin-actions"
 import { SessionPluginPills } from "../src/session/composer/plugin-pills"
 import { ui } from "../src/runtime/plugin/ui"
 
@@ -247,6 +248,7 @@ export function mountPlugins(input: {
   const held = Promise.withResolvers<void>()
   const saved = { ...input.stored }
   const [disabled, setDisabled] = createSignal<ReadonlySet<string>>(new Set(input.disabled ?? []))
+  const [listed, setListed] = createSignal(input.plugins)
   const [definitions, setDefinitions] = createSignal(input.definitions)
   const hosts: PluginHost[] = []
   const container = document.createElement("div")
@@ -293,7 +295,7 @@ export function mountPlugins(input: {
 
     return (
       <Show when={host.ready()}>
-        <Show when={input.plugins}>
+        <Show when={listed()}>
           {(plugins) => (
             <div data-testid="extension-plugins">
               <ExtensionPlugins plugins={plugins()} own />
@@ -352,6 +354,7 @@ export function mountPlugins(input: {
     /** Lets the held storage reads answer. */
     release: () => held.resolve(),
     disable: (ids: readonly string[]) => setDisabled(new Set(ids)),
+    refreshPlugins: () => setListed((rows) => rows?.map((row) => ({ ...row }))),
     /** Replaces the definitions, as plugin GUIs join, reload and leave. */
     define: (next: readonly Entry[]) => setDefinitions(next),
     reload: (id: string) => hosts[0]?.reload(id),
@@ -369,6 +372,28 @@ const web: Platform = {
   openExternal: () => undefined,
   restart: async () => undefined,
   notify: async () => undefined,
+}
+
+export function mountProjectPluginActions() {
+  const [checked, setChecked] = createSignal(false)
+  const container = document.createElement("div")
+  container.dataset.testid = "project-plugin-actions"
+  document.body.append(container)
+  render(
+    () => (
+      <PlatformProvider value={web}>
+        <LanguageProvider locale="en">
+          <ProjectPluginActions
+            name="Project plugin"
+            state={{ globalEnabled: false, projectEnabled: checked() }}
+            checked={checked()}
+            change={setChecked}
+          />
+        </LanguageProvider>
+      </PlatformProvider>
+    ),
+    container,
+  )
 }
 
 /** A stand-in for the app interface the real host APIs attach to; each test overrides what it observes. */

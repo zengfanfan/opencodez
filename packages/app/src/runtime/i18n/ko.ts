@@ -1282,8 +1282,6 @@ export const dict = {
   "settings.plugins.unsupported": "이 시스템에서는 사용할 수 없습니다.",
   "settings.plugins.part.server": "서버",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    '스위치는 플러그인의 데스크톱 UI만 끕니다. 서버 부분을 끄려면 전역 opencode.json의 plugins에 "-<id>"를 추가하고, TUI 부분을 끄려면 cli.json의 plugins에 "-"와 해당 TUI 플러그인의 ID를 추가하세요.',
   "settings.about.copyVersionFailed": "버전을 복사하지 못했습니다",
   "settings.about.notices.title": "타사 고지",
   "settings.about.notices.description": "OpenCode에는 다음 오픈 소스 소프트웨어가 포함되어 있습니다.",

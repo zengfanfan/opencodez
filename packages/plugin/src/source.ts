@@ -9,12 +9,20 @@ export function createPluginSources(watch: (file: string) => Promise<void>) {
   const sources = new Map<string, Source>()
   const cleanups: Array<() => void> = []
   const watching = new Set<Promise<void>>()
+  const currentSource = (entrypoint: string) => {
+    const source = sources.get(entrypoint)
+    if (source && [...source.files].every(([file, item]) => item.digest === digest(file, item.directory))) return source
+  }
   return {
+    // A remembered runtime ID is usable only while the entire previously imported graph is unchanged.
+    current: (entrypoint: string) => {
+      const source = currentSource(entrypoint)
+      return source && { version: source.version, loaded: source.loaded }
+    },
     read: async (entrypoint: string) => {
       await Promise.all(watching)
-      const previous = sources.get(entrypoint)
-      if (previous && [...previous.files].every(([file, item]) => item.digest === digest(file, item.directory)))
-        return previous.loaded
+      const previous = currentSource(entrypoint)
+      if (previous) return previous.loaded
 
       const files: Source["files"] = new Map()
       const track = (file: string, directory = false) => {
@@ -35,7 +43,7 @@ export function createPluginSources(watch: (file: string) => Promise<void>) {
       // Cache the attempt before evaluating it: unchanged failing modules must
       // not repeat import-time effects on every filesystem notification.
       const loaded = prepared.load().then((module) => ({ version: prepared.version, module }))
-      sources.set(entrypoint, { loaded, files })
+      sources.set(entrypoint, { version: prepared.version, loaded, files })
       return loaded.finally(() => Promise.all(watching))
     },
     dispose: () => {
@@ -46,6 +54,7 @@ export function createPluginSources(watch: (file: string) => Promise<void>) {
 }
 
 type Source = {
+  version: string
   loaded: Promise<{ version: string; module: unknown }>
   files: Map<string, { digest: string; directory: boolean }>
 }

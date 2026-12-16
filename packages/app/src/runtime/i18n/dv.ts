@@ -1324,8 +1324,6 @@ export const dict = {
   "settings.plugins.unsupported": "މި ސިސްޓަމުގައި ނުލިބެއެވެ.",
   "settings.plugins.part.server": "ސަރވަރ",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'ސްވިޗްތަކުން އޮފް ކުރަނީ ޕްލަގިނެއްގެ ޑެސްކްޓޮޕް UI އެކަންޏެވެ. އޭގެ ސަރވަރ ބައި އޮފް ކުރުމަށް ތިބާގެ ގްލޯބަލް opencode.json ގައި plugins އަށް "-<id>" އިތުރުކުރާށެވެ، ނުވަތަ TUI ބައި އޮފް ކުރުމަށް cli.json ގައި plugins އަށް "-" އާއި އޭގެ TUI ޕްލަގިންގެ ID އިތުރުކުރާށެވެ.',
   "settings.about.copyVersionFailed": "ވަރޝަން ކޮޕީ ނުކުރެވުނެވެ",
   "settings.about.notices.title": "ތިންވަނަ ފަރާތުގެ ނޯޓިސްތައް",
   "settings.about.notices.description": "OpenCode ގައި ތިރީގައިވާ އޯޕަން ސޯސް ސޮފްޓްވެއަރ ހިމެނެއެވެ.",

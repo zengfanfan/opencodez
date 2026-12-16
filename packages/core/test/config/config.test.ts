@@ -167,6 +167,103 @@ describe("Config", () => {
     ),
   )
 
+  it.live("turns one plugin off and on in the global plugins list, keeping the rest", () =>
+    Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
+      Effect.flatMap((tmp) => {
+        const global = path.join(tmp.path, "global")
+        const project = path.join(tmp.path, "project")
+        const file = path.join(global, "opencode.jsonc")
+        return Effect.promise(async () => {
+          await fs.mkdir(project, { recursive: true })
+          await fs.mkdir(global, { recursive: true })
+          await fs.writeFile(
+            file,
+            `{
+  // keep this comment
+  "plugins": ["acme", { "package": "other", "options": { "a": 1 } }],
+  "shell": "/bin/sh"
+}
+`,
+          )
+        }).pipe(
+          Effect.andThen(
+            Effect.gen(function* () {
+              const config = yield* Config.Service
+
+              yield* config.update!({ plugin: { id: "acme", enabled: false } })
+              expect(Config.latest(yield* config.entries(), "plugins")).toContain("-acme")
+              const off = yield* persisted(file, (text) => text.includes('"-acme"'))
+              expect(off).toContain("// keep this comment")
+              expect(off).toContain('"-acme"')
+              expect(off).toContain('"other"')
+              expect(off).toContain('"shell": "/bin/sh"')
+
+              yield* config.update!({ plugin: { id: "acme", enabled: true } })
+              expect(Config.latest(yield* config.entries(), "plugins")).not.toContain("-acme")
+              const on = yield* persisted(file, (text) => !text.includes('"-acme"'))
+              expect(on).not.toContain('"-acme"')
+              expect(on).toContain('"acme"')
+            }).pipe(Effect.provide(testLayer(project, global))),
+          ),
+        )
+      }),
+    ),
+  )
+
+  it.live("clears duplicate disables and migrates existing private switches on the next edit", () =>
+    Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
+      Effect.flatMap((tmp) => {
+        const global = path.join(tmp.path, "global")
+        const project = path.join(tmp.path, "project")
+        const file = path.join(global, "opencode.jsonc")
+        return Effect.promise(async () => {
+          await fs.mkdir(project, { recursive: true })
+          await fs.mkdir(global, { recursive: true })
+          await fs.writeFile(file, `{\n  // keep this comment\n  "plugins": ["-acme", "keep", "-acme", {"toggle":{"id":"other","enabled":false}}, {"toggle":{"id":"acme","enabled":false}}]\n}\n`)
+        }).pipe(
+          Effect.andThen(
+            Effect.gen(function* () {
+              const config = yield* Config.Service
+
+              yield* config.update!({ plugin: { id: "acme", enabled: true } })
+              const on = yield* persisted(file, (text) => !text.includes('"-acme"'))
+              expect(on).not.toContain('"-acme"')
+              expect(on).toContain('"keep"')
+              expect(on).toContain('"-other"')
+              expect(on).not.toContain('"toggle"')
+              expect(on).toContain("// keep this comment")
+            }).pipe(Effect.provide(testLayer(project, global))),
+          ),
+        )
+      }),
+    ),
+  )
+
+  it.live("turns a plugin on when its `-` entry is the last item of a one-line list", () =>
+    Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
+      Effect.flatMap((tmp) => {
+        const global = path.join(tmp.path, "global")
+        const project = path.join(tmp.path, "project")
+        const file = path.join(global, "opencode.jsonc")
+        return Effect.promise(async () => {
+          await fs.mkdir(project, { recursive: true })
+          await fs.mkdir(global, { recursive: true })
+          await fs.writeFile(file, `{"plugins": ["acme", "-acme"]}\n`)
+        }).pipe(
+          Effect.andThen(
+            Effect.gen(function* () {
+              const config = yield* Config.Service
+
+              yield* config.update!({ plugin: { id: "acme", enabled: true } })
+              const on = yield* persisted(file, (text) => !text.includes('"-acme"'))
+              expect(JSON.parse(on).plugins).toEqual(["acme"])
+            }).pipe(Effect.provide(testLayer(project, global))),
+          ),
+        )
+      }),
+    ),
+  )
+
   it.live("excludes claude directories when claude is disabled", () =>
     Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
       Effect.flatMap((tmp) => {
@@ -2349,6 +2446,65 @@ describe("Config", () => {
             }).pipe(Effect.provide(testLayer(project, global))),
           ),
         )
+      }),
+    ),
+  )
+
+  it.live("persists concurrent project plugin choices once and keeps machine paths out of project config", () =>
+    Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
+      Effect.flatMap((tmp) => {
+        const global = path.join(tmp.path, "global")
+        const project = path.join(tmp.path, "project")
+        const linked = path.join(tmp.path, "linked")
+        const globalFile = path.join(global, "opencode.jsonc")
+        const projectFile = path.join(project, ".opencode", "opencode.jsonc")
+        const before = '{\n  // keep the global setting\n  "shell": "bash"\n}\n'
+        return Effect.gen(function* () {
+          yield* Effect.promise(async () => {
+            await fs.mkdir(global, { recursive: true })
+            await fs.mkdir(project, { recursive: true })
+            await fs.mkdir(linked, { recursive: true })
+            await fs.writeFile(globalFile, before)
+          })
+          yield* Effect.gen(function* () {
+            const config = yield* Config.Service
+            const projectID = Project.ID.global
+            yield* Effect.all(
+              [
+                config.update!({
+                  plugin: { projectID, id: "shared", enabled: false, source: path.join(global, "plugin") },
+                }),
+                config.update!({
+                  plugin: { projectID, id: "local", enabled: false, source: path.join(project, "plugin") },
+                }),
+              ],
+              { concurrency: "unbounded" },
+            )
+            const parsed = JSON.parse(
+              yield* persisted(projectFile, (text) => text.includes('"-shared"') && text.includes('"-local"')),
+            )
+            expect(parsed.plugins).toHaveLength(2)
+            expect(parsed.plugins).toContain("-shared")
+            expect(parsed.plugins).toContain("-local")
+            yield* config.update!({ plugin: { projectID, id: "local", enabled: true } })
+            const changed = JSON.parse(yield* persisted(projectFile, (text) => !text.includes('"-local"')))
+            expect(changed.plugins).toEqual(["-shared"])
+          }).pipe(Effect.provide(testLayer(project, global)))
+          yield* Effect.gen(function* () {
+            const config = yield* Config.Service
+            const document = (yield* config.entries()).find(
+              (entry): entry is Document => entry.type === "document" && entry.path === projectFile,
+            )
+            expect(document?.info.plugins).toEqual(["-shared"])
+            expect(config.pluginScope?.(document!)).toBe("project")
+            const projectID = Project.ID.global
+            const wrongLocation = yield* config.update!({ plugin: { projectID, id: "local", enabled: false } }).pipe(
+              Effect.exit,
+            )
+            expect(wrongLocation._tag).toBe("Failure")
+          }).pipe(Effect.provide(testLayer(linked, global, project)))
+          expect(yield* Effect.promise(() => fs.readFile(globalFile, "utf8"))).toBe(before)
+        })
       }),
     ),
   )

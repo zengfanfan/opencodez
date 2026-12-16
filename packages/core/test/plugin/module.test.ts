@@ -236,7 +236,7 @@ export default Plugin.define({
     const rpc = yield* Rpc.Service
 
     const definition = yield* modules.load({ type: "add", target: pluginDir, options: {} })
-    if ("pending" in definition || "blocked" in definition) return yield* Effect.die(new Error("Local plugin was not loaded"))
+    if (!("id" in definition) || definition.id === undefined) return yield* Effect.die(new Error("Local plugin was not loaded"))
     yield* plugins.activate([definition])
     yield* plugins.awaitActivation
 
@@ -464,7 +464,7 @@ it.live("loads a GUI-only package under its package name without running it, and
     // The server lists a TUI-only directory as it always has: the TUI loads it from its own config.
     const terminal = yield* modules.load({ type: "add", target: tui, options: {} }).pipe(Effect.flip)
     expect(terminal.message).toBe(`Plugin entrypoint not found: ${tui}`)
-    if ("pending" in loaded || "blocked" in loaded) return yield* Effect.die(new Error("The plugin was not loaded"))
+    if (!("id" in loaded) || loaded.id === undefined) return yield* Effect.die(new Error("The plugin was not loaded"))
 
     yield* plugins.activate([loaded])
     yield* plugins.awaitActivation

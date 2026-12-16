@@ -1349,8 +1349,6 @@ export const dict = {
   "settings.plugins.unsupported": "Tidak tersedia di sistem ini.",
   "settings.plugins.part.server": "Server",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'Sakelar hanya menonaktifkan UI desktop plugin. Tambahkan "-<id>" ke plugins di opencode.json global Anda untuk menonaktifkan bagian servernya, atau "-" beserta ID plugin TUI-nya ke plugins di cli.json untuk menonaktifkan bagian TUI-nya.',
   "settings.about.copyVersionFailed": "Gagal menyalin versi",
   "settings.about.notices.title": "Pemberitahuan pihak ketiga",
   "settings.about.notices.description": "OpenCode menyertakan perangkat lunak sumber terbuka berikut.",

@@ -1297,8 +1297,6 @@ export const dict = {
   "settings.plugins.unsupported": "Ezen a rendszeren nem érhető el.",
   "settings.plugins.part.server": "Szerver",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'A kapcsolók csak a beépülő modul asztali felületét kapcsolják ki. A szerverrész kikapcsolásához adja hozzá a "-<id>" bejegyzést a plugins listához a globális opencode.json fájlban, a TUI-rész kikapcsolásához pedig a "-" előtagot és a TUI-beépülő modul azonosítóját a cli.json plugins listájához.',
   "settings.about.copyVersionFailed": "Nem sikerült másolni a verziót",
   "settings.about.notices.title": "Harmadik féltől származó közlemények",
   "settings.about.notices.description": "Az OpenCode a következő nyílt forráskódú szoftvereket tartalmazza.",

@@ -1282,8 +1282,6 @@ export const dict = {
   "settings.plugins.unsupported": "Հասանելի չէ այս համակարգում։",
   "settings.plugins.part.server": "Սերվեր",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'Փոխարկիչներն անջատում են միայն պլագինի desktop ինտերֆեյսը։ Դրա սերվերային մասն անջատելու համար ձեր գլոբալ opencode.json-ի plugins-ում ավելացրեք "-<id>", իսկ TUI մասն անջատելու համար cli.json-ի plugins-ում ավելացրեք "-" և դրա TUI պլագինի ID-ն։',
   "settings.about.copyVersionFailed": "Չհաջողվեց պատճենել տարբերակը",
   "settings.about.notices.title": "Երրորդ կողմի ծանուցումներ",
   "settings.about.notices.description": "OpenCode-ը ներառում է հետևյալ բաց կոդով ծրագրակազմը։",

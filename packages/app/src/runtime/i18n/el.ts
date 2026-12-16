@@ -1314,8 +1314,6 @@ export const dict = {
   "settings.plugins.unsupported": "Δεν είναι διαθέσιμο σε αυτό το σύστημα.",
   "settings.plugins.part.server": "Διακομιστής",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'Οι διακόπτες απενεργοποιούν μόνο το περιβάλλον επιφάνειας εργασίας ενός πρόσθετου. Προσθέστε "-<id>" στα plugins του καθολικού opencode.json για να απενεργοποιήσετε το τμήμα διακομιστή του, ή "-" και το ID του πρόσθετου TUI του στα plugins του cli.json για να απενεργοποιήσετε το τμήμα TUI του.',
   "settings.about.copyVersionFailed": "Αποτυχία αντιγραφής έκδοσης",
   "settings.about.notices.title": "Σημειώσεις τρίτων",
   "settings.about.notices.description": "Το OpenCode περιλαμβάνει το ακόλουθο λογισμικό ανοιχτού κώδικα.",

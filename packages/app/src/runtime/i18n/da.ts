@@ -1338,8 +1338,6 @@ export const dict = {
   "settings.plugins.unsupported": "Ikke tilgængelig på dette system.",
   "settings.plugins.part.server": "Server",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'Kontakterne slår kun et plugins desktop-UI fra. Tilføj "-<id>" til plugins i din globale opencode.json for at slå dets serverdel fra, eller "-" og dets TUI-plugins ID til plugins i cli.json for at slå dets TUI-del fra.',
   "settings.about.copyVersionFailed": "Kunne ikke kopiere version",
   "settings.about.notices.title": "Tredjepartsmeddelelser",
   "settings.about.notices.description": "OpenCode indeholder følgende open source-software.",

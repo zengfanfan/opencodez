@@ -1322,8 +1322,6 @@ export const dict = {
   "settings.plugins.unsupported": "V tomto systému není k dispozici.",
   "settings.plugins.part.server": "Server",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'Přepínače vypínají pouze desktopové rozhraní pluginu. Chcete-li vypnout jeho serverovou část, přidejte "-<id>" do plugins v globálním opencode.json. Chcete-li vypnout jeho TUI část, přidejte "-" a ID jeho TUI pluginu do plugins v cli.json.',
   "settings.about.copyVersionFailed": "Verzi se nepodařilo zkopírovat",
   "settings.about.notices.title": "Oznámení třetích stran",
   "settings.about.notices.description": "OpenCode obsahuje následující open source software.",

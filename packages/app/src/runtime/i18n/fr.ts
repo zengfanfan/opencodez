@@ -1341,8 +1341,6 @@ export const dict = {
   "settings.plugins.unsupported": "Non disponible sur ce système.",
   "settings.plugins.part.server": "Serveur",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'Les interrupteurs désactivent uniquement l’interface de bureau d’un plugin. Ajoutez "-<id>" à plugins dans votre opencode.json global pour désactiver sa partie serveur, ou "-" suivi de l’ID de son plugin TUI à plugins dans cli.json pour désactiver sa partie TUI.',
   "settings.about.copyVersionFailed": "Échec de la copie de la version",
   "settings.about.notices.title": "Mentions tierces",
   "settings.about.notices.description": "OpenCode inclut les logiciels open source suivants.",

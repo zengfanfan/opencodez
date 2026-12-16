@@ -1311,8 +1311,6 @@ export const dict = {
   "settings.plugins.unsupported": "此系統無法使用。",
   "settings.plugins.part.server": "伺服器",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    '開關只會關閉外掛程式的桌面介面。若要關閉其伺服器部分，請在全域 opencode.json 的 plugins 中加入 "-<id>"；若要關閉其 TUI 部分，請在 cli.json 的 plugins 中加入 "-" 加上其 TUI 外掛程式的 ID。',
   "settings.about.copyVersionFailed": "複製版本失敗",
   "settings.about.notices.title": "第三方聲明",
   "settings.about.notices.description": "OpenCode 包含下列開放原始碼軟體。",

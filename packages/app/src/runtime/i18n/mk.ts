@@ -1293,8 +1293,6 @@ export const dict = {
   "settings.plugins.unsupported": "Не е достапен на овој систем.",
   "settings.plugins.part.server": "Сервер",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'Прекинувачите го исклучуваат само десктоп интерфејсот на приклучокот. Додајте "-<id>" во plugins во глобалниот opencode.json за да го исклучите серверскиот дел, или "-" и ID на неговиот TUI приклучок во plugins во cli.json за да го исклучите TUI делот.',
   "settings.about.copyVersionFailed": "Верзијата не можеше да се копира",
   "settings.about.notices.title": "Известувања за трети страни",
   "settings.about.notices.description": "OpenCode го вклучува следниов софтвер со отворен код.",

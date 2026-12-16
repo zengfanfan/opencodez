@@ -1278,8 +1278,6 @@ export const dict = {
   "settings.plugins.unsupported": "در این سیستم در دسترس نیست.",
   "settings.plugins.part.server": "سرور",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    "کلیدها فقط رابط دسکتاپ افزونه را خاموش می‌کنند. برای خاموش کردن بخش سرور آن، «-<id>» را به plugins در opencode.json سراسری خود اضافه کنید؛ یا برای خاموش کردن بخش TUI آن، «-» و شناسه افزونه TUI را به plugins در cli.json اضافه کنید.",
   "settings.about.copyVersionFailed": "کپی نسخه ناموفق بود",
   "settings.about.notices.title": "اطلاعیه‌های شخص ثالث",
   "settings.about.notices.description": "OpenCode شامل نرم‌افزارهای متن‌باز زیر است.",

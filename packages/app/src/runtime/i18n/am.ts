@@ -1229,8 +1229,6 @@ export const dict = {
   "settings.plugins.unsupported": "በዚህ ስርዓት ላይ አይገኝም።",
   "settings.plugins.part.server": "አገልጋይ",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'መቀያየሪያዎቹ የተሰኪውን የዴስክቶፕ UI ብቻ ያጠፋሉ። የአገልጋይ ክፍሉን ለማጥፋት በዓለም አቀፍ opencode.json ውስጥ ወደ plugins "-<id>" ያክሉ፣ ወይም የTUI ክፍሉን ለማጥፋት በcli.json ውስጥ ወደ plugins "-" እና የTUI ተሰኪውን ID ያክሉ።',
   "settings.about.copyVersionFailed": "ስሪቱን መቅዳት አልተሳካም",
   "settings.about.notices.title": "የሶስተኛ ወገን ማሳወቂያዎች",
   "settings.about.notices.description": "OpenCode የሚከተሉትን ክፍት ምንጭ ሶፍትዌሮች ያካትታል።",

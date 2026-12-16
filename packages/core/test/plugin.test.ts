@@ -73,6 +73,34 @@ for (const scenario of [
   )
 }
 
+it.effect("lists a plugin turned off without running it, and starts it when it is turned back on", () =>
+  Effect.gen(function* () {
+    const plugins = yield* Plugin.Service
+    const events: string[] = []
+    const plugin = (id: string): Plugin.Generation => ({
+      id,
+      revision: "1",
+      source: { type: "package", target: id },
+      features: { server: true, gui: true },
+      effect: () => Effect.sync(() => events.push(`start:${id}`)),
+    })
+    const off = {
+      id: Plugin.ID.make("acme"),
+      source: { type: "package" as const, target: "acme" },
+      features: { server: true as const, gui: true as const },
+      state: { status: "disabled" as const },
+    }
+
+    yield* plugins.activate([], [], [off])
+    expect(events).toEqual([])
+    expect(yield* plugins.list()).toEqual([off])
+
+    yield* plugins.activate([plugin("acme")])
+    expect(events).toEqual(["start:acme"])
+    expect((yield* plugins.list()).map((item) => item.state)).toEqual([{ status: "active" }])
+  }),
+)
+
 it.effect("updates inventory metadata without restarting an unchanged generation", () =>
   Effect.gen(function* () {
     const plugins = yield* Plugin.Service
@@ -103,7 +131,7 @@ it.live("loads a local plugin with its configured options", () =>
       target: path.join(import.meta.dir, "plugin/fixtures/greeting.ts"),
       options: { description: "Configured greeting" },
     })
-    if ("pending" in definition || "blocked" in definition) return yield* Effect.die("Local plugin was not loaded")
+    if (!("id" in definition) || definition.id === undefined) return yield* Effect.die("Local plugin was not loaded")
     yield* plugins.activate([definition])
 
     expect(yield* commands.get("greet")).toMatchObject({ description: "Configured greeting" })
@@ -138,7 +166,7 @@ it.live("serves a local plugin's GUI bundle, and reloads it alone when only the 
     const modules = yield* PluginModule.make().pipe(Effect.provide(Watcher.testLayer))
     const load = Effect.gen(function* () {
       const definition = yield* modules.load({ type: "add", target: directory, options: { token: "secret" } })
-      if ("pending" in definition || "blocked" in definition) return yield* Effect.die("Local plugin was not loaded")
+      if (!("id" in definition) || definition.id === undefined) return yield* Effect.die("Local plugin was not loaded")
       return definition
     })
     const first = yield* load

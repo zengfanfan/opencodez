@@ -1279,8 +1279,6 @@ export const dict = {
   "settings.plugins.unsupported": "Ikki tøkt á hesi skipanini.",
   "settings.plugins.part.server": "Ambætari",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'Skiftini sløkkja bert skriviborðsviðmótið hjá einum tilskoti. Legg "-<id>" afturat plugins í tíni globalu opencode.json fyri at sløkkja ambætarapartin, ella "-" og ID-ið hjá TUI-tilskotinum afturat plugins í cli.json fyri at sløkkja TUI-partin.',
   "settings.about.copyVersionFailed": "Tað eydnaðist ikki at avrita útgávuna",
   "settings.about.notices.title": "Fráboðanir frá triðjapørtum",
   "settings.about.notices.description": "OpenCode inniheldur fylgjandi ritbúnað við opnari keldukotu.",

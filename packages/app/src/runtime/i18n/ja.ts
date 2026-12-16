@@ -1295,8 +1295,6 @@ export const dict = {
   "settings.plugins.unsupported": "このシステムでは利用できません。",
   "settings.plugins.part.server": "サーバー",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'スイッチでオフになるのはプラグインのデスクトップUIのみです。サーバー部分をオフにするには、グローバルの opencode.json の plugins に "-<id>" を追加します。TUI部分をオフにするには、cli.json の plugins に "-" とそのTUIプラグインのIDを追加します。',
   "settings.about.copyVersionFailed": "バージョンをコピーできませんでした",
   "settings.about.notices.title": "サードパーティに関する通知",
   "settings.about.notices.description": "OpenCodeには次のオープンソースソフトウェアが含まれています。",

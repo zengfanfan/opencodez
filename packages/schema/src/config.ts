@@ -3,6 +3,7 @@ export * as Config from "./config.js"
 import { Schema } from "effect"
 import { ephemeral, inventory } from "./event.js"
 import { Permission } from "./permission.js"
+import { ProjectID } from "./project-id.js"
 import { AbsolutePath, optional } from "./schema.js"
 import { ConfigAgent } from "./config/agent.js"
 import { ConfigMedia } from "./config/media.js"
@@ -129,6 +130,16 @@ export const Patch = Schema.Struct({
   ).annotate({
     description: "Enable or disable models; writes providers.<providerID>.models.<modelID>.disabled",
   }),
+  /**
+   * Changes one plugin's intent in the global or selected project's `plugins` list.
+   * The source identifies the declaration before its module is evaluated.
+   */
+  plugin: Schema.Struct({
+    id: Schema.NonEmptyString,
+    enabled: Schema.Boolean,
+    source: Schema.NonEmptyString.pipe(optional),
+    projectID: ProjectID.pipe(optional),
+  }).pipe(optional),
 }).annotate({ identifier: "Config.Patch" })
 export interface Patch extends Schema.Schema.Type<typeof Patch> {}
 

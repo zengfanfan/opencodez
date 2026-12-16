@@ -62,6 +62,16 @@
   white-space: nowrap;
 }
 
+.project-settings-extension-row-name[data-muted="true"],
+.project-settings-plugin-tooltip {
+  color: var(--v2-text-text-muted);
+}
+
+.project-settings-plugin-tooltip {
+  display: inline-flex;
+  align-items: center;
+}
+
 /* The name, then where Console manages a server the user's config replaces, on one line. */
 .project-settings-extension-row-title {
   display: flex;
@@ -83,6 +93,10 @@
   font-weight: 440;
   line-height: var(--line-height-base);
   overflow-wrap: anywhere;
+}
+
+.project-settings-extension-row-description > span + span {
+  display: block;
 }
 
 .project-settings-extension-row-status {

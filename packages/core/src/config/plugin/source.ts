@@ -14,7 +14,7 @@ import { Location } from "../../location.js"
 import { PluginSourceDirectory } from "../../plugin/source-directory.js"
 import { ConfigEntryObserver } from "./entry-observer.js"
 
-export type Operation =
+export type Operation = (
   | {
       readonly type: "add"
       readonly target: string
@@ -25,6 +25,13 @@ export type Operation =
       readonly type: "remove"
       readonly target: string
     }
+  | {
+      readonly type: "toggle"
+      readonly target: string
+      readonly enabled: boolean
+      readonly source?: string
+    }
+) & { readonly scope?: Config.PluginScope }
 
 export interface Interface {
   readonly operations: () => Effect.Effect<readonly Operation[], never, Scope.Scope>
@@ -75,7 +82,7 @@ export const layer = Layer.effect(
     return Service.of({
       operations: Effect.fn("ConfigPluginSource.operations")(function* () {
         const entries = yield* config.entries()
-        const operations = yield* scan(fs, location, entries)
+        const operations = yield* scan(fs, location, entries, config.pluginScope)
         yield* watchConfiguredSources(entries, operations)
         return operations
       }),
@@ -115,6 +122,8 @@ export const empty = makeLocationNode({
 
 function parse(input: ConfigPlugin.Plugin): Operation {
   if (typeof input !== "string") {
+    if ("toggle" in input)
+      return { type: "toggle", target: input.toggle.id, enabled: input.toggle.enabled, source: input.toggle.source }
     return { type: "add", target: input.package, options: input.options ?? {} }
   }
   if (!input.startsWith("-")) return { type: "add", target: input, options: {} }
@@ -126,26 +135,34 @@ const scan = Effect.fn("ConfigPluginSource.scan")(function* (
   fs: FSUtil.Interface,
   location: Location.Interface,
   entries: readonly Entry[],
+  scope?: Config.Interface["pluginScope"],
 ) {
   const discovered = yield* Effect.forEach(
     entries.filter((entry): entry is Directory => entry.type === "directory"),
     (entry) =>
       PluginSourceDirectory.discover(fs, entry.path).pipe(
-        Effect.map((targets) => targets.map((target): Operation => ({ type: "add", target, options: {} }))),
+        Effect.map((targets) =>
+          targets.map(
+            (target): Operation => ({
+              type: "add",
+              target,
+              options: {},
+              scope: scope?.(entry),
+            }),
+          ),
+        ),
       ),
   ).pipe(Effect.map((items) => items.flat()))
   const configured = entries
     .filter((entry): entry is Document => entry.type === "document")
     .flatMap((entry) =>
       (entry.info.plugins ?? []).map(parse).map((operation) => {
-        if (operation.type === "remove") return operation
+        const origin = scope?.(entry)
         const directory = entry.path ? path.dirname(entry.path) : location.directory
-        const target = operation.target.startsWith("file://")
-          ? fileURLToPath(operation.target)
-          : operation.target.startsWith("./") || operation.target.startsWith("../")
-            ? path.resolve(directory, operation.target)
-            : operation.target
-        return { ...operation, target }
+        if (operation.type === "remove") return { ...operation, scope: origin }
+        if (operation.type === "toggle")
+          return { ...operation, scope: origin, source: operation.source && resolveTarget(directory, operation.source) }
+        return { ...operation, scope: origin, target: resolveTarget(directory, operation.target) }
       }),
     )
   const resolved = yield* Effect.forEach(configured, (operation) =>
@@ -161,19 +178,23 @@ const scan = Effect.fn("ConfigPluginSource.scan")(function* (
   // Explicit config is applied last so it can remove auto-discovered packages.
   return yield* Effect.forEach([...discovered, ...resolved], (operation) =>
     Effect.gen(function* () {
-      if (operation.type === "remove" || !path.isAbsolute(operation.target)) return [operation]
+      if (operation.type !== "add" || !path.isAbsolute(operation.target)) return [operation]
       if (!(yield* fs.existsSafe(operation.target))) return [operation]
       const directory = yield* fs.isDir(operation.target)
       const entrypoints: Host.Entrypoints = directory
         ? yield* Effect.sync(() => Host.resolve({ directory: operation.target }))
         : { server: pathToFileURL(operation.target).href }
       // A directory without a server part still lists for its GUI part. A TUI-only directory stays the TUI's own.
-      const entrypoint = entrypoints.server ?? entrypoints.gui
+      const entrypoint = entrypoints.server ?? entrypoints.projectGui ?? entrypoints.gui
       if (!entrypoint) return []
       if (directory) {
         const root = yield* fs.resolve(operation.target)
         const resolved = yield* fs.resolve(fileURLToPath(entrypoint))
         if (!FSUtil.contains(root, resolved)) return []
+        if (entrypoints.projectGui) {
+          const gui = yield* fs.resolve(fileURLToPath(entrypoints.projectGui))
+          if (!FSUtil.contains(root, gui)) return []
+        }
       }
       const times = yield* Effect.forEach(
         [
@@ -192,3 +213,9 @@ const scan = Effect.fn("ConfigPluginSource.scan")(function* (
     }),
   ).pipe(Effect.map((operations) => operations.flat()))
 })
+
+function resolveTarget(directory: string, target: string) {
+  if (target.startsWith("file://")) return fileURLToPath(target)
+  if (target.startsWith("./") || target.startsWith("../")) return path.resolve(directory, target)
+  return target
+}

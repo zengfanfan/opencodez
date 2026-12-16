@@ -1294,8 +1294,6 @@ export const dict = {
   "settings.plugins.unsupported": "Энэ систем дээр боломжгүй.",
   "settings.plugins.part.server": "Сервер",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'Унтраалга нь зөвхөн нэмэлтийн ширээний аппын UI-г унтраана. Серверийн хэсгийг унтраахын тулд глобал opencode.json дахь plugins-д "-<id>" нэмнэ үү, TUI хэсгийг унтраахын тулд cli.json дахь plugins-д "-" болон TUI нэмэлтийн ID-г нэмнэ үү.',
   "settings.about.copyVersionFailed": "Хувилбарыг хуулж чадсангүй",
   "settings.about.notices.title": "Гуравдагч талын мэдэгдлүүд",
   "settings.about.notices.description": "OpenCode дараах нээлттэй эхийн програм хангамжийг агуулдаг.",

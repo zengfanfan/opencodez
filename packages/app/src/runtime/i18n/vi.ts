@@ -1283,8 +1283,6 @@ export const dict = {
   "settings.plugins.unsupported": "Không khả dụng trên hệ thống này.",
   "settings.plugins.part.server": "Máy chủ",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'Công tắc chỉ tắt giao diện desktop của plugin. Thêm "-<id>" vào plugins trong opencode.json toàn cục để tắt phần máy chủ, hoặc thêm "-" cùng ID plugin TUI của nó vào plugins trong cli.json để tắt phần TUI.',
   "settings.about.copyVersionFailed": "Không sao chép được phiên bản",
   "settings.about.notices.title": "Thông báo của bên thứ ba",
   "settings.about.notices.description": "OpenCode bao gồm các phần mềm nguồn mở sau.",

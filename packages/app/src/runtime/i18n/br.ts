@@ -1328,8 +1328,6 @@ export const dict = {
   "settings.plugins.unsupported": "Não disponível neste sistema.",
   "settings.plugins.part.server": "Servidor",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'Os botões de alternância desativam apenas a interface desktop de um plugin. Adicione "-<id>" a plugins no seu opencode.json global para desativar a parte do servidor, ou "-" seguido do ID do plugin da TUI a plugins no cli.json para desativar a parte da TUI.',
   "settings.about.copyVersionFailed": "Falha ao copiar a versão",
   "settings.about.notices.title": "Avisos de terceiros",
   "settings.about.notices.description": "O OpenCode inclui os seguintes softwares de código aberto.",

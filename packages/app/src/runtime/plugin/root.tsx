@@ -13,6 +13,8 @@ import { PluginServersProvider } from "./servers"
 import { PluginServerEndpoints } from "./server-shell"
 import { createContext, useContext } from "solid-js"
 
+import { createProjectSurfaces, ProjectSurfacesProvider } from "./project-surfaces"
+
 const HostApisContext = createContext<HostApis>()
 
 // Desktop only: a window loads the plugin GUIs main sends.
@@ -44,7 +46,8 @@ export function PluginRoot(props: ParentProps) {
   const platform = usePlatform()
   const apis = createHostApis()
   const bridge = platform.plugins
-  const menubar = createMenubarItems(bridge)
+  const projects = createProjectSurfaces(bridge?.projectPlugin)
+  const menubar = createMenubarItems(bridge, projects.commands)
   const ipcs = createIpcClients(bridge)
   onCleanup(ipcs.dispose)
 
@@ -63,7 +66,11 @@ export function PluginRoot(props: ParentProps) {
 
   // The same definitions in the same order are no change, so a refetch that found nothing new restarts nothing.
   const definitions = createMemo<readonly Entry[]>(
-    () => [...localBuiltins, ...loaded().plugins.map((plugin) => plugin.definition)],
+    () => {
+      const external = loaded().plugins.filter((plugin) => projects.allows(plugin.definition.id))
+
+      return [...localBuiltins, ...external.map((plugin) => plugin.definition)]
+    },
     [],
     {
       equals: (a, b) => a.length === b.length && a.every((definition, index) => definition === b[index]),
@@ -103,7 +110,9 @@ export function PluginRoot(props: ParentProps) {
             </Suspense>
           )}
           <MenubarItemsProvider value={menubar}>
-            <PluginServersProvider>{props.children}</PluginServersProvider>
+            <ProjectSurfacesProvider value={projects}>
+              <PluginServersProvider>{props.children}</PluginServersProvider>
+            </ProjectSurfacesProvider>
           </MenubarItemsProvider>
         </PluginHostProvider>
       </PluginsContext.Provider>

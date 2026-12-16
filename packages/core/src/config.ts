@@ -11,6 +11,7 @@ import { Bus } from "./bus.js"
 import { Watcher } from "./filesystem/watcher.js"
 import { FSUtil } from "@opencode/util/fs-util"
 import { Global } from "@opencode/util/global"
+import { sameDirectory } from "@opencode/util/path"
 import { Location } from "./location.js"
 import { AbsolutePath } from "./schema.js"
 import { ConfigVariable } from "./config/variable.js"
@@ -31,9 +32,20 @@ export function latest<K extends keyof Info>(entries: readonly Entry[], key: K):
     ?.info[key]
 }
 
+export type PluginScope = "global" | "project" | "location" | "managed"
+
+const PluginConfigSaved = Bus.ephemeral({
+  type: "config.plugin.saved",
+  schema: { file: Schema.String, project: Schema.optional(Schema.String) },
+})
+
 export interface Interface {
   /** Returns location config documents and discovery sources from lowest to highest priority. */
   readonly entries: () => Effect.Effect<Entry[]>
+  /** Plugin configuration provenance, independent of the file's priority in entries(). */
+  readonly pluginScope?: (entry: Entry) => PluginScope
+  /** Changes only when plugin settings change, so a pending plugin load can discard its old decision. */
+  readonly pluginRevision?: () => number
   /** Compatibility roots consumed by internal compatibility plugins. */
   readonly compatibility?: () => Effect.Effect<{
     readonly claude: readonly AbsolutePath[]
@@ -127,6 +139,8 @@ export const layer = (options?: Options) =>
       const bus = yield* Bus.Service
       const credentials = yield* Credential.Service
       const globalService = yield* Global.Service
+      const project = yield* fs.resolve(location.project.canonical)
+      const projectConfig = path.join(project, ".opencode")
       const wellknown = yield* WellKnown.Service
       const processes = yield* AppProcess.Service
       const integrations = new Map<string, ConfigIntegration.Document>()
@@ -353,7 +367,8 @@ export const layer = (options?: Options) =>
           ? yield* loadDirectory(sources.global, files, seen).pipe(Effect.orDie)
           : []
         const projectSupplementary = yield* Effect.forEach(
-          sources.project.filter((root) => root.present),
+          // The draft has a stable insertion point even before Settings creates the first file.
+          sources.project.filter((root) => root.present || sameDirectory(root.path, projectConfig)),
           (root) => loadDirectory(root.path, files, seen),
         ).pipe(
           Effect.orDie,
@@ -405,6 +420,8 @@ export const layer = (options?: Options) =>
       let sources = initial
       const first = yield* load(initial)
       const directory = initial.global ?? AbsolutePath.make(globalService.config)
+      const isProjectConfig = (file: string) =>
+        ConfigDraft.isGlobalFile(file, project) || ConfigDraft.isGlobalFile(file, projectConfig)
 
       // Everything below is this process's view of the global files. A read is authoritative only until the process
       // writes; after that the memory value is, and the file follows asynchronously.
@@ -452,6 +469,9 @@ export const layer = (options?: Options) =>
       }
       remember(first)
       let configs = first.entries
+      let pluginRevision = 0
+      const pluginDeclarations = (entries: readonly Entry[]) =>
+        entries.flatMap((entry) => entry.type === "document" && entry.info.plugins ? [[entry.path, entry.info.plugins]] : [])
 
       const updates = yield* PubSub.unbounded<Watcher.Update>()
       const reloads = yield* PubSub.sliding<void>(1)
@@ -498,9 +518,14 @@ export const layer = (options?: Options) =>
             }),
           )
           if (!job) return
-          const written = yield* fs
-            .writeWithDirs(file, job.raw)
-            .pipe(Effect.as(true), Effect.catch(() => Effect.succeed(false)))
+          const write =
+            isProjectConfig(file) && !ConfigDraft.isGlobalFile(file, directory)
+              ? writeProjectFile(file, job.raw)
+              : fs.writeWithDirs(file, job.raw)
+          const written = yield* write.pipe(
+            Effect.as(true),
+            Effect.catch(() => Effect.succeed(false)),
+          )
           const outcome = yield* stateLock.withPermit(
             Effect.sync(() => {
               const current = pending.get(file)
@@ -522,11 +547,50 @@ export const layer = (options?: Options) =>
               return "failed" as const
             }),
           )
+          if (written && job.pluginsChanged) {
+            // Linked locations may have filesystem watching off. Adopt the successful write in
+            // matching scopes even then, instead of notifying them while the old disk value is visible.
+            yield* bus.publish(
+              PluginConfigSaved,
+              {
+                file,
+                ...(!ConfigDraft.isGlobalFile(file, directory) ? { project } : {}),
+              },
+              { global: true },
+            )
+          }
           if (outcome === "done") return
           if (outcome === "failed") return yield* report(file)
           if (outcome === "again") continue
           yield* Effect.sleep(`${[200, 1_000, 3_000][attempt] ?? 3_000} millis`)
         }
+      })
+
+      const writeProjectFile = Effect.fn("Config.writeProjectFile")(function* (file: string, text: string) {
+        const temp = path.join(path.dirname(file), `.opencode-config-${crypto.randomUUID()}.tmp`)
+        if (!(yield* safeProjectFile(file))) return yield* new FSUtil.FileSystemError({ method: "config.update" })
+        yield* fs.makeDirectory(path.dirname(file), { recursive: true })
+        const prior = yield* fs.stat(file).pipe(
+          Effect.catchIf(
+            (error) => error.reason._tag === "NotFound",
+            () => Effect.undefined,
+          ),
+        )
+        // A temporary draft must never expose a config that was private.
+        yield* fs
+          .writeFileString(temp, text, { mode: prior?.mode ?? 0o600, flag: "wx" })
+          .pipe(
+            Effect.andThen(fs.rename(temp, file)),
+            Effect.ensuring(fs.remove(temp, { force: true }).pipe(Effect.ignore)),
+          )
+      })
+
+      const safeProjectFile = Effect.fn("Config.safeProjectFile")(function* (file: string) {
+        if (!(yield* fs.isDir(project))) return false
+        const actualParent = yield* fs.resolve(path.dirname(file))
+        const actualFile = yield* fs.resolve(file)
+        // Reject config symlinks and directory junctions so a project write cannot target a different scope.
+        return sameDirectory(actualParent, path.dirname(file)) && sameDirectory(actualFile, file)
       })
 
       const writer = Effect.fn("Config.writer")(function* (file: string) {
@@ -578,9 +642,11 @@ export const layer = (options?: Options) =>
         for (const file of files) {
           results.set(
             file,
-            yield* fs.readFileStringResult(file).pipe(
-              Effect.catch((error): Effect.Effect<FSUtil.ReadResult> => Effect.succeed({ type: "error", error })),
-            ),
+            yield* fs
+              .readFileStringResult(file)
+              .pipe(
+                Effect.catch((error): Effect.Effect<FSUtil.ReadResult> => Effect.succeed({ type: "error", error })),
+              ),
           )
         }
         const outcome = yield* stateLock.withPermit(
@@ -613,7 +679,14 @@ export const layer = (options?: Options) =>
               if (ConfigDraft.normalize(result.text) !== raw.get(file)) changed = true
             }
             if (!changed) return "unchanged" as const
-            configs = ConfigDraft.merge({ entries: configs, previous: configs, pending, unreadable, directory })
+            configs = ConfigDraft.merge({
+              entries: configs,
+              previous: configs,
+              pending,
+              unreadable,
+              directory,
+              project,
+            })
             stateVersion += 1
             return "adopted" as const
           }),
@@ -639,6 +712,7 @@ export const layer = (options?: Options) =>
                 pending,
                 unreadable,
                 directory,
+                project,
               })
               const compatibilityChanged =
                 !isDeepStrictEqual(sources.claude, discovered.claude) ||
@@ -648,6 +722,7 @@ export const layer = (options?: Options) =>
                 return true
               }
               sources = discovered
+              if (!isDeepStrictEqual(pluginDeclarations(configs), pluginDeclarations(merged))) pluginRevision++
               configs = merged
               stateVersion += 1
               return true
@@ -680,6 +755,19 @@ export const layer = (options?: Options) =>
         Stream.debounce("100 millis"),
         Stream.runForEach(() =>
           refresh().pipe(Effect.catchCause((cause) => Effect.logError("failed to reload config", { cause }))),
+        ),
+        Effect.forkScoped({ startImmediately: true }),
+      )
+      yield* bus.subscribe(PluginConfigSaved).pipe(
+        Stream.filter(({ data }) =>
+          data.project === undefined
+            ? !!sources.global && ConfigDraft.isGlobalFile(data.file, sources.global)
+            : sameDirectory(data.project, project) && isProjectConfig(data.file),
+        ),
+        Stream.runForEach(({ data }) =>
+          Ref.update(changed, (state) => ({ ...state, files: state.files.add(data.file) })).pipe(
+            Effect.andThen(requestReload),
+          ),
         ),
         Effect.forkScoped({ startImmediately: true }),
       )
@@ -727,24 +815,47 @@ export const layer = (options?: Options) =>
        * the returned value is already what every reader sees, and the file catches up on its own.
        */
       const update = Effect.fn("Config.update")(function* (input: Patch) {
+        const requestedProject = input.plugin?.projectID
+        if (
+          requestedProject !== undefined &&
+          (requestedProject !== location.project.id ||
+            !sameDirectory(yield* fs.resolve(location.directory), project) ||
+            !sources.project.some((root) => sameDirectory(root.path, projectConfig)) ||
+            input.shell !== undefined ||
+            input.models !== undefined)
+        )
+          return yield* new FSUtil.FileSystemError({ method: "config.update" })
         const file = yield* stateLock.withPermit(
           Effect.gen(function* () {
-            const target = ConfigDraft.target({ present, pending, directory })
+            const target = ConfigDraft.target({
+              present,
+              pending,
+              directory,
+              project: requestedProject === undefined ? undefined : project,
+            })
+            if (requestedProject !== undefined && !(yield* safeProjectFile(target)))
+              return yield* new FSUtil.FileSystemError({ method: "config.update" })
             // Without the current contents there is nothing safe to patch: writing would replace everything the file
             // holds with just this change.
             if (unreadable.has(target) || (present.has(target) && !raw.has(target) && !pending.has(target)))
-              return yield* Effect.die(new FSUtil.FileSystemError({ method: "config.update" }))
+              return yield* new FSUtil.FileSystemError({ method: "config.update" })
             const current = pending.get(target)
             const baseRaw = current?.raw ?? raw.get(target) ?? "{}\n"
             const baseParsed = current?.parsed ?? parsed.get(target) ?? "{}\n"
-            const nextRaw = ConfigDraft.normalize(ConfigDraft.patch(baseRaw, input))
-            const nextParsed = ConfigDraft.normalize(ConfigDraft.patch(baseParsed, input))
+            const [nextRaw, nextParsed] = yield* Effect.try({
+              try: () =>
+                [
+                  ConfigDraft.normalize(ConfigDraft.patch(baseRaw, input)),
+                  ConfigDraft.normalize(ConfigDraft.patch(baseParsed, input)),
+                ] as const,
+              catch: (cause) => new FSUtil.FileSystemError({ method: "config.update", cause }),
+            })
             if (!current && nextRaw === ConfigDraft.normalize(baseRaw)) return undefined
             if (current?.status === "writing" && nextRaw === current.raw) return undefined
             const info = yield* parseInfo(nextParsed, target).pipe(
               Effect.mapError((cause) => new FSUtil.FileSystemError({ method: "config.update", cause })),
             )
-            if (!info) return yield* Effect.die(new FSUtil.FileSystemError({ method: "config.update" }))
+            if (!info) return yield* new FSUtil.FileSystemError({ method: "config.update" })
             const generation = (generations.get(target) ?? 0) + 1
             generations.set(target, generation)
             raw.set(target, nextRaw)
@@ -752,8 +863,23 @@ export const layer = (options?: Options) =>
             present.add(target)
             unreadable.delete(target)
             const document = new Document({ type: "document", path: AbsolutePath.make(target), info })
-            pending.set(target, { raw: nextRaw, parsed: nextParsed, document, generation, status: "writing" })
-            configs = ConfigDraft.merge({ entries: configs, previous: configs, pending, unreadable, directory })
+            pending.set(target, {
+              raw: nextRaw,
+              parsed: nextParsed,
+              document,
+              generation,
+              status: "writing",
+              ...(input.plugin !== undefined || current?.pluginsChanged ? { pluginsChanged: true } : {}),
+            })
+            configs = ConfigDraft.merge({
+              entries: configs,
+              previous: configs,
+              pending,
+              unreadable,
+              directory,
+              project,
+            })
+            if (input.plugin !== undefined) pluginRevision++
             stateVersion += 1
             return target
           }),
@@ -765,8 +891,26 @@ export const layer = (options?: Options) =>
 
       return Service.of({
         entries: Effect.fnUntraced(function* () {
-          return configs
+          return sameDirectory(directory, projectConfig) ||
+            sources.project.some((root) => root.present && sameDirectory(root.path, projectConfig))
+            ? configs
+            : configs.filter((entry) => entry.type !== "directory" || !sameDirectory(entry.path, projectConfig))
         }),
+        pluginRevision: () => pluginRevision,
+        pluginScope: (entry) => {
+          if (!("path" in entry) || !entry.path) return "location"
+          const file = entry.path
+          const inDirectory = (directory: string) =>
+            sameDirectory(file, directory) || ConfigDraft.isGlobalFile(file, directory)
+          if (
+            (sources.system && inDirectory(sources.system.path)) ||
+            (sources.preferences && sameDirectory(file, sources.preferences))
+          )
+            return "managed"
+          if (sources.global && inDirectory(sources.global)) return "global"
+          if (inDirectory(project) || inDirectory(projectConfig)) return "project"
+          return "location"
+        },
         compatibility: () =>
           Effect.all({
             claude: Effect.filter(sources.claude, fs.isDir),

@@ -67,7 +67,7 @@ directories explicitly or move it under `.opencode/`.
 
 ```jsonc title="opencode.jsonc"
 {
-  "plugins": ["./plugins/local"]
+  "plugins": ["./plugins/local"],
 }
 ```
 
@@ -78,7 +78,7 @@ use `.*` to match an ID prefix. A later ID re-enables a plugin.
 
 ```jsonc title="opencode.jsonc"
 {
-  "plugins": ["*", "-opencode.provider.*", "opencode.provider.openai", "-acme.reviewer"]
+  "plugins": ["*", "-opencode.provider.*", "opencode.provider.openai", "-acme.reviewer"],
 }
 ```
 
@@ -135,8 +135,8 @@ opencode service restart
 
 ## Desktop
 
-A plugin that exports `./gui-experimental` also adds panels, commands, or settings to OpenCode Desktop. The app loads
-plugins from the server it runs, so configure the plugin in your global `opencode.json(c)` to use it in every window.
+OpenCode Desktop loads project plugin views from its own server. List a plugin in your global `opencode.json(c)` to
+make it available to all projects, or add it to a project's configuration to make it available there.
 
 ```jsonc title="~/.config/opencode/opencode.jsonc"
 {
@@ -144,9 +144,44 @@ plugins from the server it runs, so configure the plugin in your global `opencod
 }
 ```
 
-**Settings > Extensions > Plugins** lists them when the app's own server is selected. A plugin's switch turns off only
-its desktop UI, and **Reload** loads it again after a failure. To turn off the whole plugin, add `-` and its ID to
-`plugins`, for example `"-acme"`.
+Use **Settings > Extensions > Plugins** to switch off a plugin globally. In a project's **Extensions > Plugins**,
+its project switch controls that project. You can set the project switch while the plugin is globally disabled.
+Your project choice takes effect when you turn it on globally. The terminal part is controlled in `cli.json`.
+
+Turning a plugin off adds `-<id>` to the corresponding `plugins` array. Turning it on removes that entry.
+Changing a switch also converts earlier `toggle` entries in that file to this standard format.
+
+### Adapt a desktop plugin
+
+Declare the project entry and its static ID in your package manifest. A server entry, if present, must use that same ID.
+
+```json title="package.json"
+{
+  "name": "opencode-acme-plugin",
+  "opencode": { "projectPlugin": { "version": 1, "id": "acme" } },
+  "exports": { "./gui-project": "./dist/gui-project.js" }
+}
+```
+
+Bundle `./gui-project` as a browser script. The project view has its own document and exposes project commands
+and notifications through `@opencode/plugin/gui/project`:
+
+```ts
+import { projectView } from "@opencode/plugin/gui/project"
+
+const view = projectView()
+const heading = document.createElement("h2")
+heading.textContent = "Acme"
+document.body.append(heading)
+
+view.register({ id: "hello", label: "Say hello", menu: "view" }, () => {
+  void view.notify("Hello from Acme")
+})
+```
+
+Existing `./gui-experimental` entries need no changes. Each window follows its focused project's switch.
+When projects share a window, a window-wide control follows focus. Main-process services remain global. The project
+view can style its own document. Call the project API for native operations.
 
 ## Terminal
 

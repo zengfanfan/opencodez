@@ -1287,8 +1287,6 @@ export const dict = {
   "settings.plugins.unsupported": "इस सिस्टम पर उपलब्ध नहीं है।",
   "settings.plugins.part.server": "सर्वर",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'स्विच केवल प्लग-इन का डेस्कटॉप UI बंद करते हैं। इसका सर्वर भाग बंद करने के लिए अपनी ग्लोबल opencode.json में plugins में "-<id>" जोड़ें, या इसका TUI भाग बंद करने के लिए cli.json में plugins में "-" और इसके TUI प्लग-इन की ID जोड़ें।',
   "settings.about.copyVersionFailed": "संस्करण कॉपी करने में विफल",
   "settings.about.notices.title": "तृतीय-पक्ष सूचनाएँ",
   "settings.about.notices.description": "OpenCode में निम्नलिखित ओपन-सोर्स सॉफ़्टवेयर शामिल है।",

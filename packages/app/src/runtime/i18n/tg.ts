@@ -1300,8 +1300,6 @@ export const dict = {
   "settings.plugins.unsupported": "Дар ин система дастрас нест.",
   "settings.plugins.part.server": "Сервер",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'Гузарандаҳо танҳо интерфейси мизи кории плагинро хомӯш мекунанд. Барои хомӯш кардани қисми сервери он "-<id>"-ро ба plugins дар opencode.json-и глобалии худ илова кунед, ё барои хомӯш кардани қисми TUI "-" ва ID-и плагини TUI-и онро ба plugins дар cli.json илова кунед.',
   "settings.about.copyVersionFailed": "Нусхабардории версия муяссар нашуд",
   "settings.about.notices.title": "Огоҳиномаҳои тарафи сеюм",
   "settings.about.notices.description": "OpenCode нармафзори кушодаасоси зеринро дар бар мегирад.",

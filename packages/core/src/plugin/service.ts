@@ -7,7 +7,15 @@ import type { Plugin as PluginDefinition } from "@opencode/plugin/effect/plugin"
 import { Context, type Effect, type Exit } from "effect"
 
 export interface Interface {
-  readonly activate: (plugins: readonly Generation[], failures?: readonly Failure[]) => Effect.Effect<void>
+  /**
+   * Replaces what runs. `disabled` lists plugins the user turned off: they are listed but not activated, so Settings can
+   * turn them back on.
+   */
+  readonly activate: (
+    plugins: readonly Generation[],
+    failures?: readonly Failure[],
+    disabled?: readonly Disabled[],
+  ) => Effect.Effect<void>
   readonly list: () => Effect.Effect<Plugin.Info[]>
   /** An active plugin's prebuilt `./gui-experimental` bundle, or undefined when it exports none. */
   readonly gui: (id: Plugin.ID) => Effect.Effect<Plugin.GuiBundle | undefined>
@@ -20,16 +28,28 @@ export interface Interface {
 
 export type Failure = Plugin.Info & { readonly state: Extract<Plugin.State, { readonly status: "failed" }> }
 
+/** A plugin the user turned off: listed, with its parts and source, but running nothing. */
+export type Disabled = Plugin.Info & { readonly state: Extract<Plugin.State, { readonly status: "disabled" }> }
+
 export type Generation = PluginDefinition & {
   readonly revision: string
+  /** Previously evaluated module graph revision, for legacy IDs with no static declaration. */
+  readonly identityRevision?: string
+  readonly identityEntrypoint?: string
   readonly source?: Plugin.Source
   readonly features?: Plugin.Features
+  readonly enablement?: Plugin.Info["enablement"]
   /**
    * The package's `./gui-experimental` bundle: its file URL, the plugin's options, and an opaque revision that changes
    * with the plugin, its options or the bundle's content. A change to the bundle alone reloads it in the app without
    * restarting the server entry.
    */
-  readonly gui?: { readonly file: string; readonly revision: string; readonly options: Plugin.GuiBundle["options"] }
+  readonly gui?: {
+    readonly file: string
+    readonly revision: string
+    readonly options: Plugin.GuiBundle["options"]
+    readonly format?: Plugin.GuiBundle["format"]
+  }
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/Plugin") {}

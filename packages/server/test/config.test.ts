@@ -2,7 +2,8 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import { expect } from "bun:test"
 import { Config } from "@opencode/schema/config"
-import { Effect, Schema } from "effect"
+import { Location } from "@opencode/schema/location"
+import { Effect, Schedule, Schema } from "effect"
 import { tmpdir } from "../../core/test/fixture/tmpdir"
 import { it } from "../../core/test/lib/effect"
 import { startServer } from "./fixture/server"
@@ -96,6 +97,61 @@ it.live("updates the global shell without replacing unrelated JSONC", () =>
     )
     expect(shells.status).toBe(200)
     expect(Array.isArray(yield* Effect.promise(() => shells.json()))).toBe(true)
+  }),
+)
+
+it.live("a project plugin switch writes only to the matched project's configuration", () =>
+  Effect.gen(function* () {
+    const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-project-plugin-switch-")))
+    const global = path.join(tmp.path, "global")
+    const a = path.join(tmp.path, "a")
+    const b = path.join(tmp.path, "b")
+    const globalFile = path.join(global, "opencode.jsonc")
+    const projectFile = path.join(a, ".opencode", "opencode.jsonc")
+    const otherFile = path.join(b, ".opencode", "opencode.jsonc")
+    const globalText = '{ "shell": "bash" }\n'
+    yield* Effect.promise(async () => {
+      await Promise.all([global, a, b].map((directory) => fs.mkdir(directory, { recursive: true })))
+      await fs.writeFile(globalFile, globalText)
+    })
+
+    const server = yield* startServer(global)
+    const at = (route: string, directory?: string) => {
+      const url = new URL(route, server.base)
+      if (directory) url.searchParams.set("location[directory]", directory)
+      return url
+    }
+    const project = (directory: string) =>
+      Effect.promise(async () => {
+        const response = await fetch(at("/api/location", directory), { headers: server.headers })
+        expect(response.status).toBe(200)
+        return Schema.decodeUnknownSync(Location.PublicInfo)(await response.json()).project.id
+      })
+    const [projectA, projectB] = yield* Effect.all([project(a), project(b)])
+    const patch = (directory: string | undefined, body: Config.Patch) =>
+      Effect.promise(() =>
+        fetch(at("/api/experimental/config", directory), {
+          method: "PATCH",
+          headers: { ...server.headers, "content-type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+      )
+    const toggle = { id: "probe", enabled: false, source: "@example/probe" }
+    expect((yield* patch(b, { plugin: { ...toggle, projectID: projectA } })).status).toBe(400)
+    expect((yield* patch(undefined, { plugin: { ...toggle, projectID: projectA } })).status).toBe(400)
+    expect((yield* patch(a, { plugin: { ...toggle, projectID: projectA }, shell: "fish" })).status).toBe(400)
+    expect(projectA).not.toBe(projectB)
+    const written = yield* patch(a, { plugin: { ...toggle, projectID: projectA } })
+    if (written.status !== 204)
+      throw new Error(`Project switch returned ${written.status}: ${yield* Effect.promise(() => written.text())}`)
+
+    // The endpoint applies the draft in memory and persists it in the background.
+    const text = yield* Effect.tryPromise(() => fs.readFile(projectFile, "utf8")).pipe(
+      Effect.retry({ times: 40, schedule: Schedule.spaced("25 millis") }),
+    )
+    expect(JSON.parse(text)).toEqual({ plugins: ["-probe"] })
+    expect(yield* Effect.promise(() => Bun.file(otherFile).exists())).toBe(false)
+    expect(yield* Effect.promise(() => fs.readFile(globalFile, "utf8"))).toBe(globalText)
   }),
 )
 

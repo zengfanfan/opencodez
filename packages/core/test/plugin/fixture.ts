@@ -94,7 +94,11 @@ const permissionLayer = Layer.succeed(
   }),
 )
 
-export const makePluginTestLayer = (permission = permissionLayer, generate = generateLayer) =>
+export const makePluginTestLayer = (
+  permission = permissionLayer,
+  generate = generateLayer,
+  filesystem?: Layer.Layer<FSUtil.Service>,
+) =>
   AppNodeBuilder.build(
     LayerNode.group([
       App.node,
@@ -151,6 +155,7 @@ export const makePluginTestLayer = (permission = permissionLayer, generate = gen
       Mcp.node.replace(emptyMcpLayer),
       Generate.node.replace(generate),
       Permission.node.replace(permission),
+      ...(filesystem ? [FSUtil.node.replace(filesystem)] : []),
       offlineModels,
     ],
   ).pipe(Layer.provideMerge(configLayer))

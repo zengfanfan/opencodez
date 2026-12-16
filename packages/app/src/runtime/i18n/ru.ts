@@ -1394,8 +1394,6 @@ export const dict = {
   "settings.plugins.unsupported": "Недоступен в этой системе.",
   "settings.plugins.part.server": "Сервер",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'Переключатели отключают только интерфейс плагина в приложении. Чтобы отключить его серверную часть, добавьте "-<id>" в plugins в глобальном opencode.json; чтобы отключить часть TUI, добавьте "-" и ID его TUI-плагина в plugins в cli.json.',
   "settings.about.copyVersionFailed": "Не удалось скопировать версию",
   "settings.about.notices.title": "Уведомления о стороннем ПО",
   "settings.about.notices.description":

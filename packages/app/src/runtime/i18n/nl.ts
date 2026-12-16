@@ -1299,8 +1299,6 @@ export const dict = {
   "settings.plugins.unsupported": "Niet beschikbaar op dit systeem.",
   "settings.plugins.part.server": "Server",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'Schakelaars zetten alleen de desktop-UI van een plug-in uit. Voeg "-<id>" toe aan plugins in je globale opencode.json om het serverdeel uit te zetten, of "-" plus de ID van de TUI-plug-in aan plugins in cli.json om het TUI-deel uit te zetten.',
   "settings.about.copyVersionFailed": "Kan versie niet kopiëren",
   "settings.about.notices.title": "Kennisgevingen van derden",
   "settings.about.notices.description": "OpenCode bevat de volgende opensourcesoftware.",

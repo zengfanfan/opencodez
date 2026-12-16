@@ -1,108 +1,29 @@
 import { describe, expect, setDefaultTimeout } from "bun:test"
 import fs from "fs/promises"
 import path from "path"
-import { Deferred, Duration, Effect, Fiber, Layer, LayerMap, Schedule } from "effect"
+import { Deferred, Effect, Fiber, Schedule } from "effect"
 import { TestClock } from "effect/testing"
 import { define } from "@opencode/plugin/effect/plugin"
 import { Event } from "@opencode/schema/config"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Config } from "@opencode/core/config"
 import { Integration } from "@opencode/core/integration"
-import { Global } from "@opencode/util/global"
-import { Npm } from "@opencode/util/npm"
 import { Bus } from "@opencode/core/bus"
 import { Command } from "@opencode/core/command"
-import { Database } from "@opencode/core/database/database"
 import { Watcher } from "@opencode/core/filesystem/watcher"
-import { Instance } from "@opencode/core/instance"
 import { LocationServiceMap } from "@opencode/core/location-services"
 import { Location } from "@opencode/core/location"
 import { Plugin } from "@opencode/core/plugin"
 import { Rpc } from "@opencode/core/rpc"
 import { SdkPlugins } from "@opencode/core/plugin/sdk"
 import { AbsolutePath } from "@opencode/core/schema"
-import { tempGlobalLayer } from "../fixture/global"
 import { organizationPolicy } from "../fixture/policy"
-import { offlineModels } from "../fixture/models"
 import { tmpdirScoped } from "../fixture/tmpdir"
 import { advance } from "../lib/clock"
-import { testEffect } from "../lib/effect"
+
+import { greeter, it, npm, settle, settleEffect } from "./supervisor-fixture"
 
 // Real Location boot with plugin-directory discovery, so local plugin files are loaded and reloaded.
 setDefaultTimeout(30_000)
-
-// Package resolution can be held open so overlapping activations become observable.
-const npm = {
-  directory: "",
-  gate: undefined as Deferred.Deferred<void> | undefined,
-  inflight: 0,
-  peak: 0,
-}
-
-const npmLayer = Layer.succeed(
-  Npm.Service,
-  Npm.Service.of({
-    add: (name) => Effect.succeed({ directory: npm.directory, name }),
-    resolve: (name) =>
-      Effect.gen(function* () {
-        npm.inflight++
-        npm.peak = Math.max(npm.peak, npm.inflight)
-        if (npm.gate) yield* Deferred.await(npm.gate)
-        npm.inflight--
-        return { directory: npm.directory, name }
-      }),
-    check: () => Effect.succeed(false),
-    update: (name) => Effect.succeed({ directory: npm.directory, name }),
-    which: () => Effect.undefined,
-  }),
-)
-
-const instances = Layer.effect(
-  LocationServiceMap.Service,
-  Effect.gen(function* () {
-    const watcher = yield* Watcher.Test
-    const map = yield* LayerMap.make((ref: Location.Ref) => Instance.layer(ref, { replacements: bindings }), {
-      idleTimeToLive: Duration.infinity,
-    })
-    const bindings: LayerNode.Replacements = [
-      Global.node.replace(tempGlobalLayer),
-      offlineModels,
-      Npm.node.replace(npmLayer),
-      Watcher.node.replace(Layer.succeed(Watcher.Service, watcher)),
-      LocationServiceMap.node.replace(Layer.succeed(LocationServiceMap.Service, map)),
-      Instance.node.replace(
-        Layer.succeed(Instance.Service, {
-          provide: (session) => Effect.provide(map.get(session.location)),
-        }),
-      ),
-    ]
-    return map
-  }),
-).pipe(Layer.provide(Watcher.testLayer))
-
-const it = testEffect(
-  AppNodeBuilder.build(LayerNode.group([Database.node, Bus.node, SdkPlugins.node, LocationServiceMap.node]), [
-    Global.node.replace(tempGlobalLayer),
-    offlineModels,
-    LocationServiceMap.node.replace(instances),
-  ]).pipe(Layer.provideMerge(Watcher.testLayer)),
-)
-
-const greeter = (command: string) => `export default {
-  id: "greeter",
-  async setup(ctx) {
-    await ctx.command.transform((editor) => editor.add({ name: "${command}", execute: async () => {} }))
-  },
-}`
-
-// Real-time polling: reloads do filesystem work that the TestClock cannot advance.
-const settle = (predicate: () => boolean, attempts = 200): Effect.Effect<void, string> =>
-  Effect.suspend(() => {
-    if (predicate()) return Effect.void
-    if (attempts === 0) return Effect.fail("not settled")
-    return Effect.promise(() => Bun.sleep(10)).pipe(Effect.andThen(settle(predicate, attempts - 1)))
-  })
 
 const failed = (plugins: Plugin.Interface) =>
   plugins.list().pipe(
@@ -194,6 +115,165 @@ describe("PluginSupervisor reload", () => {
       }),
     )
   })
+  // The whole switch contract on the server: a turned-off plugin keeps its row, runs nothing, and a later config that
+  // names it again runs it. The desktop writes `-<id>`, which is the path this proves.
+  it.live("lists a turned-off configured plugin without running it, and runs it again", () =>
+    Effect.gen(function* () {
+      const directory = yield* tmpdirScoped()
+      const root = path.join(directory.path, "external/greeter")
+      const file = path.join(root, "index.ts")
+      const config = path.join(directory.path, ".opencode/opencode.json")
+      const write = (plugins: readonly string[]) => Effect.promise(() => Bun.write(config, JSON.stringify({ plugins })))
+      yield* Effect.promise(() => Bun.write(file, greeter("greet-on")))
+      yield* write([root])
+      const watcher = yield* Watcher.Test
+      const locations = yield* LocationServiceMap.Service
+      yield* Effect.gen(function* () {
+        const plugins = yield* Plugin.Service
+        const commands = yield* Command.Service
+        const states = () =>
+          plugins
+            .list()
+            .pipe(Effect.map((list) => list.filter((plugin) => plugin.id === "greeter").map((plugin) => plugin.state)))
+        yield* plugins.awaitActivation
+        const rows = (yield* plugins.list()).filter((plugin) => plugin.id === "greeter")
+        expect(rows.map((plugin) => plugin.state)).toEqual([{ status: "active" }])
+        expect(rows.map((plugin) => plugin.source)).toEqual([{ type: "local", path: root }])
+
+        yield* write(["-greeter"])
+        yield* watcher.emit({ path: config, type: "update" })
+        yield* settleEffect(states().pipe(Effect.map((values) => values[0]?.status === "disabled")))
+        expect(yield* states()).toEqual([{ status: "disabled" }])
+        expect(yield* commands.get("greet-on")).toBeUndefined()
+
+        yield* write([root])
+        yield* watcher.emit({ path: config, type: "update" })
+        yield* settleEffect(states().pipe(Effect.map((values) => values[0]?.status === "active")))
+        expect(yield* states()).toEqual([{ status: "active" }])
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(locations.get(Location.Ref.make({ directory: AbsolutePath.make(directory.path) }))),
+      )
+    }),
+  )
+
+  // A turned-off plugin whose code breaks afterwards keeps its row: the switch must still be able to turn it back on.
+  it.live("keeps a turned-off plugin's row when its next activation cannot load it", () =>
+    Effect.gen(function* () {
+      const directory = yield* tmpdirScoped()
+      const root = path.join(directory.path, "external/greeter")
+      const file = path.join(root, "index.ts")
+      const config = path.join(directory.path, ".opencode/opencode.json")
+      const write = (plugins: readonly string[]) => Effect.promise(() => Bun.write(config, JSON.stringify({ plugins })))
+      yield* Effect.promise(() => Bun.write(file, greeter("greet-on")))
+      yield* write([root])
+      const watcher = yield* Watcher.Test
+      const locations = yield* LocationServiceMap.Service
+      yield* Effect.gen(function* () {
+        const plugins = yield* Plugin.Service
+        const states = () =>
+          plugins
+            .list()
+            .pipe(Effect.map((list) => list.filter((plugin) => plugin.id === "greeter").map((plugin) => plugin.state)))
+        yield* plugins.awaitActivation
+        expect(yield* states()).toEqual([{ status: "active" }])
+
+        yield* write(["-greeter"])
+        yield* watcher.emit({ path: config, type: "update" })
+        yield* settleEffect(states().pipe(Effect.map((values) => values[0]?.status === "disabled")))
+
+        // Break the entrypoint after it is off; the next activation cannot load it, and the row must stay.
+        yield* Effect.promise(() => Bun.write(file, 'throw new Error("broken"); export default {}'))
+        yield* watcher.emit({ path: file, type: "update" })
+        yield* Effect.promise(() => Bun.sleep(300))
+        expect(yield* states()).toEqual([{ status: "disabled" }])
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(locations.get(Location.Ref.make({ directory: AbsolutePath.make(directory.path) }))),
+      )
+    }),
+  )
+
+  // A plugin the config stops naming at all leaves the list: no row, no dead switch.
+  it.live("drops a turned-off plugin's row once the config stops naming it", () =>
+    Effect.gen(function* () {
+      const directory = yield* tmpdirScoped()
+      const root = path.join(directory.path, "external/greeter")
+      const file = path.join(root, "index.ts")
+      const config = path.join(directory.path, ".opencode/opencode.json")
+      const write = (plugins: readonly string[]) => Effect.promise(() => Bun.write(config, JSON.stringify({ plugins })))
+      yield* Effect.promise(() => Bun.write(file, greeter("greet-on")))
+      yield* write([root])
+      const watcher = yield* Watcher.Test
+      const locations = yield* LocationServiceMap.Service
+      yield* Effect.gen(function* () {
+        const plugins = yield* Plugin.Service
+        const states = () =>
+          plugins
+            .list()
+            .pipe(Effect.map((list) => list.filter((plugin) => plugin.id === "greeter").map((plugin) => plugin.state)))
+        yield* plugins.awaitActivation
+
+        yield* write(["-greeter"])
+        yield* watcher.emit({ path: config, type: "update" })
+        yield* settleEffect(states().pipe(Effect.map((values) => values[0]?.status === "disabled")))
+
+        yield* write([])
+        yield* watcher.emit({ path: config, type: "update" })
+        yield* settleEffect(states().pipe(Effect.map((values) => values.length === 0)))
+        expect(yield* states()).toEqual([])
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(locations.get(Location.Ref.make({ directory: AbsolutePath.make(directory.path) }))),
+      )
+    }),
+  )
+
+  // Turning a plugin back on while its code is broken shows the failure alone: it is not off any more, so no disabled
+  // row may survive to pull the switch back.
+  it.live("turning a broken plugin back on shows only its failure, not a disabled row", () =>
+    Effect.gen(function* () {
+      const directory = yield* tmpdirScoped()
+      const root = path.join(directory.path, "external/greeter")
+      const file = path.join(root, "index.ts")
+      const config = path.join(directory.path, ".opencode/opencode.json")
+      const write = (plugins: readonly string[]) => Effect.promise(() => Bun.write(config, JSON.stringify({ plugins })))
+      yield* Effect.promise(() => Bun.write(file, greeter("greet-on")))
+      yield* write([root])
+      const watcher = yield* Watcher.Test
+      const locations = yield* LocationServiceMap.Service
+      yield* Effect.gen(function* () {
+        const plugins = yield* Plugin.Service
+        const states = () =>
+          plugins
+            .list()
+            .pipe(Effect.map((list) => list.filter((plugin) => plugin.id === "greeter").map((plugin) => plugin.state)))
+        yield* plugins.awaitActivation
+        yield* write(["-greeter"])
+        yield* watcher.emit({ path: config, type: "update" })
+        yield* settleEffect(states().pipe(Effect.map((values) => values[0]?.status === "disabled")))
+
+        yield* Effect.promise(() => Bun.write(file, 'throw new Error("broken"); export default {}'))
+        yield* write([root])
+        yield* watcher.emit({ path: config, type: "update" })
+        yield* settleEffect(
+          plugins
+            .list()
+            .pipe(
+              Effect.map((list) =>
+                list.some((plugin) => plugin.state.status === "failed" && plugin.source.type === "local"),
+              ),
+            ),
+        )
+
+        expect(yield* states()).toEqual([])
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(locations.get(Location.Ref.make({ directory: AbsolutePath.make(directory.path) }))),
+      )
+    }),
+  )
+
   ;(["discovered", "configured"] as const).forEach((mode) => {
     it.effect(`retains a ${mode} plugin change during initial activation`, () =>
       Effect.gen(function* () {

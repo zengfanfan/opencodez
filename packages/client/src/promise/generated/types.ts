@@ -45,11 +45,21 @@ export type PluginSource =
   | { type: "local"; path: string }
   | { type: "sdk" }
 
-export type PluginFeatures = { server?: true; tui?: true; rpc?: true; gui?: true }
+export type PluginFeatures = { server?: true; tui?: true; rpc?: true; gui?: true; projectGui?: true }
 
-export type PluginState = { status: "active" } | { status: "failed"; error: string; ref?: string }
+export type PluginState =
+  | { status: "active" }
+  | { status: "failed"; error: string; ref?: string }
+  | { status: "disabled" }
 
-export type PluginGuiBundle = { code: string; revision: string; options: { [x: string]: JsonValue } }
+export type PluginEnablement = { globalEnabled: boolean; projectEnabled: boolean; projectBlocked?: boolean }
+
+export type PluginGuiBundle = {
+  code: string
+  format?: "project-view"
+  revision: string
+  options: { [x: string]: JsonValue }
+}
 
 export type SessionID = string
 
@@ -382,6 +392,8 @@ export type ConfigCompactionTokens = string
 
 export type ConfigCompactionModelKey = string
 
+export type ConfigPluginToggle = { toggle: { id: string; enabled: boolean; source?: string } }
+
 export type ConfigWorktree = { directory: string }
 
 export type ConfigModelReasoning =
@@ -419,7 +431,13 @@ export type ConfigModelVariantSettings = { compaction?: ProviderCompaction; enco
 
 export type PermissionRule = { action: string; resource: string; effect: PermissionEffect }
 
-export type PluginInfo = { id?: PluginID; source: PluginSource; features: PluginFeatures; state: PluginState }
+export type PluginInfo = {
+  id?: PluginID
+  source: PluginSource
+  features: PluginFeatures
+  state: PluginState
+  enablement?: PluginEnablement
+}
 
 export type AutomationTarget = { session: SessionID; subagent?: never } | { subagent: AgentID; session?: never }
 
@@ -2607,7 +2625,7 @@ export type ConfigEntry =
             | { path: string; description?: string; hidden?: boolean }
         }
         websearch?: false | { provider: "random" | WebSearchID }
-        plugins?: Array<string | { package: string; options?: { [x: string]: JsonValue } }>
+        plugins?: Array<string | { package: string; options?: { [x: string]: JsonValue } } | ConfigPluginToggle>
         worktree?: ConfigWorktree
         warming?: boolean | { prompt?: string; interval?: "auto" | (string & {}); duration?: string }
         providers?: {
@@ -4998,9 +5016,14 @@ export type ConfigGetOutput = Array<ConfigEntry>
 export type ConfigShellsOutput = Array<ConfigShellOption>
 
 export type ExperimentalConfigUpdateInput = {
-  readonly shell?: string | null | undefined
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly shell?: string | null | null | undefined
   readonly models?:
     | ReadonlyArray<{ readonly providerID: string; readonly modelID: string; readonly disabled: boolean }>
+    | null
+    | undefined
+  readonly plugin?:
+    | { readonly id: string; readonly enabled: boolean; readonly source?: string; readonly projectID?: string }
     | undefined
 }
 

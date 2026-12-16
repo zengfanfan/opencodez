@@ -25,16 +25,20 @@ export const Features = Schema.Struct({
   server: Schema.Literal(true).pipe(optional),
   tui: Schema.Literal(true).pipe(optional),
   rpc: Schema.Literal(true).pipe(optional),
-  /** The package exports `./gui-experimental`, the GUI bundle the desktop app loads. */
+  /** The package includes a legacy `./gui-experimental` bundle. */
   gui: Schema.Literal(true).pipe(optional),
+  /** The package offers a desktop entry for the sandboxed project host. */
+  projectGui: Schema.Literal(true).pipe(optional),
 }).annotate({ identifier: "Plugin.Features" })
 export type Features = typeof Features.Type
 
 /** A plugin's prebuilt CommonJS `./gui-experimental` bundle. */
 export interface GuiBundle extends Schema.Schema.Type<typeof GuiBundle> {}
 export const GuiBundle = Schema.Struct({
-  /** The bundle's CommonJS code. */
+  /** JavaScript source for the declared bundle format. */
   code: Schema.String,
+  /** Project view scripts run inside the sandboxed view. Omission identifies a legacy GUI bundle. */
+  format: Schema.Literal("project-view").pipe(optional),
   /** An opaque value that changes whenever the plugin, its options or its bundle change. */
   revision: Schema.String,
   /** The plugin's options from its `opencode.json` entry, as its server entry receives them. */
@@ -44,8 +48,18 @@ export const GuiBundle = Schema.Struct({
 export const State = Schema.Union([
   Schema.Struct({ status: Schema.Literal("active") }),
   Schema.Struct({ status: Schema.Literal("failed"), error: Schema.String, ref: Schema.String.pipe(optional) }),
+  /** Turned off by the user: still listed, so it can be turned on again, but nothing of it runs. */
+  Schema.Struct({ status: Schema.Literal("disabled") }),
 ]).annotate({ identifier: "Plugin.State" })
 export type State = typeof State.Type
+
+export const Enablement = Schema.Struct({
+  globalEnabled: Schema.Boolean,
+  projectEnabled: Schema.Boolean,
+  /** A project rule other than its individual switch also prevents the plugin from running. */
+  projectBlocked: Schema.Boolean.pipe(optional),
+}).annotate({ identifier: "Plugin.Enablement" })
+export interface Enablement extends Schema.Schema.Type<typeof Enablement> {}
 
 export interface Info extends Schema.Schema.Type<typeof Info> {}
 export const Info = Schema.Struct({
@@ -53,6 +67,7 @@ export const Info = Schema.Struct({
   source: Source,
   features: Features,
   state: State,
+  enablement: Enablement.pipe(optional),
 }).annotate({ identifier: "Plugin.Info" })
 
 const Updated = ephemeral({

@@ -20,14 +20,18 @@ export interface Entrypoints {
    * process runs its `main` export.
    */
   readonly gui?: string
+  /** Prebuilt script for the isolated project extension view. Declared by a versioned static manifest. */
+  readonly projectGui?: string
 }
 
 export function resolve(input: Target): Entrypoints {
   // A local directory whose package.json names the package and maps `exports` resolves through them, like the
   // published package; without them it uses the conventional file names at its root.
-  const manifest = input.name ? undefined : packageManifest(input.directory)
+  const manifest = packageManifest(input.directory)
   const target =
-    typeof manifest?.name === "string" && manifest.exports !== undefined ? { ...input, name: manifest.name } : input
+    !input.name && typeof manifest?.name === "string" && manifest.exports !== undefined
+      ? { ...input, name: manifest.name }
+      : input
   const entry = (subpaths: readonly string[]) => {
     for (const subpath of subpaths) {
       const specifier = target.name
@@ -53,6 +57,11 @@ export function resolve(input: Target): Entrypoints {
     }
     return undefined
   }
+  const projectGui = Option.isSome(ProjectManifest(manifest?.opencode))
+    ? [target.name ? entry(["gui-project"]) : entry(["gui-project.cjs", "gui-project.js"])].find(
+        (file) => file && /\.c?js$/.test(file),
+      )
+    : undefined
   return {
     server: entry(["server", ""]),
     tui: entry(["tui"]),
@@ -61,6 +70,7 @@ export function resolve(input: Target): Entrypoints {
     gui: [target.name ? entry(["gui-experimental"]) : entry(["gui-experimental.cjs", "gui-experimental.js"])].find(
       (file) => file && /\.c?js$/.test(file),
     ),
+    ...(projectGui ? { projectGui } : {}),
   }
 }
 
@@ -80,8 +90,21 @@ export function packageID(target: Target) {
 
 // The fields resolution reads from a local directory's package.json.
 const Manifest = Schema.fromJsonString(
-  Schema.Struct({ name: Schema.optional(Schema.Unknown), exports: Schema.optional(Schema.Unknown) }),
+  Schema.Struct({
+    name: Schema.optional(Schema.Unknown),
+    exports: Schema.optional(Schema.Unknown),
+    opencode: Schema.optional(Schema.Unknown),
+  }),
 )
+
+const ProjectManifest = Schema.decodeUnknownOption(
+  Schema.Struct({ projectPlugin: Schema.Struct({ version: Schema.Literal(1), id: Schema.NonEmptyString }) }),
+)
+
+/** The identity a project plugin declares before its executable files are loaded. */
+export function projectPlugin(directory: string) {
+  return Option.getOrUndefined(ProjectManifest(packageManifest(directory)?.opencode))?.projectPlugin
+}
 
 // A package.json that is not a JSON object counts as missing, so one broken plugin directory never stops the rest
 // from resolving: it falls back to the conventional root file names.

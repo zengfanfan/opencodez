@@ -1289,8 +1289,6 @@ export const dict = {
   "settings.plugins.unsupported": "Bu sistemdə mövcud deyil.",
   "settings.plugins.part.server": "Server",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'Açarlar yalnız plaginin masaüstü interfeysini söndürür. Server hissəsini söndürmək üçün qlobal opencode.json faylında plugins-ə "-<id>" əlavə edin, TUI hissəsini söndürmək üçün isə cli.json faylında plugins-ə "-" və onun TUI plagininin ID-sini əlavə edin.',
   "settings.about.copyVersionFailed": "Versiya kopyalana bilmədi",
   "settings.about.notices.title": "Üçüncü tərəf bildirişləri",
   "settings.about.notices.description": "OpenCode aşağıdakı açıq mənbəli proqram təminatını ehtiva edir.",

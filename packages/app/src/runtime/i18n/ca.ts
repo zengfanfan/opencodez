@@ -1317,8 +1317,6 @@ export const dict = {
   "settings.plugins.unsupported": "No disponible en aquest sistema.",
   "settings.plugins.part.server": "Servidor",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'Els interruptors només desactiven la interfície d\'escriptori d\'un connector. Afegiu "-<id>" a plugins al vostre opencode.json global per desactivar-ne la part del servidor, o "-" i l\'ID del seu connector TUI a plugins a cli.json per desactivar-ne la part TUI.',
   "settings.about.copyVersionFailed": "No s'ha pogut copiar la versió",
   "settings.about.notices.title": "Avisos de tercers",
   "settings.about.notices.description": "OpenCode inclou el programari de codi obert següent.",

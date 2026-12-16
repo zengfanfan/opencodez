@@ -537,7 +537,7 @@
             }
           }
         },
-        "description": "Retrieve enabled server plugins and their current status.",
+        "description": "Retrieve server plugins and their current status, including plugins turned off.",
         "summary": "List plugins"
       }
     },
@@ -638,7 +638,7 @@
             }
           }
         },
-        "description": "Read an active plugin's prebuilt CommonJS `./gui-experimental` bundle. Desktop app windows run its default export; the desktop app's main process runs its `main` export. Fails with not found when no active plugin has the id or the plugin exports no `./gui-experimental`.",
+        "description": "Read an active plugin's desktop bundle for the requested location. The format identifies a sandboxed project view. Fails with not found when no active plugin with the given id supplies a bundle.",
         "summary": "Read plugin GUI bundle"
       }
     },
@@ -4963,6 +4963,20 @@
               "description": "Only list models of these types. Defaults to chat, the only type offered for sessions."
             },
             "required": false
+          },
+          {
+            "name": "includeDisabled",
+            "in": "query",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": ["true", "false"]
+                }
+              ],
+              "description": "Also list models the user switched off in settings. Models the server cannot use at all are never listed, whatever this says."
+            },
+            "required": false
           }
         ],
         "security": [],
@@ -5136,6 +5150,105 @@
         },
         "description": "Retrieve the model used when a session has no explicit model selection.",
         "summary": "Get default model"
+      }
+    },
+    "/api/experimental/model/enablement": {
+      "patch": {
+        "tags": ["model"],
+        "operationId": "experimental.model.enablement",
+        "parameters": [
+          {
+            "name": "location",
+            "in": "query",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "directory": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "required": false,
+            "style": "deepObject",
+            "explode": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "LocationNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationNotFoundErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental: may change without compatibility guarantees. Apply changes to the listed `providerID:modelID` keys across this server, preserving the switches for all other models. The configuration file is not edited.",
+        "summary": "Update model switches",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "changes": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string"
+                        },
+                        "disabled": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": ["key", "disabled"],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": ["changes"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": true
+        }
       }
     },
     "/api/experimental/generate/text": {
@@ -7730,6 +7843,20 @@
             "required": false,
             "style": "deepObject",
             "explode": true
+          },
+          {
+            "name": "persist",
+            "in": "query",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": ["true", "false"]
+                }
+              ],
+              "description": "Remember this choice for the selected location across restarts. Defaults to false."
+            },
+            "required": false
           }
         ],
         "security": [],
@@ -7775,7 +7902,7 @@
             }
           }
         },
-        "description": "Connect an MCP server at runtime, overriding a disabled configuration until restart.",
+        "description": "Connect an MCP server at runtime. Pass persist to keep it enabled across restarts.",
         "summary": "Connect MCP server"
       }
     },
@@ -7814,6 +7941,20 @@
             "required": false,
             "style": "deepObject",
             "explode": true
+          },
+          {
+            "name": "persist",
+            "in": "query",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": ["true", "false"]
+                }
+              ],
+              "description": "Remember this choice for the selected location across restarts. Defaults to false."
+            },
+            "required": false
           }
         ],
         "security": [],
@@ -7859,7 +8000,7 @@
             }
           }
         },
-        "description": "Disconnect an MCP server at runtime, removing its tools until reconnected.",
+        "description": "Disconnect an MCP server at runtime. Pass persist to keep it disabled across restarts.",
         "summary": "Disconnect MCP server"
       }
     },
@@ -10354,6 +10495,7 @@
                     "worktree.resolved",
                     "command.updated",
                     "config.updated",
+                    "config.persist.failed",
                     "skill.updated",
                     "pty.created",
                     "pty.updated",
@@ -10466,6 +10608,7 @@
                           "worktree.resolved",
                           "command.updated",
                           "config.updated",
+                          "config.persist.failed",
                           "skill.updated",
                           "pty.created",
                           "pty.updated",
@@ -16052,7 +16195,31 @@
       "patch": {
         "tags": ["config"],
         "operationId": "experimental.config.update",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "location",
+            "in": "query",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "directory": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "required": false,
+            "style": "deepObject",
+            "explode": true
+          }
+        ],
         "security": [],
         "responses": {
           "204": {
@@ -16089,8 +16256,8 @@
             }
           }
         },
-        "description": "Patch supported fields in the highest-precedence global configuration document.",
-        "summary": "Update global configuration",
+        "description": "Patch global settings or the selected project's plugin switch.",
+        "summary": "Update configuration",
         "requestBody": {
           "content": {
             "application/json": {
@@ -17359,6 +17526,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/Config.Plugin.EntryEncoded"
+                },
+                {
+                  "$ref": "#/components/schemas/Config.Plugin.Toggle"
                 }
               ]
             }
@@ -17839,11 +18009,61 @@
               },
               {
                 "type": "null"
+              },
+              {
+                "type": "null"
               }
             ]
+          },
+          "models": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "providerID": {
+                      "type": "string"
+                    },
+                    "modelID": {
+                      "type": "string"
+                    },
+                    "disabled": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["providerID", "modelID", "disabled"],
+                  "additionalProperties": false
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Enable or disable models; writes providers.<providerID>.models.<modelID>.disabled"
+          },
+          "plugin": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "source": {
+                "type": "string",
+                "minLength": 1
+              },
+              "projectID": {
+                "$ref": "#/components/schemas/Project.ID"
+              }
+            },
+            "required": ["id", "enabled"],
+            "additionalProperties": false
           }
         },
-        "required": ["shell"],
         "additionalProperties": false
       },
       "Config.Plugin.EntryEncoded": {
@@ -17857,6 +18077,31 @@
           }
         },
         "required": ["package"],
+        "additionalProperties": false
+      },
+      "Config.Plugin.Toggle": {
+        "type": "object",
+        "properties": {
+          "toggle": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "source": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": ["id", "enabled"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["toggle"],
         "additionalProperties": false
       },
       "Config.Provider.Settings": {
@@ -21654,6 +21899,9 @@
           "enabled": {
             "type": "boolean"
           },
+          "disabled": {
+            "type": "boolean"
+          },
           "limit": {
             "type": "object",
             "properties": {
@@ -22324,6 +22572,22 @@
         },
         "additionalProperties": false
       },
+      "Plugin.Enablement": {
+        "type": "object",
+        "properties": {
+          "globalEnabled": {
+            "type": "boolean"
+          },
+          "projectEnabled": {
+            "type": "boolean"
+          },
+          "projectBlocked": {
+            "type": "boolean"
+          }
+        },
+        "required": ["globalEnabled", "projectEnabled"],
+        "additionalProperties": false
+      },
       "Plugin.Features": {
         "type": "object",
         "properties": {
@@ -22342,6 +22606,10 @@
           "gui": {
             "type": "boolean",
             "enum": [true]
+          },
+          "projectGui": {
+            "type": "boolean",
+            "enum": [true]
           }
         },
         "additionalProperties": false
@@ -22351,6 +22619,10 @@
         "properties": {
           "code": {
             "type": "string"
+          },
+          "format": {
+            "type": "string",
+            "enum": ["project-view"]
           },
           "revision": {
             "type": "string"
@@ -22379,6 +22651,9 @@
           },
           "state": {
             "$ref": "#/components/schemas/Plugin.State"
+          },
+          "enablement": {
+            "$ref": "#/components/schemas/Plugin.Enablement"
           }
         },
         "required": ["source", "features", "state"],
@@ -22477,6 +22752,17 @@
               }
             },
             "required": ["status", "error"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": ["disabled"]
+              }
+            },
+            "required": ["status"],
             "additionalProperties": false
           }
         ]
@@ -26077,6 +26363,9 @@
             "$ref": "#/components/schemas/config.updated"
           },
           {
+            "$ref": "#/components/schemas/config.persist.failed"
+          },
+          {
             "$ref": "#/components/schemas/skill.updated"
           },
           {
@@ -26784,6 +27073,42 @@
             "not": {
               "type": "null"
             }
+          }
+        },
+        "required": ["id", "created", "type", "data"],
+        "additionalProperties": false
+      },
+      "config.persist.failed": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Event.ID"
+          },
+          "created": {
+            "type": "number"
+          },
+          "metadata": {
+            "type": "object"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["config.persist.failed"]
+          },
+          "location": {
+            "$ref": "#/components/schemas/Location.Ref"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": ["path", "message"],
+            "additionalProperties": false
           }
         },
         "required": ["id", "created", "type", "data"],

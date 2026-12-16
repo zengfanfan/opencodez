@@ -1314,8 +1314,6 @@ export const dict = {
   "settings.plugins.unsupported": "Nav pieejams šajā sistēmā.",
   "settings.plugins.part.server": "Serveris",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'Slēdži izslēdz tikai spraudņa darbvirsmas saskarni. Pievienojiet "-<id>" sadaļai plugins savā globālajā opencode.json, lai izslēgtu tā servera daļu, vai "-" un tā TUI spraudņa ID sadaļai plugins failā cli.json, lai izslēgtu tā TUI daļu.',
   "settings.about.copyVersionFailed": "Neizdevās kopēt versiju",
   "settings.about.notices.title": "Trešo pušu paziņojumi",
   "settings.about.notices.description": "OpenCode ietver šādu atvērtā koda programmatūru.",

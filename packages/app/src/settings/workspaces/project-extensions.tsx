@@ -2,7 +2,7 @@ import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
 import { Switch } from "@opencode/ui/switch"
 import { Tabs } from "@opencode/ui/tabs"
-import { isLocationNotFoundError } from "@opencode/client/promise"
+import { Key } from "@solid-primitives/keyed"
 import {
   type Component,
   For,
@@ -20,7 +20,7 @@ import { mcpRowView } from "@/providers/connect/mcp-machine"
 import { useWorkspaceLocation } from "@/workspaces/location"
 import { useServerSDK } from "@/runtime/server/client"
 import { useData } from "@/runtime/server/current"
-import { pluginLabels } from "@/providers/catalog/plugin"
+import { pluginLabel } from "@/providers/catalog/plugin"
 import { ExternalLink } from "@/runtime/platform/external-link"
 import { usePlatform } from "@/runtime/platform/platform"
 import { ConsoleName, ConsoleReplaced, createConsoleSources } from "@/settings/providers/console-link"
@@ -28,6 +28,9 @@ import { ProjectFolderMissing } from "./project-folder-missing"
 import { configuredLanguageServers } from "./project-lsp"
 import { SettingsList } from "@/settings/list"
 import { createExtensionLoad, ExtensionLoadFailed } from "@/settings/extension-load"
+import { ProjectPluginActions } from "./project-plugin-actions"
+import { projectPluginKey, type projectPluginLists } from "./project-plugin-list"
+import { createProjectPlugins } from "./project-plugins"
 import "@/shell/search-list.css"
 import "./project.css"
 
@@ -55,6 +58,7 @@ const ExtensionRow: Component<{
   /** An MCP server's status, shown as a dot in the icon's place, as on the server-wide page. */
   status?: string
   name: string
+  muted?: boolean
   /** Where OpenCode Console manages it; the name links there. */
   console?: string
   /** Console's server of the same name, which the user's config replaces. */
@@ -80,7 +84,14 @@ const ExtensionRow: Component<{
         <span class="project-settings-extension-row-title">
           <Show
             when={props.console}
-            fallback={<span class="project-settings-extension-row-name settings-extension-name">{props.name}</span>}
+            fallback={
+              <span
+                class="project-settings-extension-row-name settings-extension-name"
+                data-muted={props.muted || undefined}
+              >
+                {props.name}
+              </span>
+            }
           >
             {(href) => <ConsoleName name={props.name} href={href()} class="project-settings-extension-row-name" />}
           </Show>
@@ -298,43 +309,7 @@ export const ProjectSettingsExtensions: Component<{
     return server?.status.status === "needs_auth" && !!server.integrationID
   }
 
-  // Both lists load as one, so a project list that answers first never shows shared plugins as the project's own. A
-  // deleted project folder has no plugins of its own; `ProjectFolderMissing` explains why.
-  const plugins = createExtensionLoad({
-    key: () => directorySDK().directory,
-    task: (directory, signal) =>
-      Promise.all([
-        serverSDK.api.plugin.list(undefined, { signal }).then((result) => result.data),
-        serverSDK.api.plugin
-          .list({ location: { directory } }, { signal })
-          .then((result) => result.data)
-          .catch((error) => {
-            if (isLocationNotFoundError(error)) return []
-            throw error
-          }),
-      ]),
-  })
-
-  onCleanup(
-    serverSDK.event.on("plugin.updated", (event) => {
-      if (event.location && event.location.directory !== directorySDK().directory) return
-      plugins.invalidate()
-    }),
-  )
-
-  const pluginLists = createMemo(() => {
-    const current = plugins.view()
-
-    return current.status === "ready" ? current.value : undefined
-  })
-
-  const globalPlugins = createMemo(() => pluginLabels(pluginLists()?.[0] ?? []))
-
-  const projectPlugins = createMemo(() => {
-    const shared = new Set(globalPlugins())
-
-    return pluginLabels(pluginLists()?.[1] ?? []).filter((name) => !shared.has(name))
-  })
+  const plugins = createProjectPlugins()
 
   const serverSkills = createMemo(() => data.location.skill.list() ?? [])
 
@@ -420,7 +395,45 @@ export const ProjectSettingsExtensions: Component<{
     </For>
   )
 
-  const pluginRows = (items: string[]) => <For each={items}>{(name) => <ExtensionRow icon="cube" name={name} />}</For>
+  const pluginRows = (items: () => ReturnType<typeof projectPluginLists>["project"]) => (
+    <Key each={items()} by={(row) => projectPluginKey(row.plugin)}>
+      {(row) => {
+        const plugin = () => row().plugin
+        const name = () => pluginLabel(plugin())
+        const globalBlocked = () => plugins.own() && plugin().enablement?.globalEnabled === false
+
+        const runtimeStatus = () => {
+          if (!plugins.own() || !plugin().state) return undefined
+
+          // The switch already shows a local opt-out. Keep the row height stable.
+          if (globalBlocked() || (plugin().state.status === "disabled" && !plugins.canToggle(plugin(), row().local)))
+            return language.t("project.settings.extensions.plugins.status.disabled")
+
+          if (plugin().state.status === "failed") return language.t("settings.plugins.status.failed")
+        }
+
+        return (
+          <ExtensionRow
+            icon="cube"
+            name={name()}
+            muted={globalBlocked()}
+            description={runtimeStatus()}
+          >
+            <Show when={plugins.canToggle(plugin(), row().local) && plugin().enablement}>
+              {(state) => (
+                <ProjectPluginActions
+                  name={name()}
+                  state={state()}
+                  checked={plugins.checked(plugin())}
+                  change={(enabled) => plugins.toggle(plugin(), enabled)}
+                />
+              )}
+            </Show>
+          </ExtensionRow>
+        )
+      }}
+    </Key>
+  )
 
   const skillRows = (items: SkillItem[]) => (
     <For each={items}>
@@ -483,7 +496,7 @@ export const ProjectSettingsExtensions: Component<{
             <div class="project-settings-extension-section">
               <ProjectSectionHeader
                 kind="plugins"
-                empty={pluginLists() !== undefined && projectPlugins().length === 0}
+                empty={plugins.view().status === "ready" && plugins.groups().project.length === 0}
                 action={<span>{language.t("settings.extensions.manageConfig")}</span>}
               />
               <Show when={plugins.view().status === "loading"}>
@@ -496,10 +509,10 @@ export const ProjectSettingsExtensions: Component<{
                   onRetry={plugins.retry}
                 />
               </Show>
-              <Show when={projectPlugins().length > 0}>
-                <ExtensionCard>{pluginRows(projectPlugins())}</ExtensionCard>
+              <Show when={plugins.groups().project.length > 0}>
+                <ExtensionCard>{pluginRows(() => plugins.groups().project)}</ExtensionCard>
               </Show>
-              <SharedSection count={globalPlugins().length}>{pluginRows(globalPlugins())}</SharedSection>
+              <SharedSection count={plugins.groups().global.length}>{pluginRows(() => plugins.groups().global)}</SharedSection>
             </div>
           </Tabs.Content>
 

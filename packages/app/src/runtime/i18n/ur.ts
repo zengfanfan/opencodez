@@ -1297,8 +1297,6 @@ export const dict = {
   "settings.plugins.unsupported": "اس سسٹم پر دستیاب نہیں۔",
   "settings.plugins.part.server": "سرور",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'سوئچز صرف پلگ ان کا ڈیسک ٹاپ UI بند کرتے ہیں۔ اس کا سرور حصہ بند کرنے کے لیے اپنی عالمی opencode.json میں plugins میں "-<id>" شامل کریں، یا اس کا TUI حصہ بند کرنے کے لیے cli.json میں plugins میں "-" اور اس کے TUI پلگ ان کی ID شامل کریں۔',
   "settings.about.copyVersionFailed": "ورژن کاپی کرنے میں ناکام",
   "settings.about.notices.title": "فریق ثالث کے نوٹسز",
   "settings.about.notices.description": "OpenCode میں درج ذیل اوپن سورس سافٹ ویئر شامل ہے۔",

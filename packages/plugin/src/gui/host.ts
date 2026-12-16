@@ -367,7 +367,7 @@ export interface Installed {
   readonly enabled: boolean
   /** Why its main entry failed, if it did. */
   readonly error?: string
-  /** A plugin from the config with a server part, which this row's switch leaves running. */
+  /** A plugin from the config with a server part, which the switch turns off too. */
   readonly server?: boolean
   /** A plugin from the config that also exports `./tui`, which `cli.json` turns off; a built-in has no TUI part. */
   readonly tui?: boolean
@@ -386,7 +386,7 @@ export function shipsPluginGui(plugin: PluginInfo): plugin is PluginInfo & {
   /** The server plugin's id, which the host gives its GUI. */
   readonly id: string
 } {
-  return !!plugin.id && plugin.source.type !== "builtin" && plugin.state.status === "active" && !!plugin.features.gui
+  return !!plugin.id && plugin.source.type !== "builtin" && plugin.state.status === "active" && !!plugin.features.gui && !plugin.features.projectGui
 }
 
 /** A plugin's GUI as main read it from the desktop app's own server: what every window evaluates. */
@@ -483,10 +483,72 @@ export interface BridgeMenubarItem {
   readonly enabled: boolean
 }
 
+/** A project surface in the authenticated local desktop renderer. */
+export interface BridgeProjectScope {
+  /** The exact local server Location the view uses. */
+  readonly directory: string
+  /** The project the local server resolved for the Location. */
+  readonly projectID: string
+  /** Identifies one mounted project surface in a window. */
+  readonly lease: string
+}
+
+/** A particular project plugin bundle, scoped to its surface. */
+export interface BridgeProjectPlugin extends BridgeProjectScope {
+  /** The server's plugin id. */
+  readonly id: string
+  /** An opaque version of the code and options evaluated by the view. */
+  readonly revision: string
+}
+
+/** A command eligible for the native View menu while its project owns the window's active surface. */
+export interface BridgeProjectMenuItem {
+  /** The renderer's unique command id for this contribution. */
+  readonly command: string
+  /** The label supplied by the plugin. */
+  readonly label: string
+  /** The view that owns the command. */
+  readonly plugin: BridgeProjectPlugin
+}
+
 /** What the desktop preload exposes to the renderer host; undefined on the web. */
 export interface Bridge {
   /** The app runs packaged, as main's `App.packaged` says; the window's `App` reports the same. */
   readonly packaged: boolean
+  /** Actions managed by the desktop app for its local project's sandboxed views. */
+  readonly projectPlugin?: {
+    /**
+     * Publishes the active project and its available native actions.
+     *
+     * @param input - The complete snapshot of the active surface.
+     */
+    menus(input: {
+      /** The project surface, or undefined when no project is active. */
+      scope?: BridgeProjectScope
+      /** Project views that still hold native resources. */
+      views: readonly BridgeProjectPlugin[]
+      /** Contributions shown in the window's menu. */
+      items: readonly BridgeProjectMenuItem[]
+    }): void
+    /**
+     * Shows a native notification belonging to an authorized view in the focused window.
+     *
+     * @param input - Scope and notification content.
+     * @param signal - Cancels a request when the view closes.
+     * @returns Whether the desktop accepted the notification.
+     */
+    notify(
+      input: {
+        /** The requesting view. */
+        plugin: BridgeProjectPlugin
+        /** The notification title. */
+        title: string
+        /** Optional plain-text notification details. */
+        body?: string
+      },
+      signal: AbortSignal,
+    ): Promise<boolean>
+  }
   /**
    * Calls an Ipc method.
    *

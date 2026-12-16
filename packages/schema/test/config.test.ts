@@ -13,6 +13,21 @@ import { AbsolutePath } from "../src/schema.js"
 import { WebSearch } from "../src/websearch.js"
 
 describe("Config.Entry", () => {
+  test("round-trips project plugin preferences alongside existing declarations", () => {
+    const decode = Schema.decodeUnknownSync(Config.Info)
+    const enabled = { toggle: { id: "probe", enabled: true } }
+    const disabled = { toggle: { id: "probe", enabled: false, source: "@test/probe" } }
+    const input = { plugins: [{ package: "@test/probe", options: { profile: "test" } }, "-probe", disabled, enabled] }
+
+    expect(Schema.encodeSync(Config.Info)(decode(input))).toEqual(input)
+    expect(() => decode({ plugins: [{ toggle: { id: "", enabled: true } }] })).toThrow()
+    expect(() => decode({ plugins: [{ toggle: { id: "probe", enabled: "false" } }] })).toThrow()
+    expect(() => Schema.decodeUnknownSync(Config.Patch)({ plugin: { id: "", enabled: true } })).toThrow()
+    expect(() =>
+      Schema.decodeUnknownSync(Config.Patch)({ plugin: { id: "probe", enabled: true, source: "" } }),
+    ).toThrow()
+  })
+
   test("round-trips tool.use and rejects unsupported action spellings", () => {
     const input = {
       experimental: {

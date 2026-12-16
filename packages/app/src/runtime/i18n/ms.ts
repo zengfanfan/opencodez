@@ -1287,8 +1287,6 @@ export const dict = {
   "settings.plugins.unsupported": "Tidak tersedia pada sistem ini.",
   "settings.plugins.part.server": "Pelayan",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'Suis hanya mematikan UI desktop plugin. Tambah "-<id>" pada plugins dalam opencode.json global anda untuk mematikan bahagian pelayannya, atau "-" dan ID plugin TUI-nya pada plugins dalam cli.json untuk mematikan bahagian TUI-nya.',
   "settings.about.copyVersionFailed": "Gagal menyalin versi",
   "settings.about.notices.title": "Notis pihak ketiga",
   "settings.about.notices.description": "OpenCode merangkumi perisian sumber terbuka berikut.",

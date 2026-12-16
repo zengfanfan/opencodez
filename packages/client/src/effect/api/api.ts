@@ -2854,9 +2854,18 @@ export interface ConfigApi<E = never> {
 }
 
 export type ExperimentalConfigUpdateInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
   readonly shell?: string | null | undefined
   readonly models?:
     | ReadonlyArray<{ readonly providerID: string; readonly modelID: string; readonly disabled: boolean }>
+    | undefined
+  readonly plugin?:
+    | {
+        readonly id: string
+        readonly enabled: boolean
+        readonly source?: string | undefined
+        readonly projectID?: Project.ID | undefined
+      }
     | undefined
 }
 export type ExperimentalConfigUpdateOutput = void

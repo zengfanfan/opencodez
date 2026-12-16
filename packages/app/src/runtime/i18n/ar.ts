@@ -1354,8 +1354,6 @@ export const dict = {
   "settings.plugins.unsupported": "غير متاح على هذا النظام.",
   "settings.plugins.part.server": "الخادم",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'تُوقف مفاتيح التبديل واجهة سطح المكتب للملحق فقط. أضف "-<id>" إلى plugins في ملف opencode.json العام لإيقاف جزء الخادم، أو أضف "-" متبوعًا بمعرّف ملحق TUI الخاص به إلى plugins في cli.json لإيقاف جزء TUI.',
   "settings.about.copyVersionFailed": "فشل نسخ الإصدار",
   "settings.about.notices.title": "إشعارات الجهات الخارجية",
   "settings.about.notices.description": "يتضمن OpenCode البرمجيات مفتوحة المصدر التالية.",

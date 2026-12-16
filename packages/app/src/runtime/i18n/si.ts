@@ -1286,8 +1286,6 @@ export const dict = {
   "settings.plugins.unsupported": "මෙම පද්ධතියේ ලබා ගත නොහැක.",
   "settings.plugins.part.server": "සේවාදායකය",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'ස්විච මඟින් ප්ලගිනයක ඩෙස්ක්ටොප් UI පමණක් අක්‍රිය කරයි. එහි සේවාදායක කොටස අක්‍රිය කිරීමට ඔබගේ ගෝලීය opencode.json හි plugins වෙත "-<id>" එක් කරන්න, නැතහොත් එහි TUI කොටස අක්‍රිය කිරීමට cli.json හි plugins වෙත "-" සහ එහි TUI ප්ලගිනයේ ID එක එක් කරන්න.',
   "settings.about.copyVersionFailed": "අනුවාදය පිටපත් කිරීමට අසමත් විය",
   "settings.about.notices.title": "තෙවන පාර්ශ්ව දැන්වීම්",
   "settings.about.notices.description": "OpenCode හි පහත විවෘත මූලාශ්‍ර මෘදුකාංග ඇතුළත් වේ.",

@@ -20,6 +20,7 @@
     "./tui": "./src/tui/index.ts",
     "./gui": "./src/gui/index.ts",
     "./gui/main": "./src/gui/main.ts",
+    "./gui/project": "./src/gui/project.ts",
     "./gui/host": "./src/gui/host.ts",
     "./gui/builtin": "./src/gui/builtin.ts",
     "./gui/file": "./src/gui/file.ts",

@@ -1,24 +1,25 @@
 export * as Plugin from "./plugin.js"
 export { Event, GuiBundle, ID, Info, Source, State } from "@opencode/schema/plugin"
 
-import { readFile } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
 import { Plugin } from "@opencode/schema/plugin"
 import { Node } from "@opencode/util/effect/app-node"
 import { LayerNode } from "@opencode/util/effect/layer-node"
+import { FSUtil } from "@opencode/util/fs-util"
 import type { PersistentPty } from "./persistent-pty.js"
 import { Cause, Context, Effect, Exit, Latch, Layer, Logger, Queue, References, Scope, Semaphore } from "effect"
 import { Bus } from "./bus.js"
 import { PluginHost } from "./plugin/host.js"
-import { type Failure, type Generation, Service } from "./plugin/service.js"
+import { type Disabled, type Failure, type Generation, Service } from "./plugin/service.js"
 import { State } from "./state.js"
 
-export { awaitActivation, type Failure, type Generation, type Interface, Service } from "./plugin/service.js"
+export { awaitActivation, type Disabled, type Failure, type Generation, type Interface, Service } from "./plugin/service.js"
 
 const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const bus = yield* Bus.Service
+    const fs = yield* FSUtil.Service
     const scope = yield* Scope.make()
     // One slot per requested definition in activation order, including ones whose setup failed, so
     // the prefix diff below stays index-aligned and a failed revision is not retried until it changes.
@@ -39,8 +40,9 @@ const layer = Layer.effect(
     const hold = () => Effect.sync(holdUnsafe)
     const pendingFailures = yield* Queue.unbounded<PendingFailure>()
     let discovered: readonly Failure[] = []
+    let disabled: readonly Disabled[] = []
     let inventory: Plugin.Info[] = []
-    const snapshot = () => [...Array.from(active.values()).map(slotInfo), ...discovered]
+    const snapshot = () => [...Array.from(active.values()).map(slotInfo), ...discovered, ...disabled]
     // A changed `./gui-experimental` bundle alone restarts nothing; its revision is part of what changes, so the event
     // tells the app to reload it.
     const publish = State.changes(
@@ -51,12 +53,24 @@ const layer = Layer.effect(
       return inventory
     })
     const gui = Effect.fn("Plugin.gui")(function* (id: Plugin.ID) {
-      const gui = active.get(id)?.plugin.gui
+      const slot = active.get(id)
+      if (!slot?.activation || slot.error !== undefined || slot.activation.failure !== undefined) return undefined
+      const gui = slot.plugin.gui
       if (!gui) return undefined
       // A plugin that resolved a `./gui-experimental` file but cannot read it now is a server fault, not a missing
       // bundle.
-      const code = yield* Effect.promise(() => readFile(fileURLToPath(gui.file), "utf8"))
-      return { code, revision: gui.revision, options: gui.options } satisfies Plugin.GuiBundle
+      const code = yield* fs.readFileString(fileURLToPath(gui.file)).pipe(Effect.orDie)
+      const current = active.get(id)
+      // Reading a bundle yields to a stop or reload. The old reply cannot grant a
+      // desktop lease after this activation or its GUI revision has been replaced.
+      if (current?.activation !== slot.activation || current.error !== undefined ||
+          current.activation.failure !== undefined || current.plugin.gui?.revision !== gui.revision) return undefined
+      return {
+        code,
+        revision: gui.revision,
+        options: gui.options,
+        ...(gui.format ? { format: gui.format } : {}),
+      } satisfies Plugin.GuiBundle
     })
     const hostContext = yield* Effect.context<Effect.Services<ReturnType<typeof PluginHost.make>>>()
     const load = Effect.fnUntraced(function* (plugin: Generation) {
@@ -103,6 +117,7 @@ const layer = Layer.effect(
     const activate = Effect.fn("Plugin.activate")(function* (
       plugins: readonly Generation[],
       failures: readonly Failure[] = [],
+      off: readonly Disabled[] = [],
     ) {
       const definitions = plugins.map((plugin) => ({ ...plugin, id: Plugin.ID.make(plugin.id) }))
       const ids = new Set<Plugin.ID>()
@@ -118,6 +133,7 @@ const layer = Layer.effect(
             Effect.gen(function* () {
               if (closed) return
               discovered = failures
+              disabled = off
               const current = Array.from(active.values())
               const changed = definitions.findIndex((definition, index) => {
                 const entry = current[index]
@@ -309,6 +325,7 @@ function slotInfo(slot: Slot): Plugin.Info {
     state: failure === undefined ? { status: "active" } : { status: "failed", ...failure },
     // Built-in and SDK plugins are server parts; a package lists its own parts.
     features: slot.plugin.features ?? { server: true },
+    ...(slot.plugin.enablement ? { enablement: slot.plugin.enablement } : {}),
   }
 }
 
@@ -316,5 +333,5 @@ export const node: LayerNode.Provider<Service, PersistentPty.UnavailableError, t
   Node.makeLocationNode({
     service: Service,
     layer,
-    deps: [PluginHost.requirements],
+    deps: [PluginHost.requirements, FSUtil.node],
   })

@@ -1,8 +1,9 @@
 export * as ConfigDraft from "./draft.js"
 
 import path from "path"
-import { applyEdits, findNodeAtLocation, getNodeValue, modify, parseTree } from "jsonc-parser"
+import { applyEdits, findNodeAtLocation, getNodeValue, modify, parseTree, type ParseError } from "jsonc-parser"
 import type { Document, Entry, Patch } from "@opencode/schema/config"
+import { sameDirectory } from "@opencode/util/path"
 import { ConfigDiscovery } from "./discovery.js"
 
 /** A local value the writer has not confirmed on disk yet. */
@@ -13,6 +14,7 @@ export interface Pending {
   /** Compared when a write settles so a superseded value never clears its successor. */
   readonly generation: number
   readonly status: "writing" | "failed"
+  readonly pluginsChanged?: true
 }
 
 /** What reading one config file produced, kept so a load can hand every reader one consistent snapshot. */
@@ -39,19 +41,20 @@ export function target(input: {
   readonly present: ReadonlySet<string>
   readonly pending: ReadonlyMap<string, unknown>
   readonly directory: string
+  readonly project?: string
 }) {
   const known = new Set([...input.present, ...input.pending.keys()])
+  const directories = input.project ? [input.project, path.join(input.project, ".opencode")] : [input.directory]
   return (
-    ConfigDiscovery.names
-      .map((name) => path.join(input.directory, name))
-      .filter((file) => known.has(file))
-      .at(-1) ?? path.join(input.directory, "opencode.jsonc")
+    directories
+      .flatMap((directory) => ConfigDiscovery.names.map((name) => path.join(directory, name)))
+      .findLast((file) => known.has(file)) ?? path.join(directories[directories.length - 1]!, "opencode.jsonc")
   )
 }
 
 /** Whether this path is one of the global config files, in either spelling. */
 export function isGlobalFile(file: string, directory: string) {
-  return path.dirname(file) === directory && ConfigDiscovery.names.includes(path.basename(file))
+  return sameDirectory(path.dirname(file), directory) && ConfigDiscovery.names.includes(path.basename(file))
 }
 
 /**
@@ -59,6 +62,7 @@ export function isGlobalFile(file: string, directory: string) {
  * take the same edits because they only differ inside values the patch addresses by path.
  */
 export function patch(text: string, input: Patch) {
+  if (input.plugin?.projectID !== undefined) return patchPlugin(text, input.plugin)
   let result =
     input.shell === undefined ? text : applyEdits(text, modify(text, ["shell"], input.shell ?? undefined, format))
   for (const model of input.models ?? []) {
@@ -73,7 +77,56 @@ export function patch(text: string, input: Patch) {
     // present to hold a disabled model. Prune the empty containers it leaves.
     result = pruneEmpty(result, location)
   }
-  return result
+  return input.plugin ? patchPlugin(result, input.plugin) : result
+}
+
+function patchPlugin(text: string, input: NonNullable<Patch["plugin"]>) {
+  const errors: ParseError[] = []
+  const root = parseTree(text, errors, { allowTrailingComma: true })
+  if (!root || errors.length > 0) throw new Error("Invalid configuration document")
+  const node = findNodeAtLocation(root, ["plugins"])
+  if (node && node.type !== "array") throw new Error("The plugins field must be an array")
+  const plugins: readonly unknown[] = node ? getNodeValue(node) : []
+  const entry = `-${input.id}`
+  // Convert earlier private switch records together so the official client can read the entire array.
+  const switches = new Map<string, boolean>()
+  const declarations = plugins.filter((plugin) => {
+    if (!plugin || typeof plugin !== "object" || !("toggle" in plugin)) return true
+    const value = plugin.toggle
+    if (!value || typeof value !== "object" || !("id" in value) || !("enabled" in value)) return true
+    if (typeof value.id !== "string" || typeof value.enabled !== "boolean") return true
+    switches.set(value.id, value.enabled)
+    return false
+  })
+  if (switches.size) {
+    switches.set(input.id, input.enabled)
+    const retained = declarations.filter(
+      (item) => typeof item !== "string" || !item.startsWith("-") || !switches.has(item.slice(1)),
+    )
+    for (const [id, enabled] of switches) if (!enabled) retained.push(`-${id}`)
+    return applyEdits(text, modify(text, ["plugins"], retained, format))
+  }
+  if (!input.enabled) {
+    if (plugins.includes(entry)) return text
+    return applyEdits(
+      text,
+      node
+        ? modify(text, ["plugins", plugins.length], entry, { ...format, isArrayInsertion: true })
+        : modify(text, ["plugins"], [entry], format),
+    )
+  }
+  // A single rewrite handles duplicate entries and a last item in a one-line JSONC array.
+  return plugins.includes(entry)
+    ? applyEdits(
+        text,
+        modify(
+          text,
+          ["plugins"],
+          plugins.filter((plugin) => plugin !== entry),
+          format,
+        ),
+      )
+    : text
 }
 
 /**
@@ -87,8 +140,39 @@ export function merge(input: {
   readonly pending: ReadonlyMap<string, Pending>
   readonly unreadable: ReadonlySet<string>
   readonly directory: string
+  readonly project?: string
 }): Entry[] {
-  const marker = input.entries.findIndex((entry) => entry.type === "directory" && entry.path === input.directory)
+  const global = mergeDirectory(input)
+  if (!input.project || sameDirectory(input.project, input.directory)) return global
+  const directory = path.join(input.project, ".opencode")
+  const project = mergeDirectory({ ...input, entries: global, directory })
+  // Root opencode.json[c] sit in the direct-file segment, separate from its .opencode directory.
+  const files = [...input.pending.keys(), ...input.unreadable].filter((file) => isGlobalFile(file, input.project!))
+  for (const file of new Set(files)) {
+    const updated =
+      input.pending.get(file)?.document ??
+      input.previous.find((entry) => entry.type === "document" && entry.path === file)
+    if (!updated) continue
+    const existing = project.findIndex((entry) => entry.type === "document" && entry.path === file)
+    if (existing !== -1) project[existing] = updated
+    else {
+      const marker = project.findIndex((entry) => entry.type === "directory" && sameDirectory(entry.path, directory))
+      if (marker !== -1) project.splice(marker, 0, updated)
+    }
+  }
+  return project
+}
+
+function mergeDirectory(input: {
+  readonly entries: readonly Entry[]
+  readonly previous: readonly Entry[]
+  readonly pending: ReadonlyMap<string, Pending>
+  readonly unreadable: ReadonlySet<string>
+  readonly directory: string
+}): Entry[] {
+  const marker = input.entries.findIndex(
+    (entry) => entry.type === "directory" && sameDirectory(entry.path, input.directory),
+  )
   if (marker === -1) return [...input.entries]
   const global = (entry: Entry): entry is Document =>
     entry.type === "document" && entry.path !== undefined && isGlobalFile(entry.path, input.directory)

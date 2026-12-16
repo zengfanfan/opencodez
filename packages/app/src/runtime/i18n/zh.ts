@@ -650,6 +650,7 @@ export const dict = {
   "project.settings.extensions.tab.lsps": "LSP",
   "project.settings.extensions.added": "已添加到此项目",
   "project.settings.extensions.shared": "与所有项目共享",
+  "project.settings.extensions.plugins.globalDisabled": "此插件已在全局设置中禁用。项目设置仍可修改，待全局重新启用后生效。",
   "project.settings.extensions.lsp.description": "根据文件类型自动检测",
   "settings.general.section.general": "常规",
   "common.viewAll": "查看全部",
@@ -1344,8 +1345,6 @@ export const dict = {
   "settings.plugins.unsupported": "此系统不可用。",
   "settings.plugins.part.server": "服务器",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    '开关只会关闭插件的桌面界面部分。要关闭其服务器部分，请在全局 opencode.json 的 plugins 中添加 "-<id>"；要关闭其 TUI 部分，请在 cli.json 的 plugins 中添加 "-" 加其 TUI 插件 ID。',
   "settings.about.copyVersionFailed": "复制版本号失败",
   "settings.about.notices.title": "第三方声明",
   "settings.about.notices.description": "OpenCode 包含以下开源软件。",

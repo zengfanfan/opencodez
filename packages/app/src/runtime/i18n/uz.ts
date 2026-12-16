@@ -1297,8 +1297,6 @@ export const dict = {
   "settings.plugins.unsupported": "Bu tizimda mavjud emas.",
   "settings.plugins.part.server": "Server",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'Kalitlar faqat plaginning desktop interfeysini o‘chiradi. Server qismini o‘chirish uchun global opencode.json dagi plugins ga "-<id>" qo‘shing, TUI qismini o‘chirish uchun esa cli.json dagi plugins ga "-" va uning TUI plagini ID’sini qo‘shing.',
   "settings.about.copyVersionFailed": "Versiyani nusxalab bo‘lmadi",
   "settings.about.notices.title": "Uchinchi tomon bildirishnomalari",
   "settings.about.notices.description": "OpenCode quyidagi ochiq manbali dasturlarni o‘z ichiga oladi.",

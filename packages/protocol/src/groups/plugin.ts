@@ -16,7 +16,7 @@ export const PluginGroup = HttpApiGroup.make("server.plugin")
         OpenApi.annotations({
           identifier: "plugin.list",
           summary: "List plugins",
-          description: "Retrieve enabled server plugins and their current status.",
+          description: "Retrieve server plugins and their current status, including plugins turned off.",
         }),
       ),
   )
@@ -35,7 +35,7 @@ export const PluginGroup = HttpApiGroup.make("server.plugin")
           identifier: "plugin.gui",
           summary: "Read plugin GUI bundle",
           description:
-            "Read an active plugin's prebuilt CommonJS `./gui-experimental` bundle. Desktop app windows run its default export; the desktop app's main process runs its `main` export. Fails with not found when no active plugin has the id or the plugin exports no `./gui-experimental`.",
+            "Read an active plugin's desktop bundle for the requested location. The format identifies a sandboxed project view. Fails with not found when no active plugin with the given id supplies a bundle.",
         }),
       ),
   )

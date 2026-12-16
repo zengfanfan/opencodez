@@ -1286,8 +1286,6 @@ export const dict = {
   "settings.plugins.unsupported": "এই সিস্টেমে উপলব্ধ নয়।",
   "settings.plugins.part.server": "সার্ভার",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'সুইচগুলো শুধুমাত্র একটি প্লাগইনের ডেস্কটপ UI বন্ধ করে। এর সার্ভার অংশ বন্ধ করতে আপনার গ্লোবাল opencode.json-এর plugins-এ "-<id>" যোগ করুন, অথবা এর TUI অংশ বন্ধ করতে cli.json-এর plugins-এ "-" এবং এর TUI প্লাগইনের ID যোগ করুন।',
   "settings.about.copyVersionFailed": "সংস্করণ কপি করা যায়নি",
   "settings.about.notices.title": "তৃতীয়-পক্ষের বিজ্ঞপ্তি",
   "settings.about.notices.description": "OpenCode-এ নিম্নলিখিত ওপেন সোর্স সফটওয়্যার অন্তর্ভুক্ত রয়েছে।",

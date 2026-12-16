@@ -1297,8 +1297,6 @@ export const dict = {
   "settings.plugins.unsupported": "Не е наличен на тази система.",
   "settings.plugins.part.server": "Сървър",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'Превключвателите изключват само десктоп интерфейса на плъгина. Добавете "-<id>" в plugins в глобалния opencode.json, за да изключите сървърната му част, или "-" и ID на TUI плъгина му в plugins в cli.json, за да изключите TUI частта му.',
   "settings.about.copyVersionFailed": "Версията не можа да бъде копирана",
   "settings.about.notices.title": "Известия за трети страни",
   "settings.about.notices.description": "OpenCode включва следния софтуер с отворен код.",

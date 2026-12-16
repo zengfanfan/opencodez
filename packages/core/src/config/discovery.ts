@@ -5,6 +5,7 @@ import path from "path"
 import { Effect } from "effect"
 import { FSUtil } from "@opencode/util/fs-util"
 import { Global } from "@opencode/util/global"
+import { sameDirectory } from "@opencode/util/path"
 import { Location } from "../location.js"
 import { AbsolutePath } from "../schema.js"
 import type { Options } from "../config.js"
@@ -75,13 +76,18 @@ export const discover = Effect.fn("ConfigDiscovery.discover")(function* (options
     { concurrency: "unbounded" },
   )
   const current = yield* fs.resolve(location.directory)
+  const projectRoot = yield* fs.resolve(location.project.canonical)
   const directories =
     globalRoots.slice(0, configDirectories.length).includes(current) || options?.project === false
       ? []
       : yield* fs.up({ targets: ["."], start: location.directory }).pipe(Effect.orDie)
   const candidates = [".claude", ".agents", ".opencode", ...names.toReversed()]
   const discovered = yield* Effect.forEach(
-    directories,
+    // A linked checkout can be outside the canonical checkout's ancestry. Give the
+    // canonical configuration lower priority than every location-specific override.
+    directories.length && !directories.some((directory) => sameDirectory(directory, projectRoot))
+      ? [...directories, projectRoot]
+      : directories,
     (directory) =>
       Effect.gen(function* () {
         // Resolve the parent too: missing children must honor symlinked global roots.
@@ -119,10 +125,13 @@ export const discover = Effect.fn("ConfigDiscovery.discover")(function* (options
     { concurrency: "unbounded" },
   )
   // Global sources must not re-enter through the project walk.
-  const visibleEntries = discovered.filter((entry) =>
-    globalEnabled
-      ? !globalRoots.includes(entry.resolved) && !globalFiles.includes(entry.resolved)
-      : !globalRoots.some((root) => entry.resolved === root || entry.resolved.startsWith(root + path.sep)),
+  const visibleEntries = discovered.filter(
+    (entry, index) =>
+      discovered.findIndex((candidate) => sameDirectory(entry.resolved, candidate.resolved)) === index &&
+      (globalEnabled
+        ? !globalRoots.some((root) => sameDirectory(root, entry.resolved)) &&
+          !globalFiles.some((file) => sameDirectory(file, entry.resolved))
+        : !globalRoots.some((root) => FSUtil.contains(root, entry.resolved))),
   )
   const visible = visibleEntries.map((entry) => entry.item)
 

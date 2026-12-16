@@ -1266,8 +1266,6 @@ export const dict = {
   "settings.plugins.unsupported": "ບໍ່ມີໃຫ້ໃຊ້ໃນລະບົບນີ້.",
   "settings.plugins.part.server": "ເຊີບເວີ",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'ສະວິດຈະປິດສະເພາະ UI ເດສທັອບຂອງປລັກອິນເທົ່ານັ້ນ. ເພີ່ມ "-<id>" ໃສ່ plugins ໃນ opencode.json ສ່ວນກາງຂອງທ່ານເພື່ອປິດສ່ວນເຊີບເວີ, ຫຼືເພີ່ມ "-" ພ້ອມ ID ຂອງປລັກອິນ TUI ໃສ່ plugins ໃນ cli.json ເພື່ອປິດສ່ວນ TUI.',
   "settings.about.copyVersionFailed": "ສຳເນົາລຸ້ນບໍ່ສຳເລັດ",
   "settings.about.notices.title": "ແຈ້ງການຂອງບຸກຄົນທີສາມ",
   "settings.about.notices.description": "OpenCode ປະກອບມີຊອບແວໂອເພນຊອດຕໍ່ໄປນີ້.",

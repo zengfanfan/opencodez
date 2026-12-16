@@ -1273,8 +1273,6 @@ export const dict = {
   "settings.plugins.unsupported": "មិនអាចប្រើបាននៅលើប្រព័ន្ធនេះទេ។",
   "settings.plugins.part.server": "ម៉ាស៊ីនមេ",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'កុងតាក់បិទតែ UI ផ្ទៃតុរបស់កម្មវិធីជំនួយប៉ុណ្ណោះ។ បន្ថែម "-<id>" ទៅ plugins ក្នុង opencode.json សកលរបស់អ្នក ដើម្បីបិទផ្នែកម៉ាស៊ីនមេរបស់វា ឬបន្ថែម "-" និង ID កម្មវិធីជំនួយ TUI របស់វាទៅ plugins ក្នុង cli.json ដើម្បីបិទផ្នែក TUI របស់វា។',
   "settings.about.copyVersionFailed": "បរាជ័យក្នុងការចម្លងកំណែ",
   "settings.about.notices.title": "សេចក្តីជូនដំណឹងភាគីទីបី",
   "settings.about.notices.description": "OpenCode រួមបញ្ចូលកម្មវិធីប្រភពបើកចំហដូចខាងក្រោម។",

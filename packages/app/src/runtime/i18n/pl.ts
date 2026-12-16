@@ -1340,8 +1340,6 @@ export const dict = {
   "settings.plugins.unsupported": "Niedostępna w tym systemie.",
   "settings.plugins.part.server": "Serwer",
   "settings.plugins.part.tui": "TUI",
-  "settings.plugins.parts.note":
-    'Przełączniki wyłączają tylko interfejs desktopowy wtyczki. Dodaj "-<id>" do plugins w globalnym opencode.json, aby wyłączyć jej część serwerową, lub "-" i ID jej wtyczki TUI do plugins w cli.json, aby wyłączyć część TUI.',
   "settings.about.copyVersionFailed": "Nie udało się skopiować wersji",
   "settings.about.notices.title": "Informacje o oprogramowaniu firm trzecich",
   "settings.about.notices.description": "OpenCode zawiera następujące oprogramowanie open source.",

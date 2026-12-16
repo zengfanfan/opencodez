@@ -27,6 +27,7 @@ import { PluginLinks } from "@/runtime/plugin/render"
 import { createPanelSidebar, createRegion, MobilePanel } from "@/runtime/plugin/panels"
 import { createMobileViews, MobileViewTabs } from "@/runtime/plugin/mobile"
 import { usePluginAttachment } from "@/runtime/plugin/host-apis"
+import { ProjectPluginRegion } from "@/runtime/plugin/project-plugins"
 import { createMountedSession } from "@/runtime/plugin/mounted-session"
 import { useUsageExceededDialogs } from "./usage-exceeded-dialogs"
 import { SessionErrorFallback } from "./route-error"
@@ -49,6 +50,7 @@ import { usePlatform } from "@/runtime/platform/platform"
 import { useServer } from "@/runtime/server/current"
 import { reviewGlyphFill, SessionReviewToggle } from "./header/session-header-actions"
 import { createTimelineCache } from "./timeline/cache"
+import { findSessionTab, useTabs } from "@/shell/tabs/tabs"
 import { createPanelMotion, holdLandingWidth, panelOpacity, setPanelResizing } from "@/shell/panel-motion"
 
 export function SessionScreenView(props: { session: SessionModel }) {
@@ -81,6 +83,14 @@ function SessionScreenContent(props: {
   const attachment = usePluginAttachment()
   const settings = useSettings()
   const server = useServer()
+  const tabs = useTabs()
+
+  const tab = () => {
+    const id = session.identity.sessionID()
+
+    return id ? findSessionTab(tabs.store, server.key, id) : undefined
+  }
+
   const isDesktop = session.isDesktop
   const bottomMobileTabs = () => settings.general.mobileTitlebarPosition() === "bottom"
   const sidebar = createPanelSidebar()
@@ -481,7 +491,9 @@ function SessionScreenContent(props: {
           >
             <Show when={!!session.identity.params.id}>
               <SessionPanelFrame raised>
-                <ErrorBoundary fallback={sessionErrorFallback}>{sessionPanelContent()}</ErrorBoundary>
+                <ProjectPluginRegion tab={tab()}>
+                  <ErrorBoundary fallback={sessionErrorFallback}>{sessionPanelContent()}</ErrorBoundary>
+                </ProjectPluginRegion>
               </SessionPanelFrame>
             </Show>
             <Show when={windowDragEnabled(platform)}>

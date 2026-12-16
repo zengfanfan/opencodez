@@ -2,6 +2,7 @@ import { Config } from "@opencode/schema/config"
 import { ConfigShell } from "@opencode/schema/config/shell"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
+import { InvalidRequestError } from "../errors.js"
 import { LocationQuery, locationQueryOpenApi } from "./location.js"
 
 export const ConfigGroup = HttpApiGroup.make("server.config")
@@ -33,14 +34,18 @@ export const ConfigGroup = HttpApiGroup.make("server.config")
   )
   .add(
     HttpApiEndpoint.patch("config.update", "/api/experimental/config", {
+      query: LocationQuery,
       payload: Config.Patch,
       success: HttpApiSchema.NoContent,
-    }).annotateMerge(
-      OpenApi.annotations({
-        identifier: "experimental.config.update",
-        summary: "Update global configuration",
-        description: "Patch supported fields in the highest-precedence global configuration document.",
-      }),
-    ),
+      error: InvalidRequestError,
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.config.update",
+          summary: "Update configuration",
+          description: "Patch global settings or the selected project's plugin switch.",
+        }),
+      ),
   )
   .annotateMerge(OpenApi.annotations({ title: "config", description: "Location-scoped configuration routes." }))

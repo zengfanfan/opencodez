@@ -49,6 +49,10 @@ export const pluginHandlers = PluginRpcs.toLayer(
       PluginEnable: ({ id }) => manage((host) => host.enable(id)),
       PluginDisable: ({ id }) => manage((host) => host.disable(id)),
       PluginReload: ({ id }) => manage((host) => host.reload(id)),
+      ProjectPluginMenus: (input, context) =>
+        Effect.promise(() => plugins.host().then((host) => host.projectMenus(caller(context), input))),
+      ProjectPluginNotify: (input, context) =>
+        Effect.promise((signal) => plugins.host().then((host) => host.projectNotify(caller(context), input, signal))),
     })
   }),
 )

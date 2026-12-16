@@ -95,6 +95,24 @@ export const PluginMenubarItem = Schema.Struct({
 
 export type PluginMenubarItem = typeof PluginMenubarItem.Type
 
+const ProjectScope = Schema.Struct({
+  directory: text(32_768),
+  projectID: id,
+  lease: id,
+})
+
+const ProjectPlugin = Schema.Struct({
+  ...ProjectScope.fields,
+  id,
+  revision: id,
+})
+
+const ProjectMenuItem = Schema.Struct({
+  command: id,
+  label: id,
+  plugin: ProjectPlugin,
+})
+
 export const PluginRpcs = RpcGroup.make(
   Rpc.make("PluginCall", {
     payload: { ipc: id, method: id, input: Schema.optionalKey(PluginPayload) },
@@ -116,4 +134,15 @@ export const PluginRpcs = RpcGroup.make(
   Rpc.make("PluginEnable", { payload: { id }, error: PluginFailure }),
   Rpc.make("PluginDisable", { payload: { id }, error: PluginFailure }),
   Rpc.make("PluginReload", { payload: { id }, error: PluginFailure }),
+  Rpc.make("ProjectPluginMenus", {
+    payload: {
+      scope: Schema.optionalKey(ProjectScope),
+      views: Schema.Array(ProjectPlugin).check(Schema.isMaxLength(64)),
+      items: Schema.Array(ProjectMenuItem).check(Schema.isMaxLength(64)),
+    },
+  }),
+  Rpc.make("ProjectPluginNotify", {
+    payload: { plugin: ProjectPlugin, title: id, body: Schema.optionalKey(text(1024)) },
+    success: Schema.Boolean,
+  }),
 )

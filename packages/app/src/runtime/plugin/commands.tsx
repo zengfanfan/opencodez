@@ -4,11 +4,13 @@ import { useCommand, type CommandSource } from "@/shell/commands/command"
 import { useSettings } from "@/settings/model"
 import { migrateKeybinds } from "@/settings/keybinds/migration"
 import { usePluginHost, type Item } from "./host"
+import { useProjectSurfaces } from "./project-surfaces"
 
 /** Publishes plugin commands as `${plugin}.${id}` in the host command registry. */
 export function PluginCommands() {
   const host = usePluginHost()
   const command = useCommand()
+  const projects = useProjectSurfaces()
   migrateKeybinds(useSettings())
   // Plugins activate in whatever order their entries load; list them in definition order, then registration order.
   const rank = createMemo(() => new Map(host.definitions().map((definition, index) => [definition.id, index])))
@@ -37,6 +39,14 @@ export function PluginCommands() {
         when: item.value.scope ? scopedTo(item.value.scope) : undefined,
         onSelect: (_source?: CommandSource, input?: string) => item.value.run(input),
       })),
+  )
+  command.register("project-plugins", () =>
+    (projects?.commands() ?? []).map((entry) => ({
+      id: entry.command,
+      plugin: entry.plugin.id,
+      title: entry.label,
+      onSelect: entry.run,
+    })),
   )
 
   return null

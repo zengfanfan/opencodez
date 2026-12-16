@@ -5,6 +5,20 @@ import path from "node:path"
 import { describe, it } from "node:test"
 import { pathToFileURL } from "node:url"
 import { Host } from "../src/host.js"
+import { shipsPluginGui } from "../src/gui/host.js"
+
+it("loads existing desktop bundles only while active and keeps project views out of main", () => {
+  const plugin = {
+    id: "existing",
+    source: { type: "package", target: "existing" },
+    features: { gui: true },
+    state: { status: "active" },
+  } as const
+
+  assert.equal(shipsPluginGui(plugin), true)
+  assert.equal(shipsPluginGui({ ...plugin, state: { status: "disabled" } }), false)
+  assert.equal(shipsPluginGui({ ...plugin, features: { gui: true, projectGui: true } }), false)
+})
 
 // Every entrypoint throws if evaluated: resolution must never execute plugins.
 const source = 'throw new Error("Plugin code must not run during resolution")'
@@ -243,6 +257,24 @@ describe("Host.resolve", () => {
     )
     assert.equal(Host.resolve(local.target).gui, undefined)
     assert.equal(Host.resolve(published.target).gui, undefined)
+  })
+
+  it("resolves a published project view only from a package with a supported static identity", async () => {
+    for (const version of [1, 2]) {
+      await using plugin = await fixture(
+        {
+          "package.json": JSON.stringify({
+            name,
+            exports: { "./gui-project": "./dist/project.js" },
+            opencode: { projectPlugin: { version, id: "scoped-fixture" } },
+          }),
+          "dist/project.js": source,
+        },
+        true,
+      )
+      assert.equal(Host.resolve(plugin.target).projectGui, version === 1 ? plugin.url("dist/project.js") : undefined)
+      assert.equal(Host.projectPlugin(plugin.target.directory)?.id, version === 1 ? "scoped-fixture" : undefined)
+    }
   })
 
   it("does not return an exported entrypoint whose file is missing", async () => {
