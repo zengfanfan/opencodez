@@ -127,7 +127,7 @@ function fakeApis(storage: (plugin: string) => Storage): HostApiFactories {
     servers: () => servers,
     workspaces: () => workspaces,
     desktop: () => undefined,
-    sessions: () => ({ list: () => [], current: () => undefined, reveal: async () => false }),
+    sessions: () => ({ list: () => [], current: () => undefined }),
     screen: () => ({ current: () => undefined }),
     layout: () => layout,
     storage,
@@ -378,7 +378,6 @@ function standIn(overrides: Partial<Interface>): Interface {
     current: () => undefined,
     tabs: { list: () => [], open() {}, focus() {}, move() {}, close() {} },
     screen: () => undefined,
-    reveal: async () => false,
     scope: () => ServerScope.local,
     scoped: () => undefined,
     layout: {
