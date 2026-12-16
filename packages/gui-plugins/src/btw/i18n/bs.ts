@@ -1,0 +1,15 @@
+export default {
+  "command.title": "Postavi pitanje sa strane",
+  "command.description": "Dobij odgovor bez dodavanja u razgovor",
+  "tab.title": "Sporedni razgovor",
+  "question.required": "Dodaj pitanje nakon /btw",
+  "follow.placeholder": "Postavi dodatno pitanje",
+  "follow.send": "Pošalji",
+  "menu.new": "Sporedni razgovor",
+  "actions.open": "Otvori sporedni razgovor",
+  error: "Nije bilo moguće odgovoriti na to pitanje",
+  "error.empty": "Model je odgovorio bez teksta.",
+  "error.timeout": "Model je predugo odgovarao.",
+  retry: "Pokušaj ponovo",
+  copy: "Kopiraj odgovor",
+}

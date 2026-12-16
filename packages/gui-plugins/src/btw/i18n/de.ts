@@ -1,0 +1,15 @@
+export default {
+  "command.title": "Nebenfrage stellen",
+  "command.description": "Erhalte eine Antwort, ohne den Chatverlauf zu ergänzen",
+  "tab.title": "Nebenchat",
+  "question.required": "Gib nach /btw eine Frage ein",
+  "follow.placeholder": "Rückfrage stellen",
+  "follow.send": "Senden",
+  "menu.new": "Nebenchat",
+  "actions.open": "Nebenchat öffnen",
+  error: "Die Frage konnte nicht beantwortet werden",
+  "error.empty": "Das Modell hat ohne Text geantwortet.",
+  "error.timeout": "Das Modell hat zu lange für die Antwort gebraucht.",
+  retry: "Erneut versuchen",
+  copy: "Antwort kopieren",
+}

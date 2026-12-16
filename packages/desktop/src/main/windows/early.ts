@@ -17,6 +17,7 @@ import {
 } from "./early-machine"
 import { cancelRendererAssetsServed, registerRendererProtocol } from "./protocol"
 import { persistedWindowIDs } from "./registry"
+import { createEarlyRecoveryBuffer, watchRendererFailures, type RendererFailure } from "./recovery-events"
 import { loadWindow } from "./scheme"
 import { allowRendererPermissions, wireNavigationPolicy, wireRendererHeaders } from "./security"
 import {
@@ -32,6 +33,7 @@ export type EarlyWindow = {
   readonly win: BrowserWindow
   readonly state: WindowState
   readonly shownAt: number
+  readonly takeRecoveryFailure: () => RendererFailure | undefined
 }
 
 const current = { state: initialEarlyWindowState<EarlyWindow>() }
@@ -115,7 +117,24 @@ export function createEarlyWindow() {
 
   if (deferReveal) win.show()
 
-  const entry: EarlyWindow = { id, win, state, shownAt: Date.now() }
+  // A load failure can arrive before the full desktop bundle owns the first window.
+  const contents = win.webContents
+  const recovery = createEarlyRecoveryBuffer()
+  const stopWatching = watchRendererFailures(contents, recovery.record)
+  contents.on("did-finish-load", recovery.loaded)
+
+  const entry: EarlyWindow = {
+    id,
+    win,
+    state,
+    shownAt: Date.now(),
+    takeRecoveryFailure: () => {
+      stopWatching()
+      contents.off("did-finish-load", recovery.loaded)
+
+      return recovery.take()
+    },
+  }
 
   dispatch({ type: "early.created", id, entry })
   wireWindowsClose(win)

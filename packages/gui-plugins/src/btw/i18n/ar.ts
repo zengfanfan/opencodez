@@ -1,0 +1,15 @@
+export default {
+  "command.title": "اطرح سؤالًا جانبيًا",
+  "command.description": "احصل على إجابة من دون إضافتها إلى المحادثة",
+  "tab.title": "محادثة جانبية",
+  "question.required": "أضف سؤالًا بعد /btw",
+  "follow.placeholder": "اطرح سؤال متابعة",
+  "follow.send": "إرسال",
+  "menu.new": "محادثة جانبية",
+  "actions.open": "افتح محادثة جانبية",
+  error: "تعذّرت الإجابة عن السؤال",
+  "error.empty": "ردّ النموذج من دون أي نص.",
+  "error.timeout": "استغرق النموذج وقتًا طويلًا للرد.",
+  retry: "إعادة المحاولة",
+  copy: "نسخ الإجابة",
+}

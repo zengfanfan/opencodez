@@ -389,4 +389,8 @@ export const dict = {
   "ui.question.singleHint": "एक उत्तर चुनें",
   "ui.question.classic.multiHint": "लागू होने वाले सभी उत्तर चुनें",
   "ui.question.custom.answerPlaceholder": "अपना उत्तर लिखें…",
+  "ui.promptInput.agentMode": "{{current}} मोड। {{next}} मोड पर जाएँ",
+  "ui.message.jumpToPrompt": "प्रॉम्प्ट पर जाएँ",
+  "ui.message.agentDetails": "एजेंट का विवरण",
+  "ui.message.createSession": "नया सेशन",
 }

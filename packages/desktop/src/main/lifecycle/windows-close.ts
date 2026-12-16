@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, Menu, nativeImage, Tray } from "electron"
 import { fileURLToPath } from "node:url"
 import path from "node:path"
-import { nativeT, onNativeTranslations } from "../native/translations"
+import { nativeLocale, nativeT, onNativeTranslations } from "../native/translations"
 import { formatDesktopCloseClients } from "@opencode/app/i18n/desktop-native"
 import { setDesktopServiceClosing, stopDesktopService } from "../service/close-control"
 import { initialCloseState, transitionClose, type Choice, type Command, type Event } from "./close-machine"
@@ -272,7 +272,7 @@ async function ask(command: Extract<Command, { type: "ask" }>): Promise<Choice> 
 
   const detail =
     command.result.status === "busy"
-      ? formatDesktopCloseClients(command.result.clients, nativeT)
+      ? formatDesktopCloseClients(command.result.clients, nativeLocale(), nativeT)
       : nativeT("desktop.close.unknown")
 
   const parent = command.parent === undefined ? focusedWindow() : windows.get(command.parent)

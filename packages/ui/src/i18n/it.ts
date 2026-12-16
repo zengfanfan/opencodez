@@ -422,4 +422,8 @@ export const dict = {
   "ui.tool.execute.calls.many": "{{count}} chiamate",
   "ui.tool.execute.lines.many": "{{count}} righe",
   "ui.sources.count.many": "{{count}} fonti",
+  "ui.promptInput.agentMode": "Modalità {{current}}. Passa a {{next}}",
+  "ui.message.jumpToPrompt": "Vai al prompt",
+  "ui.message.agentDetails": "Dettagli dell’agente",
+  "ui.message.createSession": "Nuova sessione",
 }

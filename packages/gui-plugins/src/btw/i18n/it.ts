@@ -1,0 +1,15 @@
+export default {
+  "command.title": "Fai una domanda a parte",
+  "command.description": "Ottieni una risposta senza aggiungere nulla alla conversazione",
+  "tab.title": "Chat laterale",
+  "question.required": "Aggiungi una domanda dopo /btw",
+  "follow.placeholder": "Fai un’altra domanda",
+  "follow.send": "Invia",
+  "menu.new": "Chat laterale",
+  "actions.open": "Apri chat laterale",
+  error: "Impossibile rispondere alla domanda",
+  "error.empty": "Il modello ha risposto senza testo.",
+  "error.timeout": "Il modello ha impiegato troppo tempo a rispondere.",
+  retry: "Riprova",
+  copy: "Copia risposta",
+}

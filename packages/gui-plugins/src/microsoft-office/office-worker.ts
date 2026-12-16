@@ -13,9 +13,6 @@ import { createWorkerClient, movableBuffer, type Methods } from "./worker-rpc"
 /** The window's end of a viewer's worker. */
 export type WorkerClient<M extends Methods> = ReturnType<typeof createWorkerClient<M>>
 
-/** What a viewer's open returns: what it shows the file with, and the facts the toolbar shows when it knows them. */
-export type OfficeOpened<T> = { readonly value: T; readonly details?: readonly string[] }
-
 /** One attempt's worker, until it closes. */
 type Run = {
   readonly controller: AbortController
@@ -36,8 +33,7 @@ export function createOfficeWorker<M extends Methods, T>(options: {
     client: WorkerClient<M>,
     buffer: ArrayBuffer,
     signal: AbortSignal,
-  ) => Promise<OfficeOpened<T> | undefined>
-  readonly onDetails: (details: readonly string[]) => void
+  ) => Promise<T | undefined>
   readonly onError: () => void
 }) {
   const [workerState, setWorkerState] = createSignal<WorkerState<T>>({ status: "idle" })
@@ -71,8 +67,6 @@ export function createOfficeWorker<M extends Methods, T>(options: {
 
     if (effect.type === "close-worker") return close(effect.attempt)
 
-    if (effect.type === "report-details") return options.onDetails(effect.details)
-
     options.onError()
   }
 
@@ -89,12 +83,8 @@ export function createOfficeWorker<M extends Methods, T>(options: {
 
     // The view owns its bytes, so they move to the worker rather than being copied.
     void options.open(client, movableBuffer(bytes), controller.signal).then(
-      (opened) =>
-        dispatch(
-          opened
-            ? { type: "open.succeeded", attempt, value: opened.value, details: opened.details }
-            : { type: "open.failed", attempt },
-        ),
+      (value) =>
+        dispatch(value !== undefined ? { type: "open.succeeded", attempt, value } : { type: "open.failed", attempt }),
       () => dispatch({ type: "open.failed", attempt }),
     )
   }

@@ -1,0 +1,15 @@
+export default {
+  "command.title": "وکھرا سوال پچھو",
+  "command.description": "گل بات وچ کجھ شامل کیتے بغیر جواب لوو",
+  "tab.title": "وکھری گل بات",
+  "question.required": "/btw توں بعد سوال لکھو",
+  "follow.placeholder": "ہور سوال پچھو",
+  "follow.send": "بھیجو",
+  "menu.new": "وکھری گل بات",
+  "actions.open": "وکھری گل بات کھولو",
+  error: "ایس سوال دا جواب نہیں دتا جا سکیا",
+  "error.empty": "ماڈل نے لکھت توں بغیر جواب دتا۔",
+  "error.timeout": "ماڈل نے جواب دین وچ بہت دیر لائی۔",
+  retry: "فیر کوشش کرو",
+  copy: "جواب نقل کرو",
+}

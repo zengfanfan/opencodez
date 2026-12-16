@@ -384,4 +384,8 @@ export const dict = {
   "ui.question.singleHint": "Изберете еден одговор",
   "ui.question.classic.multiHint": "Изберете ги сите одговори што важат",
   "ui.question.custom.answerPlaceholder": "Напишете свој одговор…",
+  "ui.promptInput.agentMode": "Режим: {{current}}. Префрли на {{next}}",
+  "ui.message.jumpToPrompt": "Оди на барањето",
+  "ui.message.agentDetails": "Детали за агентот",
+  "ui.message.createSession": "Нова сесија",
 }

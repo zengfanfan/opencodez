@@ -108,14 +108,19 @@ export default function OfficeSpreadsheet(props: FileViewerProps) {
 
       if (!opened) return undefined
 
-      return {
-        value: { client, tabs: opened.tabs, layout: opened.layout },
-        details: [ctx.plural("sheets", opened.tabs.length)],
-      }
+      return { client, tabs: opened.tabs, layout: opened.layout }
     },
-    onDetails: (details) => props.onDetails(details),
     onError: () => props.onError(),
   })
+
+  createKeyed(
+    () => {
+      const opened = viewer.opened()
+
+      if (opened) return ctx.plural("sheets", opened.value.tabs.length)
+    },
+    (details) => props.onDetails([details]),
+  )
 
   return (
     <Show

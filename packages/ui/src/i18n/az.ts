@@ -383,4 +383,8 @@ export const dict = {
   "ui.question.singleHint": "Bir cavab seçin",
   "ui.question.classic.multiHint": "Uyğun gələn bütün cavabları seçin",
   "ui.question.custom.answerPlaceholder": "Öz cavabınızı yazın…",
+  "ui.promptInput.agentMode": "{{current}} rejimi. {{next}} rejiminə keç",
+  "ui.message.jumpToPrompt": "Sorğuya keç",
+  "ui.message.agentDetails": "Agent təfərrüatları",
+  "ui.message.createSession": "Yeni sessiya",
 }

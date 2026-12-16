@@ -392,4 +392,8 @@ export const dict = {
   "ui.question.singleHint": "އެއް ޖަވާބެއް ހޮވާށެވެ",
   "ui.question.classic.multiHint": "ގުޅޭ ހުރިހާ ޖަވާބެއް ހޮވާށެވެ",
   "ui.question.custom.answerPlaceholder": "އަމިއްލަ ޖަވާބު ޓައިޕް ކުރާ…",
+  "ui.promptInput.agentMode": "\u2068{{current}}\u2069 މޯޑް۔ \u2068{{next}}\u2069 އަށް ބަދަލުކުރާ",
+  "ui.message.jumpToPrompt": "ޕްރޮމްޕްޓަށް ދޭ",
+  "ui.message.agentDetails": "އޭޖެންޓްގެ ތަފްސީލް",
+  "ui.message.createSession": "އާ ޖަލްސާއެއް",
 }

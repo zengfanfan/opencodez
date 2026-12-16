@@ -1,0 +1,15 @@
+export default {
+  "command.title": "Užduoti atskirą klausimą",
+  "command.description": "Gaukite atsakymą nieko nepridėdami prie pokalbio",
+  "tab.title": "Šalutinis pokalbis",
+  "question.required": "Po /btw įrašykite klausimą",
+  "follow.placeholder": "Užduokite papildomą klausimą",
+  "follow.send": "Siųsti",
+  "menu.new": "Šalutinis pokalbis",
+  "actions.open": "Atverti šalutinį pokalbį",
+  error: "Nepavyko atsakyti į šį klausimą",
+  "error.empty": "Modelis atsakė be teksto.",
+  "error.timeout": "Modelis atsakinėjo per ilgai.",
+  retry: "Bandyti dar kartą",
+  copy: "Kopijuoti atsakymą",
+}

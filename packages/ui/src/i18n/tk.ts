@@ -383,4 +383,8 @@ export const dict = {
   "ui.question.singleHint": "Bir jogap saýlaň",
   "ui.question.classic.multiHint": "Laýyk gelýän ähli jogaplary saýlaň",
   "ui.question.custom.answerPlaceholder": "Öz jogabyňyzy ýazyň…",
+  "ui.promptInput.agentMode": "{{current}} režimi. {{next}} režimine geç",
+  "ui.message.jumpToPrompt": "Görkezmä geç",
+  "ui.message.agentDetails": "Agent barada jikme-jik",
+  "ui.message.createSession": "Täze sessiýa",
 }

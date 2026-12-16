@@ -404,4 +404,8 @@ export const dict = {
   "ui.question.singleHint": "Vælg ét svar",
   "ui.question.classic.multiHint": "Vælg alle svar, der passer",
   "ui.question.custom.answerPlaceholder": "Skriv dit eget svar…",
+  "ui.promptInput.agentMode": "Tilstand: {{current}}. Skift til {{next}}",
+  "ui.message.jumpToPrompt": "Gå til prompten",
+  "ui.message.agentDetails": "Agentoplysninger",
+  "ui.message.createSession": "Ny session",
 }

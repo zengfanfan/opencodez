@@ -410,4 +410,8 @@ export const dict: Record<Keys, string> = {
   "ui.question.singleHint": "Velg ett svar",
   "ui.question.classic.multiHint": "Velg alle svar som passer",
   "ui.question.custom.answerPlaceholder": "Skriv ditt eget svar …",
+  "ui.promptInput.agentMode": "Modus: {{current}}. Bytt til {{next}}",
+  "ui.message.jumpToPrompt": "Gå til ledeteksten",
+  "ui.message.agentDetails": "Agentdetaljer",
+  "ui.message.createSession": "Ny sesjon",
 }

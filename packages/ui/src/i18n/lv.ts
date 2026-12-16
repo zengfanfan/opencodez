@@ -418,4 +418,8 @@ export const dict = {
   "ui.question.singleHint": "Izvēlieties vienu atbildi",
   "ui.question.classic.multiHint": "Izvēlieties visas atbilstošās atbildes",
   "ui.question.custom.answerPlaceholder": "Ierakstiet savu atbildi…",
+  "ui.promptInput.agentMode": "Režīms: {{current}}. Pārslēgties uz {{next}}",
+  "ui.message.jumpToPrompt": "Pāriet uz uzvedni",
+  "ui.message.agentDetails": "Informācija par aģentu",
+  "ui.message.createSession": "Jauna sesija",
 }

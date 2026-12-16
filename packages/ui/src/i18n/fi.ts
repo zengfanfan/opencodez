@@ -385,4 +385,8 @@ export const dict = {
   "ui.question.singleHint": "Valitse yksi vastaus",
   "ui.question.classic.multiHint": "Valitse kaikki sopivat vastaukset",
   "ui.question.custom.answerPlaceholder": "Kirjoita oma vastauksesi…",
+  "ui.promptInput.agentMode": "Tila: {{current}}. Vaihda tilaan {{next}}",
+  "ui.message.jumpToPrompt": "Siirry kehotteeseen",
+  "ui.message.agentDetails": "Agentin tiedot",
+  "ui.message.createSession": "Uusi istunto",
 }

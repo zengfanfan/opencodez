@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test"
-import { sessionTabTitle } from "./tab-title"
+import { sessionTabTitle, tabTitleMatcher } from "./tab-title"
+
+test("matches tab titles using the selected language", () => {
+  expect(tabTitleMatcher(" istanbul ", "tr")("İstanbul")).toBe(true)
+  expect(tabTitleMatcher("istanbul", "tr")("Istanbul")).toBe(false)
+  expect(tabTitleMatcher("istanbul", "en")("Istanbul")).toBe(true)
+})
 
 test.each([
   [undefined, "Session", "Session"],

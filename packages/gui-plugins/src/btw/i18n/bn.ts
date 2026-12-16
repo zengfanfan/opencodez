@@ -1,0 +1,15 @@
+export default {
+  "command.title": "আলাদা প্রশ্ন করুন",
+  "command.description": "কথোপকথনে যোগ না করে উত্তর পান",
+  "tab.title": "পাশের চ্যাট",
+  "question.required": "/btw-এর পরে একটি প্রশ্ন লিখুন",
+  "follow.placeholder": "পরবর্তী প্রশ্ন করুন",
+  "follow.send": "পাঠান",
+  "menu.new": "পাশের চ্যাট",
+  "actions.open": "পাশের চ্যাট খুলুন",
+  error: "প্রশ্নটির উত্তর দেওয়া যায়নি",
+  "error.empty": "মডেল কোনো লেখা ছাড়াই উত্তর দিয়েছে।",
+  "error.timeout": "মডেল উত্তর দিতে খুব বেশি সময় নিয়েছে।",
+  retry: "আবার চেষ্টা করুন",
+  copy: "উত্তর কপি করুন",
+}

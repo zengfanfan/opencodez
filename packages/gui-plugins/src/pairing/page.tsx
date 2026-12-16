@@ -1,4 +1,5 @@
 import { Button } from "@opencode/ui/button"
+import { useI18n } from "@opencode/ui/context/i18n"
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { Loader } from "@opencode/ui/loader"
 import { createMemo, createSignal, Match, onCleanup, Show, Switch, untrack, type Accessor } from "solid-js"
@@ -312,6 +313,15 @@ function DialogPairing(props: {
   // The countdown is the only clock on the page. A window that slept or was hidden ticks again as it comes back, so it
   // replaces a code that expired meanwhile at once.
   const [now, setNow] = createSignal(Date.now())
+  const i18n = useI18n()
+
+  const countdownClock = createMemo(() => {
+    const locale = i18n.locale()
+    const minutes = new Intl.NumberFormat(locale, { useGrouping: false })
+    const seconds = new Intl.NumberFormat(locale, { useGrouping: false, minimumIntegerDigits: 2 })
+
+    return (remaining: number) => `${minutes.format(Math.floor(remaining / 60))}:${seconds.format(remaining % 60)}`
+  })
 
   const tick = () => {
     const time = Date.now()
@@ -431,7 +441,7 @@ function DialogPairing(props: {
                     role="timer"
                     aria-live="off"
                   >
-                    {ctx.t("expires", { time: countdown(remainingSeconds(props.dialog(), now())) })}
+                    {ctx.t("expires", { time: countdownClock()(remainingSeconds(props.dialog(), now())) })}
                   </span>
                   {/* The actions wrap together, so a narrow dialog keeps them in one row, right-aligned under the countdown. */}
                   <div class="ms-auto flex items-center gap-2">
@@ -506,8 +516,4 @@ function DialogPairing(props: {
       </DialogBody>
     </Dialog>
   )
-}
-
-function countdown(seconds: number) {
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
 }

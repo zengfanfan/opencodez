@@ -17,11 +17,7 @@ import "@/shell/search-list.css"
 interface ForkableMessage {
   id: string
   text: string
-  time: string
-}
-
-function formatTime(date: Date): string {
-  return date.toLocaleTimeString(undefined, { timeStyle: "short" })
+  time: number
 }
 
 export const DialogFork: Component = () => {
@@ -50,7 +46,7 @@ export const DialogFork: Component = () => {
       result.push({
         id: message.id,
         text: message.text.replace(/\n/g, " ").slice(0, 200),
-        time: formatTime(new Date(message.time.created)),
+        time: message.time.created,
       })
     }
 
@@ -80,6 +76,7 @@ export function ForkDialog(props: {
   onSelect: (messageID: string) => void
 }) {
   const language = useLanguage()
+  const clock = createMemo(() => new Intl.DateTimeFormat(language.intl(), { timeStyle: "short" }))
 
   const select = (item: ForkableMessage | undefined) => {
     if (item && !props.disabled) props.onSelect(item.id)
@@ -182,7 +179,7 @@ export function ForkDialog(props: {
                       </span>
                     </span>
                     <span class="search-list-trailing" dir="auto">
-                      <Show when={props.pendingMessageID === item.id} fallback={item.time}>
+                      <Show when={props.pendingMessageID === item.id} fallback={clock().format(item.time)}>
                         <Loader class="size-3 shrink-0" />
                       </Show>
                     </span>

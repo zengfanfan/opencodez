@@ -24,7 +24,7 @@ function ForkDialogStory(props: Args) {
     .map((text, index) => ({
       id: `story-message-${index}`,
       text,
-      time: new Date(Date.UTC(2026, 9, 28, 10, index * 5)).toLocaleTimeString(undefined, { timeStyle: "short" }),
+      time: Date.UTC(2026, 9, 28, 10, index * 5),
     }))
     .reverse()
 

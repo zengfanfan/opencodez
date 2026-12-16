@@ -385,4 +385,8 @@ export const dict = {
   "ui.question.singleHint": "Veldu eitt svar",
   "ui.question.classic.multiHint": "Veldu öll svör sem eiga við",
   "ui.question.custom.answerPlaceholder": "Sláðu inn þitt eigið svar…",
+  "ui.promptInput.agentMode": "Hamur: {{current}}. Skipta yfir í {{next}}",
+  "ui.message.jumpToPrompt": "Fara í beiðnina",
+  "ui.message.agentDetails": "Upplýsingar um fulltrúa",
+  "ui.message.createSession": "Ný seta",
 }

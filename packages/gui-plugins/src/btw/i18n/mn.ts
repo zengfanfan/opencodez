@@ -1,0 +1,15 @@
+export default {
+  "command.title": "Тусдаа асуулт асуух",
+  "command.description": "Харилцан ярианд нэмэлгүйгээр хариулт авах",
+  "tab.title": "Тусдаа чат",
+  "question.required": "/btw-ийн дараа асуултаа бичнэ үү",
+  "follow.placeholder": "Дагалдах асуулт асуух",
+  "follow.send": "Илгээх",
+  "menu.new": "Тусдаа чат",
+  "actions.open": "Тусдаа чат нээх",
+  error: "Асуултад хариулж чадсангүй",
+  "error.empty": "Загвар текстгүй хариулт өглөө.",
+  "error.timeout": "Загвар хариулахад хэт удав.",
+  retry: "Дахин оролдох",
+  copy: "Хариултыг хуулах",
+}

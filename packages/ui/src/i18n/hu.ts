@@ -385,4 +385,8 @@ export const dict = {
   "ui.question.singleHint": "Válasszon egy választ",
   "ui.question.classic.multiHint": "Válassza ki az összes megfelelő választ",
   "ui.question.custom.answerPlaceholder": "Írja be a saját válaszát…",
+  "ui.promptInput.agentMode": "Mód: {{current}}. Váltás erre: {{next}}",
+  "ui.message.jumpToPrompt": "Ugrás a kéréshez",
+  "ui.message.agentDetails": "Ügynök részletei",
+  "ui.message.createSession": "Új munkamenet",
 }

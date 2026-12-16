@@ -1,0 +1,15 @@
+export default {
+  "command.title": "ተጨማሪ ጥያቄ ጠይቅ",
+  "command.description": "ወደ ውይይቱ ሳትጨምር መልስ አግኝ",
+  "tab.title": "የጎን ውይይት",
+  "question.required": "ከ /btw በኋላ ጥያቄ ጨምር",
+  "follow.placeholder": "ተከታይ ጥያቄ ጠይቅ",
+  "follow.send": "ላክ",
+  "menu.new": "የጎን ውይይት",
+  "actions.open": "የጎን ውይይት ክፈት",
+  error: "ለጥያቄው መልስ መስጠት አልተቻለም",
+  "error.empty": "ሞዴሉ ያለ ጽሑፍ መለሰ።",
+  "error.timeout": "ሞዴሉ ለመመለስ ብዙ ጊዜ ወሰደ።",
+  retry: "እንደገና ሞክር",
+  copy: "መልስ ቅዳ",
+}

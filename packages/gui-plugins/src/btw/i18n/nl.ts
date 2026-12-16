@@ -1,0 +1,15 @@
+export default {
+  "command.title": "Een aparte vraag stellen",
+  "command.description": "Krijg antwoord zonder iets aan het gesprek toe te voegen",
+  "tab.title": "Zijgesprek",
+  "question.required": "Voeg na /btw een vraag toe",
+  "follow.placeholder": "Stel een vervolgvraag",
+  "follow.send": "Verzenden",
+  "menu.new": "Zijgesprek",
+  "actions.open": "Zijgesprek openen",
+  error: "Deze vraag kon niet worden beantwoord",
+  "error.empty": "Het model antwoordde zonder tekst.",
+  "error.timeout": "Het antwoord van het model duurde te lang.",
+  retry: "Opnieuw proberen",
+  copy: "Antwoord kopiëren",
+}

@@ -1,0 +1,15 @@
+export default {
+  "command.title": "Set ein eykaspurning",
+  "command.description": "Fá eitt svar uttan at leggja nakað afturat samrøðuni",
+  "tab.title": "Síðusamrøða",
+  "question.required": "Skriva ein spurning eftir /btw",
+  "follow.placeholder": "Set ein framhaldsspurning",
+  "follow.send": "Send",
+  "menu.new": "Síðusamrøða",
+  "actions.open": "Lat síðusamrøðu upp",
+  error: "Spurningurin kundi ikki svarast",
+  "error.empty": "Modellið svaraði uttan tekst.",
+  "error.timeout": "Modellið var ov leingi um at svara.",
+  retry: "Royn aftur",
+  copy: "Avrita svar",
+}

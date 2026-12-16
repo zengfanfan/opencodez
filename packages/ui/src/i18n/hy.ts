@@ -386,4 +386,8 @@ export const dict = {
   "ui.question.singleHint": "Ընտրեք մեկ պատասխան",
   "ui.question.classic.multiHint": "Ընտրեք բոլոր համապատասխան պատասխանները",
   "ui.question.custom.answerPlaceholder": "Մուտքագրեք ձեր սեփական պատասխանը…",
+  "ui.promptInput.agentMode": "{{current}} ռեժիմ։ Անցնել {{next}} ռեժիմին",
+  "ui.message.jumpToPrompt": "Անցնել հարցմանը",
+  "ui.message.agentDetails": "Գործակալի մանրամասները",
+  "ui.message.createSession": "Նոր նիստ",
 }

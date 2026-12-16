@@ -2,7 +2,7 @@ import { createMemo } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import type { CommandPaletteEntry } from "@/shell/commands/palette"
 import { createSettingsSearchCatalog } from "./search"
-import { rankSettings } from "./search-results"
+import { normalizeSetting, rankSettings } from "./search-results"
 import { useSettingsSurface } from "./surface"
 
 const LIMIT = 5
@@ -17,16 +17,14 @@ export function createSettingsPaletteEntries() {
 
   return {
     items(query: string): CommandPaletteEntry[] {
-      const value = query.trim().toLocaleLowerCase()
+      const locale = language.intl()
+      const value = normalizeSetting(query, locale)
+      const prefix = (title: string) => Number(normalizeSetting(title, locale).startsWith(value))
       const category = language.t("palette.group.settings")
 
       // A title that starts with the query leads the group.
-      return rankSettings(value, settings())
-        .toSorted(
-          (a, b) =>
-            Number(b.title.toLocaleLowerCase().startsWith(value)) -
-            Number(a.title.toLocaleLowerCase().startsWith(value)),
-        )
+      return rankSettings(value, settings(), locale)
+        .toSorted((a, b) => prefix(b.title) - prefix(a.title))
         .slice(0, LIMIT)
         .map((item) => ({
           id: `setting:${item.id}`,

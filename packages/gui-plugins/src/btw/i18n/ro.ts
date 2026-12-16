@@ -1,0 +1,15 @@
+export default {
+  "command.title": "Pune o întrebare separată",
+  "command.description": "Primește un răspuns fără a adăuga nimic în conversație",
+  "tab.title": "Conversație paralelă",
+  "question.required": "Adaugă o întrebare după /btw",
+  "follow.placeholder": "Pune o întrebare suplimentară",
+  "follow.send": "Trimite",
+  "menu.new": "Conversație paralelă",
+  "actions.open": "Deschide conversația paralelă",
+  error: "Nu s-a putut răspunde la întrebare",
+  "error.empty": "Modelul a răspuns fără text.",
+  "error.timeout": "Modelul a răspuns prea târziu.",
+  retry: "Încearcă din nou",
+  copy: "Copiază răspunsul",
+}

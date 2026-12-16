@@ -386,4 +386,8 @@ export const dict = {
   "ui.question.singleHint": "ជ្រើសចម្លើយមួយ",
   "ui.question.classic.multiHint": "ជ្រើសចម្លើយទាំងអស់ដែលត្រូវ",
   "ui.question.custom.answerPlaceholder": "វាយបញ្ចូលចម្លើយផ្ទាល់ខ្លួនរបស់អ្នក…",
+  "ui.promptInput.agentMode": "របៀប {{current}}។ ប្ដូរទៅ {{next}}",
+  "ui.message.jumpToPrompt": "ទៅសំណើ",
+  "ui.message.agentDetails": "ព័ត៌មានលម្អិតអំពីភ្នាក់ងារ",
+  "ui.message.createSession": "សម័យថ្មី។",
 }

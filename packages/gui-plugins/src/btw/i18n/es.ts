@@ -1,0 +1,15 @@
+export default {
+  "command.title": "Hacer una pregunta aparte",
+  "command.description": "Obtén una respuesta sin añadir nada a la conversación",
+  "tab.title": "Chat paralelo",
+  "question.required": "Añade una pregunta después de /btw",
+  "follow.placeholder": "Haz una pregunta de seguimiento",
+  "follow.send": "Enviar",
+  "menu.new": "Chat paralelo",
+  "actions.open": "Abrir chat paralelo",
+  error: "No se ha podido responder a la pregunta",
+  "error.empty": "El modelo ha respondido sin texto.",
+  "error.timeout": "El modelo ha tardado demasiado en responder.",
+  retry: "Reintentar",
+  copy: "Copiar respuesta",
+}

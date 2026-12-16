@@ -1,0 +1,15 @@
+export default {
+  "command.title": "Esitä sivukysymys",
+  "command.description": "Saat vastauksen lisäämättä mitään keskusteluun",
+  "tab.title": "Sivukeskustelu",
+  "question.required": "Lisää kysymys komennon /btw jälkeen",
+  "follow.placeholder": "Esitä jatkokysymys",
+  "follow.send": "Lähetä",
+  "menu.new": "Sivukeskustelu",
+  "actions.open": "Avaa sivukeskustelu",
+  error: "Kysymykseen ei voitu vastata",
+  "error.empty": "Malli vastasi ilman tekstiä.",
+  "error.timeout": "Mallin vastaaminen kesti liian kauan.",
+  retry: "Yritä uudelleen",
+  copy: "Kopioi vastaus",
+}

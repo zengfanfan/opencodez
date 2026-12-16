@@ -18,7 +18,7 @@ import { mergeHomeSessionIndex } from "@/home/sessions/index"
 import { homeSessionsQuery } from "@/home/sessions/queries"
 import { listClosedTabs, type ClosedTab } from "@/shell/tabs/closed"
 import { sessionIDHasOpenTab, useTabs } from "@/shell/tabs/tabs"
-import { sessionTabTitle } from "./tab-title"
+import { sessionTabTitle, tabTitleMatcher } from "./tab-title"
 import "./recently-closed-tabs-menu.css"
 
 export function RecentlyClosedTabsMenu(props: {
@@ -35,18 +35,16 @@ export function RecentlyClosedTabsMenu(props: {
   const [state, setState] = createStore({ query: "", open: false })
   let search: HTMLInputElement | undefined
 
-  const recent = createMemo(() => {
-    const query = state.query.trim().toLocaleLowerCase()
+  const matches = createMemo(() => tabTitleMatcher(state.query, language.intl()))
 
+  const recent = createMemo(() => {
     return listClosedTabs(tabs.closed, tabs.store)
       .filter((entry) => entry.info?.prompted === true)
       .filter((entry) => {
-        if (!query) return true
+        if (!state.query.trim()) return true
         const title = global.serverCtx(entry.tab.server)?.data.session.get(entry.tab.sessionId)?.title
 
-        return sessionTabTitle(title ?? entry.info?.title, language.t("session.tab.session"))
-          .toLocaleLowerCase()
-          .includes(query)
+        return matches()(sessionTabTitle(title ?? entry.info?.title, language.t("session.tab.session")))
       })
       .slice(0, 10)
   })
@@ -66,7 +64,6 @@ export function RecentlyClosedTabsMenu(props: {
 
   const other = createMemo(() => {
     if (!state.open || recent().length === 10) return []
-    const query = state.query.trim().toLocaleLowerCase()
 
     return servers()
       .flatMap((conn, index) => {
@@ -81,9 +78,7 @@ export function RecentlyClosedTabsMenu(props: {
           .filter(
             (session) => !recent().some((entry) => entry.tab.server === server && entry.tab.sessionId === session.id),
           )
-          .filter((session) =>
-            sessionTabTitle(session.title, language.t("session.tab.session")).toLocaleLowerCase().includes(query),
-          )
+          .filter((session) => matches()(sessionTabTitle(session.title, language.t("session.tab.session"))))
           .map((session) => ({ server, session }))
       })
       .sort((a, b) => compareSessionTime(a.session, b.session))

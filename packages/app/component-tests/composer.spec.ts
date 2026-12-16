@@ -519,6 +519,11 @@ for (const direction of ["ltr", "rtl"]) {
   }
 }
 
+story("the model picker tooltip formats capabilities as a localized list", async ({ mount }) => {
+  const tooltip = await mount("app-dialog-model-selector--capabilities-tooltip", { globals: { locale: "de" } })
+  await expect(tooltip.getByText("Text und Bild", { exact: true })).toBeVisible()
+})
+
 story("does not mask or pad controls when they fit", async ({ mount }) => {
   const component = await mount("opencode-composer-flow--model-and-variant")
   const controls = component.locator('[data-slot="composer-controls"]')

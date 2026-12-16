@@ -1,0 +1,15 @@
+export default {
+  "command.title": "Đặt câu hỏi riêng",
+  "command.description": "Nhận câu trả lời mà không thêm gì vào cuộc trò chuyện",
+  "tab.title": "Trò chuyện phụ",
+  "question.required": "Thêm câu hỏi sau /btw",
+  "follow.placeholder": "Đặt câu hỏi tiếp theo",
+  "follow.send": "Gửi",
+  "menu.new": "Trò chuyện phụ",
+  "actions.open": "Mở cuộc trò chuyện phụ",
+  error: "Không thể trả lời câu hỏi đó",
+  "error.empty": "Mô hình đã trả lời mà không có văn bản.",
+  "error.timeout": "Mô hình mất quá nhiều thời gian để trả lời.",
+  retry: "Thử lại",
+  copy: "Sao chép câu trả lời",
+}

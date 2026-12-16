@@ -403,4 +403,8 @@ export const dict = {
   "ui.question.singleHint": "回答を1つ選択",
   "ui.question.classic.multiHint": "該当する回答をすべて選択",
   "ui.question.custom.answerPlaceholder": "自分の回答を入力…",
+  "ui.promptInput.agentMode": "{{current}} モード。{{next}} に切り替え",
+  "ui.message.jumpToPrompt": "プロンプトに移動",
+  "ui.message.agentDetails": "エージェントの詳細",
+  "ui.message.createSession": "新しいセッション",
 }

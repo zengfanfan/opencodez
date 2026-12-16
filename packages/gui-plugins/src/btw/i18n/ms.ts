@@ -1,0 +1,15 @@
+export default {
+  "command.title": "Tanya soalan berasingan",
+  "command.description": "Dapatkan jawapan tanpa menambahkannya pada perbualan",
+  "tab.title": "Sembang sampingan",
+  "question.required": "Tambahkan soalan selepas /btw",
+  "follow.placeholder": "Tanya soalan susulan",
+  "follow.send": "Hantar",
+  "menu.new": "Sembang sampingan",
+  "actions.open": "Buka sembang sampingan",
+  error: "Soalan itu tidak dapat dijawab",
+  "error.empty": "Model membalas tanpa teks.",
+  "error.timeout": "Model mengambil masa terlalu lama untuk membalas.",
+  retry: "Cuba lagi",
+  copy: "Salin jawapan",
+}

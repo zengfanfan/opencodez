@@ -408,4 +408,8 @@ export const dict = {
   "ui.question.singleHint": "Pilih satu jawaban",
   "ui.question.classic.multiHint": "Pilih semua jawaban yang sesuai",
   "ui.question.custom.answerPlaceholder": "Ketik jawaban Anda sendiri…",
+  "ui.promptInput.agentMode": "Mode {{current}}. Beralih ke {{next}}",
+  "ui.message.jumpToPrompt": "Lompat ke prompt",
+  "ui.message.agentDetails": "Detail agen",
+  "ui.message.createSession": "Sesi baru",
 }

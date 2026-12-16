@@ -1,0 +1,15 @@
+export default {
+  "command.title": "अलग से सवाल पूछें",
+  "command.description": "बातचीत में कुछ जोड़े बिना जवाब पाएँ",
+  "tab.title": "अलग बातचीत",
+  "question.required": "/btw के बाद सवाल लिखें",
+  "follow.placeholder": "आगे का सवाल पूछें",
+  "follow.send": "भेजें",
+  "menu.new": "अलग बातचीत",
+  "actions.open": "अलग बातचीत खोलें",
+  error: "सवाल का जवाब नहीं दिया जा सका",
+  "error.empty": "मॉडल ने बिना टेक्स्ट के जवाब दिया।",
+  "error.timeout": "मॉडल ने जवाब देने में बहुत देर लगाई।",
+  retry: "फिर कोशिश करें",
+  copy: "जवाब कॉपी करें",
+}

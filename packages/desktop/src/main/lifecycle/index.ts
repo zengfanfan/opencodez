@@ -6,6 +6,7 @@ import { Context, Effect, Layer } from "effect"
 import { watchBrowserAccess } from "../service/browser-access"
 import { DeepLinks } from "../deep-links"
 import { DesktopLogging, scoped } from "../native/logging"
+import { initializeNativeTranslations } from "../native/translations"
 import { DesktopStorage } from "../storage"
 import { safeWebContentsURL } from "../windows/state"
 import { getLastFocusedWindow, getMainWindows, mainWindows } from "../windows"
@@ -51,6 +52,9 @@ const runtime = Layer.effect(
   Service,
   Effect.gen(function* () {
     const shutdown = yield* Shutdown.Service
+    const storage = yield* DesktopStorage.Service
+    // The first window is already loading. Use the persisted language before it can show a native recovery dialog.
+    yield* initializeNativeTranslations(storage.state, app.getPreferredSystemLanguages())
     const context = yield* Effect.context()
     const runFork = Effect.runForkWith(context)
     const runPromise = Effect.runPromiseWith(context)

@@ -1,3 +1,5 @@
+import { isActionableLoadFailure } from "./recovery-events"
+
 /** Delay between JavaScript call-stack samples while a renderer is unresponsive. */
 export const SAMPLE_INTERVAL_MS = 1_000
 
@@ -112,9 +114,6 @@ export type RecoveryDialogView = {
   readonly cancelId: 2
 }
 
-// Chromium reports an aborted navigation (a redirect or a newer load) as a failed load.
-const ERR_ABORTED = -3
-
 const INITIAL: RecoveryState = Object.freeze({ status: "idle", attempt: 0 })
 
 const CLOSED: RecoveryState = Object.freeze({ status: "closed" })
@@ -139,7 +138,7 @@ export function transitionRecovery(state: RecoveryState, event: RecoveryEvent): 
       return close(state)
 
     case "load.failed":
-      if (!event.isMainFrame || event.code === ERR_ABORTED) return unchanged(state)
+      if (!isActionableLoadFailure(event)) return unchanged(state)
 
       return report(
         state,

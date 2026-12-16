@@ -4,6 +4,7 @@ import { Effect } from "effect"
 import type { DesktopNativeKey } from "@opencode/app/i18n/desktop-native"
 import { DesktopLogging, scoped } from "../native/logging"
 import { nativeT } from "../native/translations"
+import { watchRendererFailures, type RendererFailure } from "./recovery-events"
 import {
   createRecoveryDriver,
   formatUnresponsiveSamples,
@@ -41,6 +42,7 @@ export const windowRecovery = Effect.gen(function* () {
       readonly relaunch: () => void
       /** Shows a window that is still hidden; the dialog is modal to it. */
       readonly reveal: () => void
+      readonly earlyFailure?: RendererFailure
     },
   ) {
     const isDevToolsOpen = () => !win.isDestroyed() && win.webContents.isDevToolsOpened()
@@ -80,51 +82,42 @@ export const windowRecovery = Effect.gen(function* () {
       quit: () => app.quit(),
     })
 
-    const failed = (
-      event: string,
-      errorCode: number,
-      errorDescription: string,
-      validatedURL: string,
-      isMainFrame: boolean,
-    ) => {
-      runFork(
-        scoped(
-          "window",
-          Effect.logError("renderer load failed", {
-            window: name,
-            event,
-            errorCode,
-            errorDescription,
-            validatedURL,
-            currentURL: safeWindowURL(win),
-            isMainFrame,
-          }),
-        ),
-      )
-      recovery.dispatch({
-        type: "load.failed",
-        url: validatedURL,
-        code: errorCode,
-        description: errorDescription,
-        isMainFrame,
-      })
+    const reportFailure = (event: RendererFailure) => {
+      if (event.type === "load.failed") {
+        runFork(
+          scoped(
+            "window",
+            Effect.logError("renderer load failed", {
+              window: name,
+              event: event.source,
+              errorCode: event.code,
+              errorDescription: event.description,
+              validatedURL: event.url,
+              currentURL: safeWindowURL(win),
+              isMainFrame: event.isMainFrame,
+            }),
+          ),
+        )
+      } else {
+        runFork(
+          scoped(
+            "window",
+            Effect.logError("renderer process gone", {
+              window: name,
+              currentURL: safeWindowURL(win),
+              details: { reason: event.reason, exitCode: event.exitCode },
+            }),
+          ),
+        )
+      }
+
+      recovery.dispatch(event)
     }
 
-    win.webContents.on("did-fail-load", (_event, code, description, url, mainFrame) => {
-      failed("did-fail-load", code, description, url, mainFrame)
-    })
-    win.webContents.on("did-fail-provisional-load", (_event, code, description, url, mainFrame) => {
-      failed("did-fail-provisional-load", code, description, url, mainFrame)
-    })
-    win.webContents.on("render-process-gone", (_event, details) => {
-      runFork(
-        scoped(
-          "window",
-          Effect.logError("renderer process gone", { window: name, currentURL: safeWindowURL(win), details }),
-        ),
-      )
-      recovery.dispatch({ type: "process.gone", reason: details.reason, exitCode: details.exitCode })
-    })
+    watchRendererFailures(win.webContents, reportFailure)
+
+    if (options.earlyFailure) reportFailure(options.earlyFailure)
+
     win.on("unresponsive", () => {
       runFork(
         scoped("window", Effect.logError("renderer unresponsive", { window: name, currentURL: safeWindowURL(win) })),

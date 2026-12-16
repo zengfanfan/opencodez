@@ -386,4 +386,8 @@ export const dict = {
   "ui.question.singleHint": "အဖြေတစ်ခု ရွေးပါ",
   "ui.question.classic.multiHint": "သက်ဆိုင်သော အဖြေအားလုံးကို ရွေးပါ",
   "ui.question.custom.answerPlaceholder": "သင့်ကိုယ်ပိုင်အဖြေကို ရိုက်ထည့်ပါ…",
+  "ui.promptInput.agentMode": "{{current}} မုဒ်။ {{next}} သို့ ပြောင်းရန်",
+  "ui.message.jumpToPrompt": "ပရောမ့်သို့ သွားရန်",
+  "ui.message.agentDetails": "အေးဂျင့် အသေးစိတ်",
+  "ui.message.createSession": "စက်ရှင်အသစ်",
 }

@@ -1,0 +1,15 @@
+export default {
+  "command.title": "އިތުރު ސުވާލެއް ކުރޭ",
+  "command.description": "ވާހަކައަށް އިތުރު ނުކޮށް ޖަވާބު ހޯދާ",
+  "tab.title": "ވަކި ޗެޓް",
+  "question.required": "/btw އަށް ފަހު ސުވާލެއް ލިޔޭ",
+  "follow.placeholder": "އިތުރު ސުވާލެއް ކުރޭ",
+  "follow.send": "ފޮނުވާ",
+  "menu.new": "ވަކި ޗެޓް",
+  "actions.open": "ވަކި ޗެޓް ހުޅުވާ",
+  error: "ސުވާލަށް ޖަވާބު ދެވުނެއް ނޫން",
+  "error.empty": "މޮޑެލުގެ ޖަވާބުގައި ލިޔުމެއް ނެތް.",
+  "error.timeout": "މޮޑެލުން ޖަވާބު ދިނުމަށް މާ ލަސްވި.",
+  retry: "އަލުން އުޅޭ",
+  copy: "ޖަވާބު ކޮޕީ ކުރޭ",
+}

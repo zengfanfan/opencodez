@@ -27,26 +27,29 @@ const known = () => true
 describe("browser model machine", () => {
   // A model chunk that failed to load used to leave the panel blank, its stored tabs hidden and its commands disabled
   // for the rest of the run.
-  test("a load that fails shows its error and the stored tabs, and a retry loads again", () => {
-    const failed = replay([
-      { type: "load.requested" },
-      { type: "load.failed", attempt: 1, error: "chunk" },
-      { type: "load.requested" },
-    ])
+  test.each([{ type: "detail", detail: "chunk" }, { type: "timeout" }] as const)(
+    "a load that fails preserves its %j and the stored tabs, and a retry loads again",
+    (error) => {
+      const failed = replay([
+        { type: "load.requested" },
+        { type: "load.failed", attempt: 1, error },
+        { type: "load.requested" },
+      ])
 
-    expect(selectBrowserModelError(failed.state)).toBe("chunk")
-    expect(selectBrowserTabHidden(failed.state, known)).toBe(false)
-    expect(failed.effects).toEqual([{ type: "load-model", attempt: 1 }])
+      expect(selectBrowserModelError(failed.state)).toEqual(error)
+      expect(selectBrowserTabHidden(failed.state, known)).toBe(false)
+      expect(failed.effects).toEqual([{ type: "load-model", attempt: 1 }])
 
-    const retried = replay(
-      [{ type: "retry.requested" }, { type: "load.succeeded", attempt: 2, model: { name: "m" } }],
-      failed.state,
-    )
+      const retried = replay(
+        [{ type: "retry.requested" }, { type: "load.succeeded", attempt: 2, model: { name: "m" } }],
+        failed.state,
+      )
 
-    expect(retried.effects).toEqual([{ type: "load-model", attempt: 2 }])
-    expect(selectBrowserModel(retried.state)).toEqual({ name: "m" })
-    expect(selectBrowserTabHidden(retried.state, () => false)).toBe(true)
-  })
+      expect(retried.effects).toEqual([{ type: "load-model", attempt: 2 }])
+      expect(selectBrowserModel(retried.state)).toEqual({ name: "m" })
+      expect(selectBrowserTabHidden(retried.state, () => false)).toBe(true)
+    },
+  )
 
   test("stored tabs stay hidden while the model loads, and a second request loads once", () => {
     const loading = replay([{ type: "load.requested" }, { type: "load.requested" }, { type: "retry.requested" }])
@@ -67,9 +70,9 @@ describe("browser model machine", () => {
 
     const stale = replay([
       { type: "load.requested" },
-      { type: "load.failed", attempt: 1, error: "chunk" },
+      { type: "load.failed", attempt: 1, error: { type: "detail", detail: "chunk" } },
       { type: "retry.requested" },
-      { type: "load.failed", attempt: 1, error: "late" },
+      { type: "load.failed", attempt: 1, error: { type: "timeout" } },
     ])
 
     expect(stale.state).toEqual({ status: "loading", attempt: 2 })

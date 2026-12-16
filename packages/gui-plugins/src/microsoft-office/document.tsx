@@ -1,7 +1,7 @@
 import { createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js"
 import { Button } from "@opencode/ui/button"
 import { Loader } from "@opencode/ui/loader"
-import { createLatest, usePlugin } from "@opencode/plugin/gui"
+import { createKeyed, createLatest, usePlugin } from "@opencode/plugin/gui"
 import { createOfficeWorker, type WorkerClient } from "./office-worker"
 import {
   createWordPaintState,
@@ -56,8 +56,6 @@ type Step = { current: AbortController | undefined }
  * each page makes its text selectable, findable and readable, and its links followable.
  */
 export default function OfficeDocument(props: FileViewerProps) {
-  const ctx = usePlugin()
-
   // A worker that dies after the pages showed takes them with it.
   const viewer = createOfficeWorker<WordMethods, Opened>({
     bytes: () => props.bytes,
@@ -65,13 +63,8 @@ export default function OfficeDocument(props: FileViewerProps) {
     open: async (client, buffer, signal) => {
       const first = await client.call("open", { bytes: buffer }, { transfer: [buffer], signal })
 
-      // A longer document reports its page count once the rest is laid out.
-      return {
-        value: { client, first },
-        details: first.loading ? undefined : [ctx.plural("pages", first.pages.length)],
-      }
+      return { client, first }
     },
-    onDetails: (details) => props.onDetails(details),
     onError: () => props.onError(),
   })
 
@@ -110,6 +103,17 @@ function DocumentContent(props: { opened: Opened; onDetails: (details: readonly 
   const pages = createMemo(() => wordLayoutPages(layout()))
   const loading = createMemo(() => wordLayoutLoading(layout()))
   const failed = createMemo(() => wordLayoutFailed(layout()))
+
+  // Wait for the complete page count, then update the toolbar as its translation changes.
+  createKeyed(
+    () => {
+      const current = layout()
+
+      if (current.status === "complete") return ctx.plural("pages", current.pages.length)
+    },
+    (details) => props.onDetails([details]),
+  )
+
   // Every paint dispatches it, so it is built once.
   const queued: WordLayoutEvent = { type: "paint.queued" }
 
@@ -125,7 +129,6 @@ function DocumentContent(props: { opened: Opened; onDetails: (details: readonly 
 
     if (effect.type === "end-step") return step.current?.abort()
 
-    if (effect.type === "report-details") return props.onDetails([ctx.plural("pages", effect.pageCount)])
 
     waiters.splice(0).forEach((resolve) => resolve(effect.completed))
   }

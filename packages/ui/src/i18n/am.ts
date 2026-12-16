@@ -381,4 +381,8 @@ export const dict = {
   "ui.question.singleHint": "አንድ መልስ ይምረጡ",
   "ui.question.classic.multiHint": "የሚመለከቱትን ሁሉንም መልሶች ይምረጡ",
   "ui.question.custom.answerPlaceholder": "የራስዎን መልስ ይተይቡ…",
+  "ui.promptInput.agentMode": "የ{{current}} ሁነታ። ወደ {{next}} ቀይር",
+  "ui.message.jumpToPrompt": "ወደ ጥያቄው ሂድ",
+  "ui.message.agentDetails": "የኤጀንቱ ዝርዝሮች",
+  "ui.message.createSession": "አዲስ ክፍለ ጊዜ",
 }

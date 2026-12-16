@@ -146,7 +146,7 @@ test("the desktop shell keeps the native context menu to inputs and agent replie
   await page.keyboard.press("Escape")
 })
 
-async function openProjects(page: Page) {
+async function openProjects(page: Page, locale?: "zh" | "zht") {
   const remote = project({ id: "proj_remote_site", directory: "/work/website", name: "Website" })
 
   const earlier = session({
@@ -170,6 +170,7 @@ async function openProjects(page: Page) {
     name: "Website",
     sessions: [{ id: "ses_site_local", title: "Preview local changes" }],
     seed: {
+      locale,
       tabs: [],
       usedProjects: { local: ["proj_website"], [REMOTE_SERVER]: [remote.id] },
       settings: { appearance: { tabLayout: "vertical" }, general: { sidebarOrganize: "projects" } },
@@ -201,6 +202,19 @@ async function openRemoteHistory(page: Page, view: Awaited<ReturnType<typeof ope
   const history = browser.getByRole("listbox", { name: "Search sessions in Website", exact: true }).getByRole("option")
 
   return { browser, history }
+}
+
+for (const { locale, historyAction, dialogName } of [
+  { locale: "zh", historyAction: "查看会话历史…", dialogName: "浏览项目" },
+  { locale: "zht", historyAction: "檢視工作階段記錄…", dialogName: "瀏覽專案" },
+] as const) {
+  test(`the Projects history menu and dialog use ${locale}`, async ({ page }) => {
+    const view = await openProjects(page, locale)
+    await view.remoteProject.click({ button: "right" })
+    await page.getByRole("menuitem", { name: historyAction, exact: true }).click()
+    const browser = page.getByRole("dialog", { name: dialogName, exact: true })
+    await expect(browser.getByRole("option", { name: view.earlier.title })).toBeVisible()
+  })
 }
 
 test("desktop Projects groups projects by server and collapses one server at a time", async ({ page }) => {

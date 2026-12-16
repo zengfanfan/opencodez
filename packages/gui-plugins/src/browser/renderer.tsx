@@ -37,6 +37,15 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   const sessions = ctx.sessions
   const [modelState, setModelState] = createSignal(createBrowserModelState<Model>())
   const model = () => selectBrowserModel(modelState())
+
+  const modelError = () => {
+    const error = selectBrowserModelError(modelState())
+
+    if (!error) return
+
+    return error.type === "timeout" ? ctx.t("model.timedOut") : error.detail
+  }
+
   const mac = /(Mac|iPhone|iPad)/.test(navigator.platform)
   // Settings > Shortcuts lists the command on every platform; it stays disabled until the pane can open. Bound like
   // Review's and Open file's launchers, since the sidebar owns mod+shift+b and mod+t opens a tab inside the pane.
@@ -77,7 +86,9 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   // A chunk that fails or never loads, such as after an update replaced the app's files, ends in `failed`.
   const loadModel = (attempt: number) => {
     const deadline = Promise.withResolvers<never>()
-    const timer = setTimeout(() => deadline.reject(new Error(ctx.t("model.timedOut"))), BROWSER_MODEL_LOAD_TIMEOUT_MS)
+    // Keep timeout state language-independent so the error follows later language changes.
+    const timedOut = Symbol()
+    const timer = setTimeout(() => deadline.reject(timedOut), BROWSER_MODEL_LOAD_TIMEOUT_MS)
 
     void Promise.race([import("./model"), deadline.promise])
       .finally(() => clearTimeout(timer))
@@ -92,7 +103,10 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
           dispatchModel({
             type: "load.failed",
             attempt,
-            error: cause instanceof Error ? cause.message : String(cause),
+            error:
+              cause === timedOut
+                ? { type: "timeout" }
+                : { type: "detail", detail: cause instanceof Error ? cause.message : String(cause) },
           }),
       )
   }
@@ -341,7 +355,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
             </Show>
           )}
         </Match>
-        <Match when={selectBrowserModelError(modelState())}>
+        <Match when={modelError()}>
           {(error) => (
             <div role="alert" class="size-full flex flex-col items-center justify-center gap-3 px-4 text-center">
               <div class="flex flex-col gap-1">

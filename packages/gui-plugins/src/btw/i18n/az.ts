@@ -1,0 +1,15 @@
+export default {
+  "command.title": "Əlavə sual ver",
+  "command.description": "Söhbətə əlavə etmədən cavab al",
+  "tab.title": "Yan söhbət",
+  "question.required": "/btw əmrindən sonra sual yaz",
+  "follow.placeholder": "Davam sualı ver",
+  "follow.send": "Göndər",
+  "menu.new": "Yan söhbət",
+  "actions.open": "Yan söhbəti aç",
+  error: "Bu suala cavab vermək mümkün olmadı",
+  "error.empty": "Model mətnsiz cavab verdi.",
+  "error.timeout": "Modelin cavabı çox gecikdi.",
+  retry: "Yenidən cəhd et",
+  copy: "Cavabı kopyala",
+}

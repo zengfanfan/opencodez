@@ -1,0 +1,15 @@
+export default {
+  "command.title": "Bëj një pyetje më vete",
+  "command.description": "Merr një përgjigje pa shtuar gjë te biseda",
+  "tab.title": "Bisedë anësore",
+  "question.required": "Shto një pyetje pas /btw",
+  "follow.placeholder": "Bëj një pyetje shtesë",
+  "follow.send": "Dërgo",
+  "menu.new": "Bisedë anësore",
+  "actions.open": "Hap bisedën anësore",
+  error: "Pyetjes nuk iu përgjigjëm dot",
+  "error.empty": "Modeli u përgjigj pa tekst.",
+  "error.timeout": "Modelit iu desh tepër kohë të përgjigjej.",
+  retry: "Provo sërish",
+  copy: "Kopjo përgjigjen",
+}

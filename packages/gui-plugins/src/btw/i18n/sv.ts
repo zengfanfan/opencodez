@@ -1,0 +1,15 @@
+export default {
+  "command.title": "Ställ en fråga vid sidan av",
+  "command.description": "Få svar utan att lägga till något i konversationen",
+  "tab.title": "Sidochatt",
+  "question.required": "Lägg till en fråga efter /btw",
+  "follow.placeholder": "Ställ en följdfråga",
+  "follow.send": "Skicka",
+  "menu.new": "Sidochatt",
+  "actions.open": "Öppna sidochatt",
+  error: "Det gick inte att besvara frågan",
+  "error.empty": "Modellen svarade utan text.",
+  "error.timeout": "Modellen tog för lång tid på sig att svara.",
+  retry: "Försök igen",
+  copy: "Kopiera svar",
+}

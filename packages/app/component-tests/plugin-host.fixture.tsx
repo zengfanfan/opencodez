@@ -6,6 +6,7 @@ import {
   Panel,
   type Appearance,
   type App,
+  type Context,
   type Keybinds,
   type MountedSession,
   type Router,
@@ -20,6 +21,7 @@ import {
   type Workspaces,
 } from "@opencode/plugin/gui"
 import type { BuiltinLayout, BuiltinLocale } from "@opencode/plugin/gui/builtin"
+import { FileViewer } from "@opencode/plugin/gui/file"
 import {
   createComponent,
   createMemo,
@@ -41,7 +43,7 @@ import { ServerScope } from "@/runtime/server/scope"
 import { PluginHostProvider, usePluginHost, type HostApiFactories, type PluginInput } from "../src/runtime/plugin/host"
 import { createHostApis } from "../src/runtime/plugin/host-apis"
 import type { Bridge, Entry } from "@opencode/plugin/gui/host"
-import { createRegion, RegionContent } from "../src/runtime/plugin/panels"
+import { createRegion, RegionContent, type RegionPane } from "../src/runtime/plugin/panels"
 import { createSessionScreenLayout } from "../src/session/screen-layout"
 import type { SessionModel } from "../src/session/model"
 import { createClosedTabs } from "../src/runtime/plugin/closed-tabs"
@@ -49,7 +51,7 @@ import { PluginLinks, PluginSlot, PluginThemes } from "../src/runtime/plugin/ren
 import { Markdown } from "@opencode/session-ui/markdown"
 import { ThemeProvider, useTheme, type ColorScheme } from "@opencode/ui/theme/context"
 import { persistedHandle } from "../src/runtime/plugin/stores"
-import { LanguageProvider } from "../src/runtime/i18n/language"
+import { LanguageProvider, useLanguage, type Locale } from "../src/runtime/i18n/language"
 import { ExtensionPlugins } from "../src/runtime/plugin/extension-plugins"
 import { ProjectPluginActions } from "../src/settings/workspaces/project-plugin-actions"
 import { SessionPluginPills } from "../src/session/composer/plugin-pills"
@@ -592,6 +594,8 @@ export function mountSessionRegion(input: {
   const hosts: PluginHost[] = []
   const captured: Captured = {}
   const attached: string[] = []
+  let setLocale: ((locale: Locale) => void) | undefined
+  let selected: RegionPane["selected"] | undefined
 
   const object = (id: string) => {
     const value = {
@@ -625,6 +629,7 @@ export function mountSessionRegion(input: {
 
   function Region() {
     const host = usePluginHost()
+    setLocale = useLanguage().setLocale
     hosts.push(host)
     // Every panel's `main` tab is stored, and `active` selected, as a strip restored after a reload.
     const all = () => host.items(Panel).map((item) => `${item.plugin}:main`)
@@ -647,6 +652,9 @@ export function mountSessionRegion(input: {
       open() {},
       side: () => ({ opened: () => true, toggle() {} }),
     })
+
+    const pane = region.pane("side")
+    selected = pane.selected
 
     return (
       <Show when={host.ready()}>
@@ -678,7 +686,7 @@ export function mountSessionRegion(input: {
           </Menu.Portal>
         </Menu>
         <RegionContent
-          pane={region.pane("side")}
+          pane={pane}
           view={view()}
           screen={screen}
           frame={{
@@ -715,6 +723,8 @@ export function mountSessionRegion(input: {
 
   return {
     container,
+    setLocale: (locale: Locale) => setLocale?.(locale),
+    selectedTitle: () => selected?.()?.tab.title,
     /** Routes a session: the screen creates a new session object for it. */
     route: (id: string) => setView(object(id)),
     /** The route leaves while its old screen has not unmounted yet. */
@@ -727,6 +737,39 @@ export function mountSessionRegion(input: {
       container.remove()
     },
   }
+}
+
+/** Renders the registered DOCX viewer with real file bytes and shows the facts it reports to the toolbar. */
+export function mountOfficePreview(definition: Entry, bytes: Uint8Array) {
+  const preview: Entry = {
+    id: "preview",
+    windowEntry: async () => ({
+      default: (ctx: Context) => {
+        const tab = { id: "main", title: "Preview" }
+        ctx.add(Panel, {
+          id: "document",
+          region: "side",
+          list: () => [tab],
+          render: () => {
+            const [details, setDetails] = createSignal<readonly string[]>([])
+
+            return (
+              <div class="flex h-[480px] flex-col">
+                <output aria-label="File details">{details().join(" · ")}</output>
+                <Show when={ctx.list(FileViewer).find((item) => item.kinds.includes("document"))} keyed>
+                  {(viewer) => (
+                    <viewer.View bytes={bytes} onDetails={setDetails} onError={() => setDetails(["Could not open"])} />
+                  )}
+                </Show>
+              </div>
+            )
+          },
+        })
+      },
+    }),
+  }
+
+  return mountSessionRegion({ active: "preview:main", definitions: [definition, preview] })
 }
 
 /**

@@ -1,6 +1,9 @@
 import type { SessionMessageInfo } from "@opencode/client/promise"
 import type { MotionKnob } from "@opencode/ui/motion-tuning"
 import { expect, sourceURL, story } from "../../stories/playwright/story"
+import type { mountSessionRegion } from "./plugin-host.fixture"
+
+type SourcesHost = ReturnType<typeof mountSessionRegion>
 
 const source = (path: string) => sourceURL(new URL(path, import.meta.url))
 
@@ -43,7 +46,7 @@ story.beforeEach(async ({ mount }) => {
   await mount("ui-line-comment--editor")
 })
 
-story("turning the Sources experiment off closes its open panel and loads no more site icons", async ({ page }) => {
+story("the open Sources panel follows the language and closes when turned off", async ({ page }) => {
   // Site icons stay off the network, and load, so each stays an image until the experiment turns off.
   await page.route("**/favicon.ico", (route) =>
     route.fulfill({
@@ -69,7 +72,7 @@ story("turning the Sources experiment off closes its open panel and loads no mor
       motionTuning.set(knob("sources.enabled"), true)
       motionTuning.set(knob("sources.icons"), "site")
 
-      const host: { container: HTMLElement; unmount: () => void } = mountSessionRegion({
+      const host: SourcesHost = mountSessionRegion({
         active: "sources:main",
         messages: JSON.parse(input.messages),
         definitions: [{ ...definition, id: "sources", windowEntry: async () => ({ default: renderer }) }],
@@ -82,17 +85,36 @@ story("turning the Sources experiment off closes its open panel and loads no mor
       panel()?.querySelector<HTMLButtonElement>('[data-slot="sources-step-row"]')?.click()
       await until(() => icons() > 0)
       const open = { panel: !!panel(), icons: icons() }
+      const openedPanel = panel()
+      const titles = [host.selectedTitle()]
+
+      for (const [locale, title] of [
+        ["zh", "来源 · 1"],
+        ["ar", "المصادر · 1"],
+        ["en", "Sources · 1"],
+      ] as const) {
+        host.setLocale(locale)
+        await until(() => host.selectedTitle() === title)
+        titles.push(host.selectedTitle())
+      }
+
+      const samePanel = openedPanel === panel()
 
       motionTuning.set(knob("sources.enabled"), false)
       await until(() => !panel())
       const off = { panel: !!panel(), icons: icons() }
       host.unmount()
 
-      return { open, off }
+      return { open, titles, samePanel, off }
     },
     // As JSON: the messages' type is too deep for `evaluate`'s serializable argument check.
     { modules, messages: JSON.stringify(messages) },
   )
 
-  expect(result).toEqual({ open: { panel: true, icons: 1 }, off: { panel: false, icons: 0 } })
+  expect(result).toEqual({
+    open: { panel: true, icons: 1 },
+    titles: ["Sources · 1", "来源 · 1", "المصادر · 1", "Sources · 1"],
+    samePanel: true,
+    off: { panel: false, icons: 0 },
+  })
 })

@@ -1,0 +1,15 @@
+export default {
+  "command.title": "ຖາມຄຳຖາມແຍກ",
+  "command.description": "ຮັບຄຳຕອບໂດຍບໍ່ເພີ່ມຫຍັງໃສ່ການສົນທະນາ",
+  "tab.title": "ການສົນທະນາແຍກ",
+  "question.required": "ເພີ່ມຄຳຖາມຫຼັງ /btw",
+  "follow.placeholder": "ຖາມຄຳຖາມເພີ່ມເຕີມ",
+  "follow.send": "ສົ່ງ",
+  "menu.new": "ການສົນທະນາແຍກ",
+  "actions.open": "ເປີດການສົນທະນາແຍກ",
+  error: "ບໍ່ສາມາດຕອບຄຳຖາມນີ້ໄດ້",
+  "error.empty": "ໂມເດວຕອບກັບໂດຍບໍ່ມີຂໍ້ຄວາມ.",
+  "error.timeout": "ໂມເດວໃຊ້ເວລາຕອບດົນເກີນໄປ.",
+  retry: "ລອງອີກຄັ້ງ",
+  copy: "ສຳເນົາຄຳຕອບ",
+}

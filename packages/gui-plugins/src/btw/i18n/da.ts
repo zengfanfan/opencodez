@@ -1,0 +1,15 @@
+export default {
+  "command.title": "Stil et spørgsmål ved siden af",
+  "command.description": "Få et svar uden at føje noget til samtalen",
+  "tab.title": "Sidechat",
+  "question.required": "Tilføj et spørgsmål efter /btw",
+  "follow.placeholder": "Stil et opfølgende spørgsmål",
+  "follow.send": "Send",
+  "menu.new": "Sidechat",
+  "actions.open": "Åbn sidechat",
+  error: "Spørgsmålet kunne ikke besvares",
+  "error.empty": "Modellen svarede uden tekst.",
+  "error.timeout": "Modellen var for længe om at svare.",
+  retry: "Prøv igen",
+  copy: "Kopiér svar",
+}

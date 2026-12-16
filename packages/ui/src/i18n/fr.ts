@@ -444,4 +444,8 @@ export const dict = {
   "ui.question.singleHint": "Sélectionnez une réponse",
   "ui.question.classic.multiHint": "Sélectionnez toutes les réponses applicables",
   "ui.question.custom.answerPlaceholder": "Saisissez votre propre réponse…",
+  "ui.promptInput.agentMode": "Mode {{current}}. Passer à {{next}}",
+  "ui.message.jumpToPrompt": "Aller à l’invite",
+  "ui.message.agentDetails": "Détails de l’agent",
+  "ui.message.createSession": "Nouvelle session",
 }

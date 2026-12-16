@@ -26,6 +26,12 @@ function index(input: Partial<Parameters<typeof settingsSearchIndex>[0]> = {}) {
 }
 
 describe("settings search index", () => {
+  test("ranks localized exact matches before partial matches", () => {
+    const items = ["istanbul merkez", "İstanbul"].map((title) => ({ ...index()[0], title }))
+    expect(rankSettings("istanbul", items, "tr")[0].title).toBe("İstanbul")
+    expect(rankSettings("istanbul", items, "en")[0].title).toBe("istanbul merkez")
+  })
+
   test("indexes the selected server's pages and names it only when there are several servers", () => {
     const multi = rankSettings("models", index({ selected: "remote" })).filter((item) => item.topLevel)
     expect(multi.map((item) => item.view)).toEqual([

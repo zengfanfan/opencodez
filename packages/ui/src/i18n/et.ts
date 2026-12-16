@@ -383,4 +383,8 @@ export const dict = {
   "ui.question.singleHint": "Vali üks vastus",
   "ui.question.classic.multiHint": "Vali kõik sobivad vastused",
   "ui.question.custom.answerPlaceholder": "Sisesta oma vastus…",
+  "ui.promptInput.agentMode": "Režiim: {{current}}. Lülitu režiimile {{next}}",
+  "ui.message.jumpToPrompt": "Hüppa viiba juurde",
+  "ui.message.agentDetails": "Agendi üksikasjad",
+  "ui.message.createSession": "Uus seanss",
 }

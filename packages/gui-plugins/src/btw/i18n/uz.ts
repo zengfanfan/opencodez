@@ -1,0 +1,15 @@
+export default {
+  "command.title": "Alohida savol berish",
+  "command.description": "Suhbatga hech narsa qoʻshmay javob oling",
+  "tab.title": "Yon suhbat",
+  "question.required": "/btw dan keyin savol yozing",
+  "follow.placeholder": "Qoʻshimcha savol bering",
+  "follow.send": "Yuborish",
+  "menu.new": "Yon suhbat",
+  "actions.open": "Yon suhbatni ochish",
+  error: "Bu savolga javob berib boʻlmadi",
+  "error.empty": "Model matnsiz javob qaytardi.",
+  "error.timeout": "Model javob berishga juda koʻp vaqt sarfladi.",
+  retry: "Qayta urinish",
+  copy: "Javobni nusxalash",
+}

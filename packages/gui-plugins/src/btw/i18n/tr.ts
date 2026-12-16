@@ -1,0 +1,15 @@
+export default {
+  "command.title": "Yan soru sor",
+  "command.description": "Sohbete bir şey eklemeden yanıt al",
+  "tab.title": "Yan sohbet",
+  "question.required": "/btw komutundan sonra bir soru ekle",
+  "follow.placeholder": "Bir takip sorusu sor",
+  "follow.send": "Gönder",
+  "menu.new": "Yan sohbet",
+  "actions.open": "Yan sohbeti aç",
+  error: "Bu soru yanıtlanamadı",
+  "error.empty": "Model metin içermeyen bir yanıt verdi.",
+  "error.timeout": "Modelin yanıt vermesi çok uzun sürdü.",
+  retry: "Yeniden dene",
+  copy: "Yanıtı kopyala",
+}

@@ -2,6 +2,17 @@ import { expect, story } from "../../stories/playwright/story"
 
 story.use({ viewport: { width: 1000, height: 400 } })
 
+story.describe("localized time", () => {
+  story.use({ timezoneId: "UTC", locale: "en-US" })
+
+  story("fork choices use the app language for message times", async ({ mount, page }) => {
+    await mount("app-dialog-fork-session--default", { globals: { locale: "de" } })
+    const dialog = page.getByRole("dialog", { name: "Von Nachricht abzweigen", exact: true })
+    const firstMessage = dialog.getByRole("option", { name: /^Investigate how the command palette/ })
+    await expect(firstMessage.getByText("10:00", { exact: true })).toBeVisible()
+  })
+})
+
 story("fork search anchors filtering and keyboard scrolling", async ({ mount, page }) => {
   await mount("app-dialog-fork-session--default")
   const dialog = page.getByRole("dialog", { name: "Fork from message", exact: true })

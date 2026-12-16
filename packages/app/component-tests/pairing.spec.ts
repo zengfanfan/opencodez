@@ -1,5 +1,11 @@
 import { expect, story } from "../../stories/playwright/story"
 
+story("the pairing code timer uses the application's language", async ({ mount, page }) => {
+  await mount("app-dialog-pair-device--ready", { globals: { locale: "fa" } })
+  const dialog = page.getByRole("dialog", { name: "جفت‌سازی دستگاه", exact: true })
+  await expect(dialog.getByRole("timer")).toHaveText(/[۰-۹]+:[۰-۹]{2}/)
+})
+
 story("the connect screen can retry a failed health check after scanning a one-time QR code", async ({ mount }) => {
   const component = await mount("app-connect-to-server--retry-after-scan")
   await component.getByRole("button", { name: "Read fixture QR code" }).click()

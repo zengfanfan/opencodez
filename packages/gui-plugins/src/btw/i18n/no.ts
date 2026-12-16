@@ -1,0 +1,15 @@
+export default {
+  "command.title": "Still et sidespørsmål",
+  "command.description": "Få svar uten å legge noe til samtalen",
+  "tab.title": "Sidechat",
+  "question.required": "Legg til et spørsmål etter /btw",
+  "follow.placeholder": "Still et oppfølgingsspørsmål",
+  "follow.send": "Send",
+  "menu.new": "Sidechat",
+  "actions.open": "Åpne sidechat",
+  error: "Kunne ikke svare på spørsmålet",
+  "error.empty": "Modellen svarte uten tekst.",
+  "error.timeout": "Modellen brukte for lang tid på å svare.",
+  retry: "Prøv igjen",
+  copy: "Kopier svar",
+}

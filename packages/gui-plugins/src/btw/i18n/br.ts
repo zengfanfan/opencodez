@@ -1,0 +1,15 @@
+export default {
+  "command.title": "Fazer uma pergunta à parte",
+  "command.description": "Receba uma resposta sem adicionar nada à conversa",
+  "tab.title": "Conversa paralela",
+  "question.required": "Adicione uma pergunta após /btw",
+  "follow.placeholder": "Faça uma pergunta complementar",
+  "follow.send": "Enviar",
+  "menu.new": "Conversa paralela",
+  "actions.open": "Abrir conversa paralela",
+  error: "Não foi possível responder à pergunta",
+  "error.empty": "O modelo respondeu sem texto.",
+  "error.timeout": "O modelo demorou demais para responder.",
+  retry: "Tentar novamente",
+  copy: "Copiar resposta",
+}

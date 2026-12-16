@@ -385,4 +385,8 @@ export const dict = {
   "ui.question.singleHint": "Välj ett svar",
   "ui.question.classic.multiHint": "Välj alla svar som stämmer",
   "ui.question.custom.answerPlaceholder": "Skriv ett eget svar…",
+  "ui.promptInput.agentMode": "Läge: {{current}}. Byt till {{next}}",
+  "ui.message.jumpToPrompt": "Hoppa till prompten",
+  "ui.message.agentDetails": "Agentinformation",
+  "ui.message.createSession": "Ny session",
 }

@@ -387,4 +387,8 @@ export const dict = {
   "ui.question.singleHint": "Як ҷавобро интихоб кунед",
   "ui.question.classic.multiHint": "Ҳамаи ҷавобҳои мувофиқро интихоб кунед",
   "ui.question.custom.answerPlaceholder": "Ҷавоби худро нависед…",
+  "ui.promptInput.agentMode": "Ҳолати {{current}}. Гузариш ба {{next}}",
+  "ui.message.jumpToPrompt": "Гузаштан ба дархост",
+  "ui.message.agentDetails": "Тафсилоти агент",
+  "ui.message.createSession": "Сеанси нав",
 }

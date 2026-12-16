@@ -1,4 +1,5 @@
 import { Show, type Component, type JSX } from "solid-js"
+import { useI18n } from "@opencode/ui/context/i18n"
 import { useLanguage } from "@/runtime/i18n/language"
 
 type InputKey = "text" | "image" | "audio" | "video" | "pdf"
@@ -37,6 +38,7 @@ export const ModelTooltip: Component<{ model: ModelInfo; latest?: boolean; free?
   props,
 ) => {
   const language = useLanguage()
+  const i18n = useI18n()
 
   const sourceName = (model: ModelInfo) => {
     const value = `${model.id} ${model.name}`.toLowerCase()
@@ -74,7 +76,7 @@ export const ModelTooltip: Component<{ model: ModelInfo; latest?: boolean; free?
     if (props.latest) tags.push(language.t("model.tag.latest"))
 
     if (props.free) tags.push(language.t("model.tag.free"))
-    const suffix = tags.length ? ` (${tags.join(", ")})` : ""
+    const suffix = tags.length ? ` (${i18n.list(tags)})` : ""
 
     return `${sourceName(props.model)} ${props.model.name}${suffix}`
   }
@@ -85,7 +87,7 @@ export const ModelTooltip: Component<{ model: ModelInfo; latest?: boolean; free?
     if (props.latest) tags.push(language.t("model.tag.latest"))
 
     if (props.free) tags.push(language.t("model.tag.free"))
-    const suffix = tags.length ? ` (${tags.join(", ")})` : ""
+    const suffix = tags.length ? ` (${i18n.list(tags)})` : ""
 
     return `${props.model.name}${suffix}`
   }
@@ -94,9 +96,9 @@ export const ModelTooltip: Component<{ model: ModelInfo; latest?: boolean; free?
     if (props.model.capabilities) {
       const input = props.model.capabilities.input
       const order: Array<InputKey> = ["text", "image", "audio", "video", "pdf"]
-      const entries = order.filter((key) => input[key]).map((key) => inputLabel(key))
+      const entries = order.flatMap((key) => (input[key] ? [inputLabel(key)] : []))
 
-      return entries.length ? entries.join(", ") : undefined
+      return entries.length ? i18n.list(entries) : undefined
     }
 
     const raw = props.model.modalities?.input
@@ -104,7 +106,7 @@ export const ModelTooltip: Component<{ model: ModelInfo; latest?: boolean; free?
     if (!raw) return
     const entries = raw.map((value) => inputLabel(value))
 
-    return entries.length ? entries.join(", ") : undefined
+    return entries.length ? i18n.list(entries) : undefined
   }
 
   const reasoning = () => {
@@ -118,8 +120,8 @@ export const ModelTooltip: Component<{ model: ModelInfo; latest?: boolean; free?
       : language.t("model.tooltip.reasoning.none")
   }
 
-  const context = () => language.t("model.tooltip.context", { limit: props.model.limit.context.toLocaleString() })
   const contextLimit = () => props.model.limit.context.toLocaleString(language.intl())
+  const context = () => language.t("model.tooltip.context", { limit: contextLimit() })
 
   if (props.v2) {
     return (

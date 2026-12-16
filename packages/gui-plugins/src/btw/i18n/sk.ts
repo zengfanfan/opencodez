@@ -1,0 +1,15 @@
+export default {
+  "command.title": "Položiť otázku bokom",
+  "command.description": "Získajte odpoveď bez pridania do konverzácie",
+  "tab.title": "Vedľajší chat",
+  "question.required": "Za /btw pridajte otázku",
+  "follow.placeholder": "Položte doplňujúcu otázku",
+  "follow.send": "Odoslať",
+  "menu.new": "Vedľajší chat",
+  "actions.open": "Otvoriť vedľajší chat",
+  error: "Na otázku sa nepodarilo odpovedať",
+  "error.empty": "Model odpovedal bez textu.",
+  "error.timeout": "Modelu odpoveď trvala príliš dlho.",
+  retry: "Skúsiť znova",
+  copy: "Skopírovať odpoveď",
+}

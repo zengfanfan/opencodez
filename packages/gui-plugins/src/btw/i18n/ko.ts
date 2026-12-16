@@ -1,0 +1,15 @@
+export default {
+  "command.title": "별도 질문하기",
+  "command.description": "대화에 추가하지 않고 답변 받기",
+  "tab.title": "보조 채팅",
+  "question.required": "/btw 뒤에 질문을 입력하세요",
+  "follow.placeholder": "후속 질문을 입력하세요",
+  "follow.send": "보내기",
+  "menu.new": "보조 채팅",
+  "actions.open": "보조 채팅 열기",
+  error: "질문에 답변할 수 없습니다",
+  "error.empty": "모델이 텍스트 없이 응답했습니다.",
+  "error.timeout": "모델 응답 시간이 초과되었습니다.",
+  retry: "다시 시도",
+  copy: "답변 복사",
+}

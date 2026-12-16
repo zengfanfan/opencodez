@@ -56,7 +56,6 @@ export type WordLayoutEffect =
   | { readonly type: "start-step"; readonly attempt: number; readonly defer: boolean }
   /** Withdraws the attempt's step. */
   | { readonly type: "end-step"; readonly attempt: number }
-  | { readonly type: "report-details"; readonly pageCount: number }
   /** Answers the bookmarks waiting for the layout: `completed` when the whole document is laid out. */
   | { readonly type: "resolve-waiters"; readonly completed: boolean }
 
@@ -108,10 +107,7 @@ export function transitionWordLayout(state: WordLayoutState, event: WordLayoutEv
 
     return {
       state: { status: "complete", pages },
-      effects: [
-        { type: "report-details", pageCount: pages.length },
-        { type: "resolve-waiters", completed: true },
-      ],
+      effects: [{ type: "resolve-waiters", completed: true }],
     }
   }
 

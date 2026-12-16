@@ -1,0 +1,15 @@
+export default {
+  "command.title": "Küsi eraldi küsimus",
+  "command.description": "Saa vastus ilma vestlusse midagi lisamata",
+  "tab.title": "Kõrvalvestlus",
+  "question.required": "Lisa /btw järele küsimus",
+  "follow.placeholder": "Küsi täpsustav küsimus",
+  "follow.send": "Saada",
+  "menu.new": "Kõrvalvestlus",
+  "actions.open": "Ava kõrvalvestlus",
+  error: "Küsimusele ei õnnestunud vastata",
+  "error.empty": "Mudel vastas ilma tekstita.",
+  "error.timeout": "Mudeli vastus võttis liiga kaua aega.",
+  retry: "Proovi uuesti",
+  copy: "Kopeeri vastus",
+}

@@ -1,6 +1,6 @@
 import { createSignal, onCleanup, Show, untrack } from "solid-js"
 import { Loader } from "@opencode/ui/loader"
-import { usePlugin } from "@opencode/plugin/gui"
+import { createKeyed, usePlugin } from "@opencode/plugin/gui"
 import { createOfficeWorker, type WorkerClient } from "./office-worker"
 import { OfficePages, type PaintPage } from "./pages"
 import { paper } from "./paper"
@@ -46,11 +46,19 @@ export default function OfficePresentation(props: FileViewerProps) {
     open: async (client, buffer, signal) => {
       const slides = await client.call("open", { bytes: buffer }, { transfer: [buffer], signal })
 
-      return { value: { client, slides }, details: [ctx.plural("slides", slides.length)] }
+      return { client, slides }
     },
-    onDetails: (details) => props.onDetails(details),
     onError: () => props.onError(),
   })
+
+  createKeyed(
+    () => {
+      const opened = viewer.opened()
+
+      if (opened) return ctx.plural("slides", opened.value.slides.length)
+    },
+    (details) => props.onDetails([details]),
+  )
 
   return (
     <Show

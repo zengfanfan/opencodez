@@ -1,4 +1,5 @@
 import { flow, Option, Schema } from "effect"
+import { loadAppDictionary } from "./app-dictionaries"
 
 export const DESKTOP_NATIVE_LOCALES = [
   "en",
@@ -346,15 +347,17 @@ type CloseClientKind = "desktop" | "tui" | "web" | "run" | "unknown"
 
 export function formatDesktopCloseClients(
   clients: readonly { readonly kind: CloseClientKind }[],
-  translate: (key: DesktopNativeKey, params?: Record<string, number>) => string,
+  locale: DesktopNativeLocale,
+  translate: (key: DesktopNativeKey, params?: Record<string, string>) => string,
 ): string {
   const seen: Partial<Record<CloseClientKind, number>> = {}
+  const numbers = new Intl.NumberFormat(DESKTOP_NATIVE_LOCALE_TAGS[locale], { useGrouping: false })
 
   const names = clients.map(({ kind }) => {
     const number = (seen[kind] ?? 0) + 1
     seen[kind] = number
 
-    return translate(`desktop.close.client.${kind}`, { number })
+    return translate(`desktop.close.client.${kind}`, { number: numbers.format(number) })
   })
 
   return [translate("desktop.close.connections"), ...names].join("\n")
@@ -378,6 +381,13 @@ export function createDesktopNativeBundle(
     // SAFETY: the entries map every DesktopNativeKey to a string, which is exactly DesktopNativeMessages.
     messages: Object.fromEntries(DESKTOP_NATIVE_KEYS.map((key) => [key, translate(key)])) as DesktopNativeMessages,
   }
+}
+
+/** Loads the native subset directly in the main process, even if the renderer cannot start. */
+export async function loadDesktopNativeBundle(locale: DesktopNativeLocale): Promise<DesktopNativeBundle> {
+  const messages = locale === "en" ? DESKTOP_NATIVE_ENGLISH : (await loadAppDictionary(locale)).dict
+
+  return createDesktopNativeBundle(locale, (key) => messages[key] ?? DESKTOP_NATIVE_ENGLISH[key])
 }
 
 const DesktopNativeBundleSchema = Schema.Struct({

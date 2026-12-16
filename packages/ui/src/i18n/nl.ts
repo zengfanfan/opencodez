@@ -385,4 +385,8 @@ export const dict = {
   "ui.question.singleHint": "Selecteer één antwoord",
   "ui.question.classic.multiHint": "Selecteer alle antwoorden die van toepassing zijn",
   "ui.question.custom.answerPlaceholder": "Typ je eigen antwoord…",
+  "ui.promptInput.agentMode": "Modus {{current}}. Overschakelen naar {{next}}",
+  "ui.message.jumpToPrompt": "Naar prompt springen",
+  "ui.message.agentDetails": "Agentdetails",
+  "ui.message.createSession": "Nieuwe sessie",
 }

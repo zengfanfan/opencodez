@@ -180,6 +180,7 @@ export const mainWindows = Effect.fn("Window.make")(function* (input: {
     wireWindowRecovery(win, id, {
       relaunch: input.relaunch,
       reveal: () => reveal.dispatch({ type: "recovery.requested" }),
+      earlyFailure: early?.takeRecoveryFailure(),
     })
     register(win, id)
     wireFullscreen(win)

@@ -95,10 +95,7 @@ describe("transitionWordLayout", () => {
     })
 
     expect(completed.state.status).toBe("complete")
-    expect(completed.effects).toEqual([
-      { type: "report-details", pageCount: 4 },
-      { type: "resolve-waiters", completed: true },
-    ])
+    expect(completed.effects).toEqual([{ type: "resolve-waiters", completed: true }])
   })
 
   test("a slow step keeps the loader up until it lands, so the first pages never pass for the whole document", () => {
@@ -117,10 +114,7 @@ describe("transitionWordLayout", () => {
     })
 
     expect(completed.state.status).toBe("complete")
-    expect(completed.effects).toEqual([
-      { type: "report-details", pageCount: 4 },
-      { type: "resolve-waiters", completed: true },
-    ])
+    expect(completed.effects).toEqual([{ type: "resolve-waiters", completed: true }])
   })
 
   test("a step that throws shows the notice, and Retry starts a new run", () => {

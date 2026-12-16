@@ -1,5 +1,5 @@
 import { createLatest, usePlugin, type IpcClient } from "@opencode/plugin/gui"
-import { createSignal, For, onCleanup, Show } from "solid-js"
+import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import { createStore } from "solid-js/store"
 import type { Pairing } from "./contract"
 import type definition from "./index"
@@ -9,6 +9,11 @@ type Client = IpcClient<typeof Pairing.spec>
 export function AccessSettings(props: { client: Client; local?: string; pair: (origin: string) => void }) {
   const ctx = usePlugin<typeof definition>()
   const ui = ctx.ui
+
+  const lastUsed = createMemo(() =>
+    new Intl.DateTimeFormat(ctx.locale.locale(), { dateStyle: "medium", timeStyle: "medium" }),
+  )
+
   const [revision, refresh] = createSignal(0)
   const devices = createLatest(revision, (_, signal) => props.client.devices({ signal }))
   const lan = createLatest(revision, (_, signal) => props.client.lan({ signal }))
@@ -22,15 +27,20 @@ export function AccessSettings(props: { client: Client; local?: string; pair: (o
   onCleanup(() => controller.abort())
 
   // Serialize changes and refresh from main only after the operation succeeded. A new provider remounts this component.
-  async function run(action: "lan" | "devices" | "open" | "copy", work: () => Promise<unknown>) {
+  async function run(action: "lan" | "devices" | "open" | "copy", work: () => Promise<void>) {
     if (busy()) return
     setBusy(true)
     setFeedback()
+
     try {
       await work()
+
       if (signal.aborted) return
+
       if (action === "lan") setEditing(false)
+
       if (action === "copy") setFeedback("local.copied")
+
       if (action === "devices" || action === "lan") {
         setConfirm()
         refresh((n) => n + 1)
@@ -59,9 +69,10 @@ export function AccessSettings(props: { client: Client; local?: string; pair: (o
       </ui.Button>
     </Show>
   )
+
   const enable = () =>
-    run("lan", () =>
-      props.client.setLan(
+    run("lan", async () => {
+      await props.client.setLan(
         {
           hostname: form.hostname.trim(),
           port: Number(form.port),
@@ -69,8 +80,9 @@ export function AccessSettings(props: { client: Client; local?: string; pair: (o
           key: form.key.trim(),
         },
         { signal },
-      ),
-    )
+      )
+    })
+
   const fields = ["hostname", "port", "cert", "key"] as const
   const error = () => feedback() ?? (devices.error || lan.error ? "devices.error" : undefined)
 
@@ -119,7 +131,9 @@ export function AccessSettings(props: { client: Client; local?: string; pair: (o
                 </ui.Button>
                 <ui.Button
                   disabled={busy() || lan.loading}
-                  onClick={() => void run("lan", () => props.client.setLan({ enabled: false }, { signal }))}
+                  onClick={() => void run("lan", async () => {
+                    await props.client.setLan({ enabled: false }, { signal })
+                  })}
                 >
                   {ctx.t("lan.disable")}
                 </ui.Button>
@@ -131,6 +145,7 @@ export function AccessSettings(props: { client: Client; local?: string; pair: (o
           <For each={fields}>
             {(field) => {
               const label = ctx.t(field === "hostname" ? "lan.host" : `lan.${field}`)
+
               return (
                 <ui.SettingsRow title={label}>
                   <ui.TextInput label={label} value={form[field]} onInput={(value) => update(field, value)} />
@@ -162,7 +177,7 @@ export function AccessSettings(props: { client: Client; local?: string; pair: (o
           {(device) => (
             <ui.SettingsRow
               title={device.browser}
-              description={ctx.t("devices.used", { time: new Date(device.lastUsed).toLocaleString() })}
+              description={ctx.t("devices.used", { time: lastUsed().format(device.lastUsed) })}
             >
               {revoke(device.id)}
             </ui.SettingsRow>

@@ -409,4 +409,8 @@ export const dict = {
   "ui.question.singleHint": "Bir yanıt seçin",
   "ui.question.classic.multiHint": "Uygun olan tüm yanıtları seçin",
   "ui.question.custom.answerPlaceholder": "Kendi yanıtınızı yazın…",
+  "ui.promptInput.agentMode": "{{current}} modu. {{next}} moduna geç",
+  "ui.message.jumpToPrompt": "İsteme git",
+  "ui.message.agentDetails": "Ajan ayrıntıları",
+  "ui.message.createSession": "Yeni oturum",
 } satisfies Partial<Record<Keys, string>>

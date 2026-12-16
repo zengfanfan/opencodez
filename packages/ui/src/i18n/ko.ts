@@ -405,4 +405,8 @@ export const dict = {
   "ui.question.singleHint": "답변을 하나 선택하세요",
   "ui.question.classic.multiHint": "해당하는 답변을 모두 선택하세요",
   "ui.question.custom.answerPlaceholder": "직접 답변 입력…",
+  "ui.promptInput.agentMode": "{{current}} 모드. {{next}} 모드로 전환",
+  "ui.message.jumpToPrompt": "프롬프트로 이동",
+  "ui.message.agentDetails": "에이전트 세부 정보",
+  "ui.message.createSession": "새 세션",
 }

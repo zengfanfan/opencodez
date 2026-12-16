@@ -544,4 +544,8 @@ export const dict = {
   "ui.question.singleHint": "حدد إجابة واحدة",
   "ui.question.classic.multiHint": "حدد كل الإجابات التي تنطبق",
   "ui.question.custom.answerPlaceholder": "اكتب إجابتك الخاصة…",
+  "ui.promptInput.agentMode": "وضع {{current}}. التبديل إلى {{next}}",
+  "ui.message.jumpToPrompt": "الانتقال إلى المطالبة",
+  "ui.message.agentDetails": "تفاصيل الوكيل",
+  "ui.message.createSession": "جلسة جديدة",
 }

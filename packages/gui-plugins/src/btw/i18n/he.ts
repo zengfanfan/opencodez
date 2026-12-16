@@ -1,0 +1,15 @@
+export default {
+  "command.title": "לשאול שאלה בצד",
+  "command.description": "קבלת תשובה בלי להוסיף דבר לשיחה",
+  "tab.title": "שיחה צדדית",
+  "question.required": "יש להוסיף שאלה לאחר /btw",
+  "follow.placeholder": "לשאול שאלת המשך",
+  "follow.send": "שליחה",
+  "menu.new": "שיחה צדדית",
+  "actions.open": "פתיחת שיחה צדדית",
+  error: "לא ניתן היה לענות על השאלה",
+  "error.empty": "המודל השיב ללא טקסט.",
+  "error.timeout": "תשובת המודל ארכה זמן רב מדי.",
+  retry: "ניסיון חוזר",
+  copy: "העתקת תשובה",
+}

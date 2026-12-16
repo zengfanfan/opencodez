@@ -383,4 +383,8 @@ export const dict = {
   "ui.question.singleHint": "Нэг хариулт сонгоно уу",
   "ui.question.classic.multiHint": "Тохирох бүх хариултыг сонгоно уу",
   "ui.question.custom.answerPlaceholder": "Өөрийн хариултыг бичнэ үү…",
+  "ui.promptInput.agentMode": "{{current}} горим. {{next}} горимд шилжих",
+  "ui.message.jumpToPrompt": "Оруулсан хүсэлт рүү очих",
+  "ui.message.agentDetails": "Агентын дэлгэрэнгүй",
+  "ui.message.createSession": "Шинэ сесс",
 }

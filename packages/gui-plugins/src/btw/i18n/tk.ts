@@ -1,0 +1,15 @@
+export default {
+  "command.title": "Aýratyn sorag ber",
+  "command.description": "Söhbete hiç zat goşmazdan jogap al",
+  "tab.title": "Aýratyn söhbet",
+  "question.required": "/btw-dan soň sorag ýaz",
+  "follow.placeholder": "Goşmaça sorag ber",
+  "follow.send": "Iber",
+  "menu.new": "Aýratyn söhbet",
+  "actions.open": "Aýratyn söhbeti aç",
+  error: "Bu soraga jogap berip bolmady",
+  "error.empty": "Model tekstsiz jogap berdi.",
+  "error.timeout": "Model jogap bermek üçin örän köp wagt sarp etdi.",
+  retry: "Täzeden synanyş",
+  copy: "Jogaby göçür",
+}

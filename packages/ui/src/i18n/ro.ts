@@ -420,4 +420,8 @@ export const dict = {
   "ui.question.singleHint": "Selectează un răspuns",
   "ui.question.classic.multiHint": "Selectează toate răspunsurile care se aplică",
   "ui.question.custom.answerPlaceholder": "Scrie propriul răspuns…",
+  "ui.promptInput.agentMode": "Modul {{current}}. Comută la {{next}}",
+  "ui.message.jumpToPrompt": "Sari la solicitare",
+  "ui.message.agentDetails": "Detalii despre agent",
+  "ui.message.createSession": "Sesiune nouă",
 }

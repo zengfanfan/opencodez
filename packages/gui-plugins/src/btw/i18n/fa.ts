@@ -1,0 +1,15 @@
+export default {
+  "command.title": "پرسیدن سؤال جانبی",
+  "command.description": "پاسخ بگیرید بدون اینکه چیزی به گفتگو اضافه شود",
+  "tab.title": "گفتگوی جانبی",
+  "question.required": "پس از /btw سؤالی وارد کنید",
+  "follow.placeholder": "سؤال تکمیلی بپرسید",
+  "follow.send": "ارسال",
+  "menu.new": "گفتگوی جانبی",
+  "actions.open": "باز کردن گفتگوی جانبی",
+  error: "پاسخ به سؤال ممکن نبود",
+  "error.empty": "مدل بدون متن پاسخ داد.",
+  "error.timeout": "پاسخ مدل بیش از حد طول کشید.",
+  retry: "تلاش دوباره",
+  copy: "کپی پاسخ",
+}

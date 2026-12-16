@@ -22,12 +22,10 @@ export type WorkerState<T> =
 export type WorkerEvent<T> =
   /** The view received new bytes: a newly opened or reloaded file. */
   | { readonly type: "bytes.changed"; readonly bytes: Uint8Array }
-  /** `details` are the facts about the file the toolbar shows, when the viewer knows them at open. */
   | {
       readonly type: "open.succeeded"
       readonly attempt: number
       readonly value: T
-      readonly details: readonly string[] | undefined
     }
   /** The worker could not open the bytes, or its open call rejected. */
   | { readonly type: "open.failed"; readonly attempt: number }
@@ -42,7 +40,6 @@ export type WorkerEffect =
   | { readonly type: "cancel-open-timeout"; readonly attempt: number }
   /** Ends the attempt's timeout, aborts its calls and terminates its worker, which frees the engine's memory. */
   | { readonly type: "close-worker"; readonly attempt: number }
-  | { readonly type: "report-details"; readonly details: readonly string[] }
   | { readonly type: "report-error" }
 
 export type WorkerTransition<T> = { readonly state: WorkerState<T>; readonly effects: readonly WorkerEffect[] }
@@ -80,11 +77,10 @@ export function transitionWorker<T>(state: WorkerState<T>, event: WorkerEvent<T>
   if (state.status !== "opening") return { state, effects: NONE }
 
   if (event.type === "open.succeeded") {
-    const settled: WorkerEffect = { type: "cancel-open-timeout", attempt: state.attempt }
 
     return {
       state: { status: "open", attempt: state.attempt, value: event.value },
-      effects: event.details ? [settled, { type: "report-details", details: event.details }] : [settled],
+      effects: [{ type: "cancel-open-timeout", attempt: state.attempt }],
     }
   }
 

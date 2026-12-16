@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import tailwindcss from "@tailwindcss/vite"
@@ -12,6 +12,12 @@ const packages = path.resolve(here, "..")
 const app = path.resolve(packages, "app/src")
 const mocks = path.resolve(here, "mocks")
 const roots = ["ui", "session-ui", "app", "gui-plugins"].map((name) => path.resolve(packages, name, "src"))
+const officeDeps = ["@betteroffice/docx", "@betteroffice/fonts", "@betteroffice/pptx", "@betteroffice/xlsx"]
+const officeRoots = officeDeps.map((dependency) => {
+  const link = path.resolve(packages, "gui-plugins/node_modules", dependency)
+
+  return realpathSync(existsSync(link) ? link : path.resolve(packages, "../node_modules", dependency))
+})
 
 // Component tests import real modules by URL (`source("../src/…")`, `new URL("./x.fixture.tsx", import.meta.url)`),
 // past the mock aliases. Read those paths from the specs so the dependency optimizer crawls exactly what they load.
@@ -34,6 +40,8 @@ export default defineConfig({
   plugins: [solid(), tailwindcss(), storyIndex(roots)],
   publicDir: path.resolve(packages, "app/public"),
   optimizeDeps: {
+    // Like the app, keep Office workers beside the WASM and fonts they load relative to import.meta.url.
+    exclude: officeDeps,
     // Vite finds a dependency on its first import and reloads every open page, which would abort a component test
     // mid-import. Crawl the stories, the workers (the scan does not follow `new Worker(new URL(…))`), the modules the
     // component tests load, and the frame, so the first browser request never discovers a new dependency.
@@ -72,7 +80,7 @@ export default defineConfig({
   server: {
     host: "127.0.0.1",
     fs: {
-      allow: [searchForWorkspaceRoot(process.cwd()), packages],
+      allow: [searchForWorkspaceRoot(process.cwd()), packages, ...officeRoots],
     },
   },
 })

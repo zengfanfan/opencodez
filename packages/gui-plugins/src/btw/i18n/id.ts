@@ -1,0 +1,15 @@
+export default {
+  "command.title": "Ajukan pertanyaan terpisah",
+  "command.description": "Dapatkan jawaban tanpa menambahkannya ke percakapan",
+  "tab.title": "Obrolan sampingan",
+  "question.required": "Tambahkan pertanyaan setelah /btw",
+  "follow.placeholder": "Ajukan pertanyaan lanjutan",
+  "follow.send": "Kirim",
+  "menu.new": "Obrolan sampingan",
+  "actions.open": "Buka obrolan sampingan",
+  error: "Pertanyaan tidak dapat dijawab",
+  "error.empty": "Model membalas tanpa teks.",
+  "error.timeout": "Model terlalu lama merespons.",
+  retry: "Coba lagi",
+  copy: "Salin jawaban",
+}

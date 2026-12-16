@@ -1,0 +1,15 @@
+export default {
+  "command.title": "Poser une question à part",
+  "command.description": "Obtenez une réponse sans rien ajouter à la conversation",
+  "tab.title": "Discussion annexe",
+  "question.required": "Ajoutez une question après /btw",
+  "follow.placeholder": "Posez une question complémentaire",
+  "follow.send": "Envoyer",
+  "menu.new": "Discussion annexe",
+  "actions.open": "Ouvrir une discussion annexe",
+  error: "Impossible de répondre à cette question",
+  "error.empty": "Le modèle a répondu sans texte.",
+  "error.timeout": "Le modèle a mis trop de temps à répondre.",
+  retry: "Réessayer",
+  copy: "Copier la réponse",
+}

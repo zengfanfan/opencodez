@@ -454,4 +454,8 @@ export const dict = {
   "ui.question.singleHint": "Vyberte jednu odpoveď",
   "ui.question.classic.multiHint": "Vyberte všetky vhodné odpovede",
   "ui.question.custom.answerPlaceholder": "Napíšte vlastnú odpoveď…",
+  "ui.promptInput.agentMode": "Režim: {{current}}. Prepnúť na {{next}}",
+  "ui.message.jumpToPrompt": "Prejsť na zadanie",
+  "ui.message.agentDetails": "Podrobnosti o agentovi",
+  "ui.message.createSession": "Nová relácia",
 }

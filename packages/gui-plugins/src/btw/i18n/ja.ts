@@ -1,0 +1,15 @@
+export default {
+  "command.title": "別の質問をする",
+  "command.description": "会話に追加せずに回答を得る",
+  "tab.title": "サイドチャット",
+  "question.required": "/btw の後に質問を入力してください",
+  "follow.placeholder": "追加の質問をする",
+  "follow.send": "送信",
+  "menu.new": "サイドチャット",
+  "actions.open": "サイドチャットを開く",
+  error: "質問に回答できませんでした",
+  "error.empty": "モデルはテキストを含まない応答を返しました。",
+  "error.timeout": "モデルの応答がタイムアウトしました。",
+  retry: "再試行",
+  copy: "回答をコピー",
+}

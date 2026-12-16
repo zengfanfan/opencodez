@@ -4,6 +4,8 @@
 /** How long the model's chunk may take to load before the panel offers a retry. */
 export const BROWSER_MODEL_LOAD_TIMEOUT_MS = 15_000
 
+type BrowserModelError = { readonly type: "timeout" } | { readonly type: "detail"; readonly detail: string }
+
 /**
  * - `unloaded`: no session opened yet; `issued` is the last attempt handed out.
  * - `loading`: the model's chunk loads.
@@ -15,7 +17,7 @@ export type BrowserModelState<M> =
   | { readonly status: "unloaded"; readonly issued: number }
   | { readonly status: "loading"; readonly attempt: number }
   | { readonly status: "loaded"; readonly model: M }
-  | { readonly status: "failed"; readonly issued: number; readonly error: string }
+  | { readonly status: "failed"; readonly issued: number; readonly error: BrowserModelError }
   | { readonly status: "disposed" }
 
 export type BrowserModelEvent<M> =
@@ -25,7 +27,7 @@ export type BrowserModelEvent<M> =
   | { readonly type: "retry.requested" }
   | { readonly type: "load.succeeded"; readonly attempt: number; readonly model: M }
   /** The chunk failed to load or ran out of time. */
-  | { readonly type: "load.failed"; readonly attempt: number; readonly error: string }
+  | { readonly type: "load.failed"; readonly attempt: number; readonly error: BrowserModelError }
   | { readonly type: "disposed" }
 
 export type BrowserModelEffect = { readonly type: "load-model"; readonly attempt: number }

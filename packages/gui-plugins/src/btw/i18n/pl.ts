@@ -1,0 +1,15 @@
+export default {
+  "command.title": "Zadaj pytanie na boku",
+  "command.description": "Uzyskaj odpowiedź bez dodawania jej do rozmowy",
+  "tab.title": "Czat poboczny",
+  "question.required": "Dodaj pytanie po /btw",
+  "follow.placeholder": "Zadaj dodatkowe pytanie",
+  "follow.send": "Wyślij",
+  "menu.new": "Czat poboczny",
+  "actions.open": "Otwórz czat poboczny",
+  error: "Nie udało się odpowiedzieć na pytanie",
+  "error.empty": "Model odpowiedział bez tekstu.",
+  "error.timeout": "Model zbyt długo odpowiadał.",
+  retry: "Spróbuj ponownie",
+  copy: "Kopiuj odpowiedź",
+}

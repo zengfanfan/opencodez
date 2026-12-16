@@ -1,5 +1,15 @@
 import { expect, story } from "../../stories/playwright/story"
 
+story("format large diff counts in the application's language", async ({ mount }) => {
+  const root = await mount("components-session-review--inline-changes", {
+    args: { aboveLineLimit: true },
+    globals: { locale: "de" },
+  })
+
+  const warning = root.locator('[data-slot="session-review-large-diff-meta"]')
+  await expect(warning).toHaveText(["Limit: 500 geänderte Zeilen. Aktuell: 1.200 geänderte Zeilen."])
+})
+
 for (const split of [false, true]) {
   for (const theme of ["light", "dark"]) {
     story(`highlights changed words in ${split ? "split" : "unified"} ${theme} diffs`, async ({ mount }) => {

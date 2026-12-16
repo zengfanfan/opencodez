@@ -442,4 +442,8 @@ export const dict = {
   "ui.question.singleHint": "Odaberite jedan odgovor",
   "ui.question.classic.multiHint": "Odaberite sve primjenjive odgovore",
   "ui.question.custom.answerPlaceholder": "Unesite svoj odgovor…",
+  "ui.promptInput.agentMode": "Način rada: {{current}}. Prebaci na {{next}}",
+  "ui.message.jumpToPrompt": "Idi na upit",
+  "ui.message.agentDetails": "Detalji o agentu",
+  "ui.message.createSession": "Nova sesija",
 } satisfies Partial<Record<Keys, string>>

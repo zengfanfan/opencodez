@@ -404,4 +404,8 @@ export const dict = {
   "ui.question.singleHint": "เลือกหนึ่งคำตอบ",
   "ui.question.classic.multiHint": "เลือกคำตอบที่เกี่ยวข้องทั้งหมด",
   "ui.question.custom.answerPlaceholder": "พิมพ์คำตอบของคุณเอง…",
+  "ui.promptInput.agentMode": "โหมด {{current}} สลับเป็น {{next}}",
+  "ui.message.jumpToPrompt": "ไปที่พรอมต์",
+  "ui.message.agentDetails": "รายละเอียดเอเจนต์",
+  "ui.message.createSession": "เซสชันใหม่",
 }

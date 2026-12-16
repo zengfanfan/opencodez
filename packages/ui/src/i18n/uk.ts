@@ -477,4 +477,8 @@ export const dict = {
   "ui.question.singleHint": "Виберіть одну відповідь",
   "ui.question.classic.multiHint": "Виберіть усі відповідні варіанти",
   "ui.question.custom.answerPlaceholder": "Введіть власну відповідь…",
+  "ui.promptInput.agentMode": "Режим {{current}}. Перейти до {{next}}",
+  "ui.message.jumpToPrompt": "Перейти до запиту",
+  "ui.message.agentDetails": "Відомості про агента",
+  "ui.message.createSession": "Нова сесія",
 }

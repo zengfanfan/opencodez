@@ -64,7 +64,7 @@ export function SettingsSearch() {
 
   const catalog = createSettingsSearchCatalog()
 
-  const matches = createMemo(() => rankSettings(search.query(), catalog()))
+  const matches = createMemo(() => rankSettings(search.query(), catalog(), language.intl()))
 
   const category = (item: SettingsSearchResult) =>
     item.topLevel

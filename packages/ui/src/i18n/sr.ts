@@ -419,4 +419,8 @@ export const dict = {
   "ui.question.singleHint": "Изаберите један одговор",
   "ui.question.classic.multiHint": "Изаберите све одговоре који важе",
   "ui.question.custom.answerPlaceholder": "Унесите свој одговор…",
+  "ui.promptInput.agentMode": "Режим: {{current}}. Пребаци на {{next}}",
+  "ui.message.jumpToPrompt": "Пређи на упит",
+  "ui.message.agentDetails": "Детаљи о агенту",
+  "ui.message.createSession": "Нова сесија",
 }

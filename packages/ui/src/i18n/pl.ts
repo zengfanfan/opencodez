@@ -473,4 +473,8 @@ export const dict = {
   "ui.question.singleHint": "Wybierz jedną odpowiedź",
   "ui.question.classic.multiHint": "Wybierz wszystkie pasujące odpowiedzi",
   "ui.question.custom.answerPlaceholder": "Wpisz własną odpowiedź…",
+  "ui.promptInput.agentMode": "Tryb: {{current}}. Przełącz na {{next}}",
+  "ui.message.jumpToPrompt": "Przejdź do polecenia",
+  "ui.message.agentDetails": "Szczegóły agenta",
+  "ui.message.createSession": "Nowa sesja",
 }

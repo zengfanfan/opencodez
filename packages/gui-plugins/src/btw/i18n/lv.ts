@@ -1,0 +1,15 @@
+export default {
+  "command.title": "Uzdot atsevišķu jautājumu",
+  "command.description": "Saņemiet atbildi, neko nepievienojot sarunai",
+  "tab.title": "Blakus saruna",
+  "question.required": "Pievienojiet jautājumu pēc /btw",
+  "follow.placeholder": "Uzdodiet papildjautājumu",
+  "follow.send": "Sūtīt",
+  "menu.new": "Blakus saruna",
+  "actions.open": "Atvērt blakus sarunu",
+  error: "Neizdevās atbildēt uz jautājumu",
+  "error.empty": "Modelis atbildēja bez teksta.",
+  "error.timeout": "Modelis atbildēja pārāk ilgi.",
+  retry: "Mēģināt vēlreiz",
+  copy: "Kopēt atbildi",
+}

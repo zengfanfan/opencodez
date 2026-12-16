@@ -1,0 +1,15 @@
+export default {
+  "command.title": "Fes una pregunta a part",
+  "command.description": "Obtén una resposta sense afegir res a la conversa",
+  "tab.title": "Xat paral·lel",
+  "question.required": "Afegeix una pregunta després de /btw",
+  "follow.placeholder": "Fes una pregunta de seguiment",
+  "follow.send": "Envia",
+  "menu.new": "Xat paral·lel",
+  "actions.open": "Obre un xat paral·lel",
+  error: "No s’ha pogut respondre la pregunta",
+  "error.empty": "El model ha respost sense text.",
+  "error.timeout": "El model ha trigat massa a respondre.",
+  retry: "Torna-ho a provar",
+  copy: "Copia la resposta",
+}

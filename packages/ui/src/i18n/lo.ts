@@ -384,4 +384,8 @@ export const dict = {
   "ui.question.singleHint": "ເລືອກໜຶ່ງຄຳຕອບ",
   "ui.question.classic.multiHint": "ເລືອກທຸກຄຳຕອບທີ່ກ່ຽວຂ້ອງ",
   "ui.question.custom.answerPlaceholder": "ພິມຄຳຕອບຂອງທ່ານເອງ…",
+  "ui.promptInput.agentMode": "ໂໝດ {{current}}. ສະຫຼັບໄປຫາ {{next}}",
+  "ui.message.jumpToPrompt": "ໄປຫາຄຳສັ່ງ",
+  "ui.message.agentDetails": "ລາຍລະອຽດເອເຈນ",
+  "ui.message.createSession": "ເຊດຊັນໃໝ່",
 }

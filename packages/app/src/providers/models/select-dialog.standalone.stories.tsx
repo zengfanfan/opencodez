@@ -5,6 +5,7 @@ import { createStore } from "solid-js/store"
 import { DialogStoryRuntime } from "@/components-lab/dialog-story-runtime"
 import type { ModelSelection } from "./selection"
 import { DialogSelectModel } from "./select-dialog"
+import { ModelTooltip } from "./tooltip"
 
 type StoryModel = NonNullable<ReturnType<ModelSelection["current"]>>
 
@@ -168,6 +169,10 @@ export const Dialog = {
       <SelectorStory />
     </DialogStoryRuntime>
   ),
+}
+
+export const CapabilitiesTooltip = {
+  render: () => <ModelTooltip model={models[0]} v2 />,
 }
 
 export const Favorites = {

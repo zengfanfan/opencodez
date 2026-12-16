@@ -15,11 +15,10 @@ const bytes = new Uint8Array([1, 2, 3])
 
 const reloaded = new Uint8Array([4, 5, 6])
 
-const opened = (attempt: number, details?: readonly string[]): WorkerEvent<Value> => ({
+const opened = (attempt: number): WorkerEvent<Value> => ({
   type: "open.succeeded",
   attempt,
   value: { name: `file ${attempt}` },
-  details,
 })
 
 // Folds the events in order and returns the last transition.
@@ -57,34 +56,28 @@ describe("transitionWorker", () => {
     expect(workerLoading(crashed.state)).toBe(false)
   })
 
-  test("an open reply that lands after the worker failed never shows the file or its details", () => {
+  test("an open reply that lands after the worker failed never shows the file", () => {
     const crashed = replay([
       { type: "bytes.changed", bytes },
       { type: "worker.crashed", attempt: 1 },
     ])
 
-    const late = transitionWorker(crashed.state, opened(1, ["3 slides"]))
+    const late = transitionWorker(crashed.state, opened(1))
 
     expect(late.state).toBe(crashed.state)
     expect(late.effects).toEqual([])
     expect(workerOpened(late.state)).toBeUndefined()
   })
 
-  test("an open reports its details and shows the file", () => {
-    const result = replay([{ type: "bytes.changed", bytes }, opened(1, ["2 sheets"])])
+  test("a successful open shows the file and cancels its timeout", () => {
+    const result = replay([{ type: "bytes.changed", bytes }, opened(1)])
 
     expect(result).toEqual({
       state: { status: "open", attempt: 1, value: { name: "file 1" } },
-      effects: [
-        { type: "cancel-open-timeout", attempt: 1 },
-        { type: "report-details", details: ["2 sheets"] },
-      ],
+      effects: [{ type: "cancel-open-timeout", attempt: 1 }],
     })
     expect(workerOpened(result.state) === result.state).toBe(true)
     expect(workerLoading(result.state)).toBe(false)
-    expect(replay([{ type: "bytes.changed", bytes }, opened(1)]).effects).toEqual([
-      { type: "cancel-open-timeout", attempt: 1 },
-    ])
   })
 
   test("a worker that crashes after the file showed takes it down once", () => {

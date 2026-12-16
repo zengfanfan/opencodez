@@ -411,4 +411,8 @@ export const dict = {
   "ui.question.singleHint": "Wählen Sie eine Antwort",
   "ui.question.classic.multiHint": "Wählen Sie alle zutreffenden Antworten",
   "ui.question.custom.answerPlaceholder": "Eigene Antwort eingeben…",
+  "ui.promptInput.agentMode": "Modus {{current}}. Zu {{next}} wechseln",
+  "ui.message.jumpToPrompt": "Zur Eingabe springen",
+  "ui.message.agentDetails": "Agentendetails",
+  "ui.message.createSession": "Neue Sitzung",
 } satisfies Partial<Record<Keys, string>>

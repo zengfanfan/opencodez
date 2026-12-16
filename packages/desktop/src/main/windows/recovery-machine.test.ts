@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test"
+import { createEarlyRecoveryBuffer, type RendererFailure } from "./recovery-events"
 import {
   createRecoveryDriver,
   EXPORT_TIMEOUT_MS,
@@ -61,6 +62,26 @@ const sampleStart = (attempt: number): RecoveryCommand[] => [
 const incidentOf = (state: RecoveryState) => selectDialog(state)?.incident.kind
 
 describe("window recovery", () => {
+  const earlyLoadFailed = { ...loadFailed, source: "did-fail-load" } satisfies RendererFailure
+  const earlyCrash = { type: "process.gone", reason: "crashed", exitCode: 1 } satisfies RendererFailure
+
+  test.each([
+    { name: "main frame load failure", recorded: [earlyLoadFailed], loaded: false, dialog: "load-failed" },
+    { name: "render process crashed", recorded: [earlyLoadFailed, earlyCrash], loaded: false, dialog: "terminated" },
+    { name: "subframe load failed", recorded: [{ ...earlyLoadFailed, isMainFrame: false }], loaded: false, dialog: undefined },
+    { name: "navigation aborted", recorded: [{ ...earlyLoadFailed, code: -3 }], loaded: false, dialog: undefined },
+    { name: "renderer loaded afterwards", recorded: [earlyLoadFailed], loaded: true, dialog: undefined },
+  ] as const)("hands off the early window incident once when $name", (row) => {
+    const buffer = createEarlyRecoveryBuffer()
+    row.recorded.forEach(buffer.record)
+
+    if (row.loaded) buffer.loaded()
+
+    const incident = buffer.take()
+    expect(incidentOf(replay(incident ? [incident] : []).state)).toBe(row.dialog)
+    expect(buffer.take()).toBeUndefined()
+  })
+
   test("a crash replaces an open unresponsive dialog and drops its late answer", () => {
     const hung = replay([
       unresponsive,

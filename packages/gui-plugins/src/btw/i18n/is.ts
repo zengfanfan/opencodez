@@ -1,0 +1,15 @@
+export default {
+  "command.title": "Spyrja aukaspurningar",
+  "command.description": "Fáðu svar án þess að bæta neinu við samtalið",
+  "tab.title": "Hliðarsamtal",
+  "question.required": "Bættu spurningu við á eftir /btw",
+  "follow.placeholder": "Spurðu framhaldsspurningar",
+  "follow.send": "Senda",
+  "menu.new": "Hliðarsamtal",
+  "actions.open": "Opna hliðarsamtal",
+  error: "Ekki tókst að svara spurningunni",
+  "error.empty": "Líkanið svaraði án texta.",
+  "error.timeout": "Líkanið var of lengi að svara.",
+  retry: "Reyna aftur",
+  copy: "Afrita svar",
+}

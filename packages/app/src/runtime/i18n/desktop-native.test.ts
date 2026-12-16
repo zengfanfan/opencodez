@@ -9,6 +9,7 @@ import {
   DESKTOP_NATIVE_MAX_PAYLOAD_BYTES,
   formatDesktopCloseClients,
   formatDesktopNativeMessage,
+  loadDesktopNativeBundle,
   parseDesktopNativeBundle,
 } from "./desktop-native"
 import { dict as zh } from "./zh"
@@ -50,18 +51,33 @@ describe("desktop native translations", () => {
     expect(formatDesktopNativeMessage("{{known}} {{unknown}}", { known: "yes" })).toBe("yes {{unknown}}")
   })
 
-  test("lists each remaining client and numbers multiple clients of the same kind", () => {
-    const label = formatDesktopCloseClients([{ kind: "tui" }, { kind: "web" }, { kind: "tui" }, { kind: "unknown" }], (key, params) =>
-      formatDesktopNativeMessage(DESKTOP_NATIVE_ENGLISH[key], params),
+  test.each([
+    ["en", "1", "2"],
+    ["fa", "۱", "۲"],
+  ] as const)("numbers clients of the same kind using the %s locale", (locale, first, second) => {
+    const label = formatDesktopCloseClients(
+      [{ kind: "tui" }, { kind: "web" }, { kind: "tui" }, { kind: "unknown" }],
+      locale,
+      (key, params) => formatDesktopNativeMessage(DESKTOP_NATIVE_ENGLISH[key], params),
     )
 
     expect(label.split("\n")).toEqual([
       "These clients are still connected",
-      "Terminal interface 1",
-      "Browser 1",
-      "Terminal interface 2",
-      "Unknown client 1",
+      `Terminal interface ${first}`,
+      `Browser ${first}`,
+      `Terminal interface ${second}`,
+      `Unknown client ${first}`,
     ])
+  })
+
+  test("the installer instructions name the installed command in every language", async () => {
+    const bundles = await Promise.all(DESKTOP_NATIVE_LOCALES.map(loadDesktopNativeBundle))
+
+    const wrongCommand = bundles
+      .filter((bundle) => !/\bopencode\b/.test(bundle.messages["desktop.cli.installed.message"]))
+      .map((bundle) => bundle.locale)
+
+    expect(wrongCommand).toEqual([])
   })
 })
 

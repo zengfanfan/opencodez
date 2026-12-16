@@ -3,6 +3,13 @@
 - This repository does not use Changesets. Do not add `.changeset` files; follow the existing release workflow instead.
 - The default branch is `dev`. Base branches and worktrees on `origin/dev`, target PRs at `dev`, and diff against `origin/dev` unless told otherwise.
 
+## GUI Localization
+
+- Whenever you add, change, or move GUI copy, use the typed localization API for the surface that displays it. This applies to the web and desktop app, shared components, built-in GUI plugins, and native desktop UI.
+- Check all user-facing text, including visible labels, placeholders, tooltips, accessible names, menus, dialogs, notifications, empty states, and errors. Localize complete phrases, counts, dates, numbers, and lists through the existing localization and formatting helpers.
+- Reuse the owning catalog and preserve existing English copy and keys when moving text. Check that affected keys and placeholders resolve in each supported locale and that the affected UI follows the selected language. Use the package localization review process for non-English copy. Track missing translations until reviewed and shipped.
+- Keep user and model content, external diagnostics, paths, commands, code identifiers, and proper names intact. Localize the app-provided labels and explanations around them.
+
 ## Live TUI Testing
 
 - Run `bun run dev:live` from a development worktree to test its TUI against the currently elected `opencode` background server and live sessions.

@@ -1,0 +1,15 @@
+export default {
+  "command.title": "Postavi ločeno vprašanje",
+  "command.description": "Pridobi odgovor, ne da bi kaj dodal v pogovor",
+  "tab.title": "Stranski klepet",
+  "question.required": "Za /btw dodaj vprašanje",
+  "follow.placeholder": "Postavi dodatno vprašanje",
+  "follow.send": "Pošlji",
+  "menu.new": "Stranski klepet",
+  "actions.open": "Odpri stranski klepet",
+  error: "Na vprašanje ni bilo mogoče odgovoriti",
+  "error.empty": "Model je odgovoril brez besedila.",
+  "error.timeout": "Model je za odgovor potreboval predolgo.",
+  retry: "Poskusi znova",
+  copy: "Kopiraj odgovor",
+}

@@ -1,25 +1,58 @@
 import {
   DESKTOP_NATIVE_ENGLISH,
   DESKTOP_NATIVE_KEYS,
+  DESKTOP_NATIVE_LOCALES,
   DESKTOP_NATIVE_LOCALE_TAGS,
+  detectDesktopNativeLocale,
   formatDesktopNativeMessage,
+  loadDesktopNativeBundle,
   type DesktopNativeBundle,
   type DesktopNativeKey,
 } from "@opencode/app/i18n/desktop-native"
+import { Effect, Option, Schema } from "effect"
+import type { StateStore } from "../storage/state"
 
 let bundle: DesktopNativeBundle = { locale: "en", messages: { ...DESKTOP_NATIVE_ENGLISH } }
 
 const listeners = new Set<() => void>()
 
+const storedNativeLocale = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ locale: Schema.Literals(DESKTOP_NATIVE_LOCALES) })),
+)
+
+export function initializeNativeTranslations(storage: Pick<StateStore, "get">, systemLanguages: readonly string[]) {
+  return Effect.gen(function* () {
+    const current = bundle
+
+    const raw = yield* Effect.try(() => storage.get("opencode.global.dat", "language")).pipe(
+      Effect.catch((error) => Effect.logWarning("failed to read the desktop language", { error }).pipe(Effect.as(null))),
+    )
+
+    const saved = Option.getOrUndefined(storedNativeLocale(raw))
+
+    const startup = yield* Effect.tryPromise(() =>
+      loadDesktopNativeBundle(saved?.locale ?? detectDesktopNativeLocale(systemLanguages)),
+    ).pipe(
+      Effect.tapError((error) => Effect.logWarning("failed to load native translations", { error })),
+      Effect.option,
+    )
+
+    // A language selected while the startup dictionary was loading takes precedence.
+    if (bundle === current && Option.isSome(startup)) setNativeTranslations(startup.value)
+  })
+}
+
 export function setNativeTranslations(next: DesktopNativeBundle) {
+  const previous = bundle
+  bundle = next
+
   if (
-    next.locale === bundle.locale &&
-    DESKTOP_NATIVE_KEYS.every((key) => next.messages[key] === bundle.messages[key])
+    next.locale === previous.locale &&
+    DESKTOP_NATIVE_KEYS.every((key) => next.messages[key] === previous.messages[key])
   ) {
     return false
   }
 
-  bundle = next
   listeners.forEach((listener) => listener())
 
   return true
@@ -39,7 +72,7 @@ export function nativeLanguageOptions(tags: readonly string[]) {
     .toSorted((a, b) => a.label.localeCompare(b.label, locale))
 }
 
-/** The app locale the renderer last pushed. GUI plugin catalogs resolve against it. */
+/** The current app locale. GUI plugin catalogs resolve against it. */
 export function nativeLocale() {
   return bundle.locale
 }

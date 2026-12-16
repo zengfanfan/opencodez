@@ -195,13 +195,13 @@ index 10f6680097..ef26792ffe 100644
 ]
 
 export const InlineChanges = {
-  args: { split: false },
-  render: (args: { split: boolean }) => (
+  args: { split: false, aboveLineLimit: false },
+  render: (args: { split: boolean; aboveLineLimit: boolean }) => (
     <CurrentSessionProviders document={editThenTestDocument}>
       <div class="mx-auto h-screen min-h-[620px] w-full max-w-[1100px] overflow-hidden bg-background-base">
         <SessionReview
           title="OpenCode Git history"
-          diffs={gitDiffs}
+          diffs={args.aboveLineLimit ? [{ ...gitDiffs[0], additions: 1200, deletions: 0 }] : gitDiffs}
           open={gitDiffs.map((diff) => diff.file)}
           split={args.split}
         />

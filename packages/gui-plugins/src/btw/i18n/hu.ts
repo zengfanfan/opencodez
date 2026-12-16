@@ -1,0 +1,15 @@
+export default {
+  "command.title": "Tegyél fel mellékkérdést",
+  "command.description": "Kapj választ anélkül, hogy bármi bekerülne a beszélgetésbe",
+  "tab.title": "Mellékbeszélgetés",
+  "question.required": "Írj egy kérdést a /btw után",
+  "follow.placeholder": "Tegyél fel további kérdést",
+  "follow.send": "Küldés",
+  "menu.new": "Mellékbeszélgetés",
+  "actions.open": "Mellékbeszélgetés megnyitása",
+  error: "Nem sikerült válaszolni a kérdésre",
+  "error.empty": "A modell szöveg nélkül válaszolt.",
+  "error.timeout": "A modell túl sokáig válaszolt.",
+  retry: "Újrapróbálkozás",
+  copy: "Válasz másolása",
+}

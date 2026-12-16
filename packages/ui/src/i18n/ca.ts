@@ -420,4 +420,8 @@ export const dict = {
   "ui.tool.execute.calls.many": "{{count}} crides",
   "ui.tool.execute.lines.many": "{{count}} línies",
   "ui.sources.count.many": "{{count}} fonts",
+  "ui.promptInput.agentMode": "Mode {{current}}. Canvia a {{next}}",
+  "ui.message.jumpToPrompt": "Ves al missatge d’entrada",
+  "ui.message.agentDetails": "Detalls de l’agent",
+  "ui.message.createSession": "Nova sessió",
 }

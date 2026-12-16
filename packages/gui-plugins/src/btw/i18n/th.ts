@@ -1,0 +1,15 @@
+export default {
+  "command.title": "ถามคำถามแยก",
+  "command.description": "รับคำตอบโดยไม่เพิ่มลงในบทสนทนา",
+  "tab.title": "แชทแยก",
+  "question.required": "เพิ่มคำถามหลัง /btw",
+  "follow.placeholder": "ถามคำถามต่อเนื่อง",
+  "follow.send": "ส่ง",
+  "menu.new": "แชทแยก",
+  "actions.open": "เปิดแชทแยก",
+  error: "ไม่สามารถตอบคำถามนั้นได้",
+  "error.empty": "โมเดลตอบกลับโดยไม่มีข้อความ",
+  "error.timeout": "โมเดลใช้เวลาตอบนานเกินไป",
+  retry: "ลองอีกครั้ง",
+  copy: "คัดลอกคำตอบ",
+}

@@ -385,4 +385,8 @@ export const dict = {
   "ui.question.singleHint": "აირჩიეთ ერთი პასუხი",
   "ui.question.classic.multiHint": "აირჩიეთ ყველა შესაბამისი პასუხი",
   "ui.question.custom.answerPlaceholder": "აკრიფეთ საკუთარი პასუხი…",
+  "ui.promptInput.agentMode": "{{current}} რეჟიმი. გადართვა {{next}} რეჟიმზე",
+  "ui.message.jumpToPrompt": "მოთხოვნაზე გადასვლა",
+  "ui.message.agentDetails": "აგენტის დეტალები",
+  "ui.message.createSession": "ახალი სესია",
 }

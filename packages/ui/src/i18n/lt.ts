@@ -454,4 +454,8 @@ export const dict = {
   "ui.question.singleHint": "Pasirinkite vieną atsakymą",
   "ui.question.classic.multiHint": "Pasirinkite visus tinkamus atsakymus",
   "ui.question.custom.answerPlaceholder": "Įveskite savo atsakymą…",
+  "ui.promptInput.agentMode": "Režimas: {{current}}. Perjungti į {{next}}",
+  "ui.message.jumpToPrompt": "Pereiti prie užklausos",
+  "ui.message.agentDetails": "Agento informacija",
+  "ui.message.createSession": "Naujas seansas",
 }

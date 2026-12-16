@@ -1,0 +1,15 @@
+export default {
+  "command.title": "الگ سوال پوچھیں",
+  "command.description": "گفتگو میں کچھ شامل کیے بغیر جواب حاصل کریں",
+  "tab.title": "ضمنی گفتگو",
+  "question.required": "/btw کے بعد سوال لکھیں",
+  "follow.placeholder": "ضمنی سوال پوچھیں",
+  "follow.send": "بھیجیں",
+  "menu.new": "ضمنی گفتگو",
+  "actions.open": "ضمنی گفتگو کھولیں",
+  error: "اس سوال کا جواب نہیں دیا جا سکا",
+  "error.empty": "ماڈل کا جواب خالی تھا۔",
+  "error.timeout": "ماڈل نے جواب دینے میں بہت زیادہ وقت لیا۔",
+  retry: "دوبارہ کوشش کریں",
+  copy: "جواب کاپی کریں",
+}

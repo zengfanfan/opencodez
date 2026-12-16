@@ -384,4 +384,8 @@ export const dict = {
   "ui.question.singleHint": "Chọn một câu trả lời",
   "ui.question.classic.multiHint": "Chọn tất cả các câu trả lời phù hợp",
   "ui.question.custom.answerPlaceholder": "Nhập câu trả lời của riêng bạn…",
+  "ui.promptInput.agentMode": "Chế độ {{current}}. Chuyển sang {{next}}",
+  "ui.message.jumpToPrompt": "Chuyển đến lời nhắc",
+  "ui.message.agentDetails": "Thông tin tác tử",
+  "ui.message.createSession": "Phiên mới",
 }

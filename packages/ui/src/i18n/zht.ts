@@ -407,4 +407,6 @@ export const dict = {
   "ui.question.singleHint": "選取一個答案",
   "ui.question.classic.multiHint": "選取所有適用的答案",
   "ui.question.custom.answerPlaceholder": "輸入你自己的答案…",
+  "ui.promptInput.agentMode": "目前為 {{current}} 模式。切換至 {{next}}",
+  "ui.message.createSession": "新增工作階段",
 } satisfies Partial<Record<Keys, string>>

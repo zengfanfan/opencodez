@@ -21,7 +21,9 @@ export type SettingsSearchResult = {
   view: SettingsView
 }
 
-export function rankSettings(query: string, items: SettingsSearchResult[]) {
+export function rankSettings(query: string, items: SettingsSearchResult[], locale = "en") {
+  // Apply the same casing to the query and every field, including dotted I in Turkish.
+  const normalize = (value: string) => normalizeSetting(value, locale)
   const value = normalize(query)
 
   if (!value) return []
@@ -65,11 +67,11 @@ export function rankSettings(query: string, items: SettingsSearchResult[]) {
       (a, b) =>
         Number(!!b.item.topLevel) - Number(!!a.item.topLevel) ||
         b.score - a.score ||
-        a.item.title.localeCompare(b.item.title),
+        a.item.title.localeCompare(b.item.title, locale),
     )
     .map((result) => result.item)
 }
 
-function normalize(value: string) {
-  return value.normalize("NFKC").toLowerCase().trim().replace(/\s+/g, " ")
+export function normalizeSetting(value: string, locale: string) {
+  return value.normalize("NFKC").toLocaleLowerCase(locale).trim().replace(/\s+/g, " ")
 }
