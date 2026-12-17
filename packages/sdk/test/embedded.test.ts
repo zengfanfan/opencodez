@@ -1,6 +1,6 @@
 import fs from "fs/promises"
 import path from "path"
-import { expect } from "bun:test"
+import { afterAll, beforeAll, expect } from "bun:test"
 import { LanguageModel, LLMClient } from "@opencode/ai/effect"
 import { OpenAIChat } from "@opencode/ai/protocols"
 import { TestLLM } from "@opencode/ai/testing"
@@ -15,6 +15,22 @@ import { Deferred, Effect, Fiber, Latch, Layer, Option, Schedule, Stream } from 
 import { testEffect } from "../../core/test/lib/effect"
 import { tmpdir } from "../../core/test/fixture/tmpdir"
 import type { OpenCodeEvent } from "../src/effect"
+
+// Windows managed settings override even inline SDK configuration. Keep machine policy
+// out of the embedded fixtures, including the Workerd host which has no system option.
+const programData = process.env.ProgramData
+let policy: Awaited<ReturnType<typeof tmpdir>> | undefined
+beforeAll(async () => {
+  if (process.platform !== "win32") return
+  policy = await tmpdir("opencode-sdk-policy-")
+  process.env.ProgramData = policy.path
+})
+afterAll(async () => {
+  if (!policy) return
+  if (programData === undefined) delete process.env.ProgramData
+  else process.env.ProgramData = programData
+  await policy[Symbol.asyncDispose]()
+})
 
 const it = testEffect(Layer.empty)
 type Sdk = typeof import("../src/effect")

@@ -739,75 +739,53 @@ describe("subagent idle reports end to end", () => {
     30_000,
   )
 
-  e2e.live(
-    "deleting a parent mid-run settles cleanly without leftover job rows",
-    () => {
-      const errors: string[] = []
-      const logger = Logger.make(({ logLevel, message }) => {
-        if (logLevel === "Error") errors.push(String(message))
-      })
-      return Effect.gen(function* () {
-        const h = yield* harness()
-        yield* h.llm.serve(
-          script({
-            reviewer: [TestLLM.text("never delivered", "turn-1")],
-            build: [TestLLM.text("parent ack", "parent-1")],
-          }),
-        )
-        const gate = yield* h.llm.gate()
-        const launched = yield* h.call("call-launch")
-        const childID = outputSessionID(launched.metadata)
-        yield* gate.started
-        expect((yield* claims(h))[childID]).toBe(true)
+  for (const target of ["parent", "child"] as const) {
+    e2e.live(
+      `rejects deleting a busy ${target} and clears the job after idle deletion`,
+      () => {
+        const errors: string[] = []
+        const logger = Logger.make(({ logLevel, message }) => {
+          if (logLevel === "Error") errors.push(String(message))
+        })
+        return Effect.gen(function* () {
+          const h = yield* harness()
+          yield* h.llm.serve(
+            script({
+              reviewer: [TestLLM.text("finished review", "turn-1")],
+              build: [TestLLM.text("parent ack", "parent-1")],
+            }),
+          )
+          const gate = yield* h.llm.gate()
+          const launched = yield* h.call("call-launch")
+          const childID = outputSessionID(launched.metadata)
+          yield* gate.started
+          expect((yield* claims(h))[childID]).toBe(true)
 
-        expect(Exit.isSuccess(yield* h.sessions.remove(h.parent.id).pipe(Effect.exit))).toBe(true)
-        yield* h.execution.awaitIdle(h.parent.id)
-        yield* gate.release
-        expect(yield* h.sessions.get(h.parent.id).pipe(Effect.exit)).toMatchObject({ _tag: "Failure" })
-        expect(yield* h.sessions.get(childID).pipe(Effect.exit)).toMatchObject({ _tag: "Failure" })
-        expect(yield* h.jobs.pendingBackground).toEqual([])
-        expect(yield* h.jobs.get(childID)).toBeUndefined()
-        expect(yield* h.database.db.select().from(JobTable).all().pipe(Effect.orDie)).toEqual([])
-        expect(errors).toEqual([])
-      }).pipe(Effect.provide(Logger.layer([logger])))
-    },
-    30_000,
-  )
-
-  e2e.live(
-    "deleting a child mid-run settles cleanly and clears its job",
-    () => {
-      const errors: string[] = []
-      const logger = Logger.make(({ logLevel, message }) => {
-        if (logLevel === "Error") errors.push(String(message))
-      })
-      return Effect.gen(function* () {
-        const h = yield* harness()
-        yield* h.llm.serve(
-          script({
-            reviewer: [TestLLM.text("never delivered", "turn-1")],
-            build: [TestLLM.text("parent ack", "parent-1")],
-          }),
-        )
-        const gate = yield* h.llm.gate()
-        const launched = yield* h.call("call-launch")
-        const childID = outputSessionID(launched.metadata)
-        yield* gate.started
-
-        expect(Exit.isSuccess(yield* h.sessions.remove(childID).pipe(Effect.exit))).toBe(true)
-        yield* gate.release
-        yield* h.sessions.wait(h.parent.id)
-        expect(yield* h.sessions.get(childID).pipe(Effect.exit)).toMatchObject({ _tag: "Failure" })
-        expect(yield* h.sessions.get(h.parent.id)).toMatchObject({ id: h.parent.id })
-        expect(yield* h.jobs.pendingBackground).toEqual([])
-        expect(yield* h.jobs.get(childID)).toBeUndefined()
-        expect(yield* h.database.db.select().from(JobTable).all().pipe(Effect.orDie)).toEqual([])
-        const reports = yield* deliveredReports(h, h.parent.id)
-        expect(reports).toHaveLength(1)
-        expect(reports[0]!.metadata).toMatchObject({ source: "subagent", childID, state: "cancelled" })
-        expect(errors).toEqual([])
-      }).pipe(Effect.provide(Logger.layer([logger])))
-    },
-    30_000,
-  )
+          const id = target === "parent" ? h.parent.id : childID
+          // Deletion must leave the job running. Completing it makes the same deletion legal.
+          expect(yield* h.sessions.remove(id).pipe(Effect.flip)).toMatchObject({ _tag: "Session.BusyError" })
+          expect((yield* h.sessions.get(childID)).parentID).toBe(h.parent.id)
+          expect((yield* claims(h))[childID]).toBe(true)
+          yield* gate.release
+          yield* waitForReports(h, h.parent.id, 1)
+          yield* h.sessions.wait(h.parent.id)
+          yield* h.sessions.wait(childID)
+          yield* h.sessions.remove(id)
+          expect(yield* h.sessions.get(childID).pipe(Effect.exit)).toMatchObject({ _tag: "Failure" })
+          const parent = yield* h.sessions.get(h.parent.id).pipe(Effect.exit)
+          expect(Exit.isSuccess(parent)).toBe(target === "child")
+          if (target === "child") {
+            const reports = yield* deliveredReports(h, h.parent.id)
+            expect(reports).toHaveLength(1)
+            expect(reports[0]!.metadata).toMatchObject({ source: "subagent", childID, state: "completed" })
+          }
+          expect(yield* h.jobs.pendingBackground).toEqual([])
+          expect(yield* h.jobs.get(childID)).toBeUndefined()
+          expect(yield* h.database.db.select().from(JobTable).all().pipe(Effect.orDie)).toEqual([])
+          expect(errors).toEqual([])
+        }).pipe(Effect.provide(Logger.layer([logger])))
+      },
+      30_000,
+    )
+  }
 })

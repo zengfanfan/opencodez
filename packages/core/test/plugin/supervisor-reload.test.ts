@@ -390,8 +390,14 @@ describe("PluginSupervisor reload", () => {
       yield* Effect.gen(function* () {
         const plugins = yield* Plugin.Service
         const commands = yield* Command.Service
+        // Real file imports can enqueue another debounce after the first virtual clock tick.
+        const activated = Effect.gen(function* () {
+          const ready = yield* plugins.awaitActivation.pipe(Effect.forkScoped({ startImmediately: true }))
+          yield* advance(() => ready.pollUnsafe() !== undefined)
+          yield* Fiber.join(ready)
+        })
         yield* TestClock.adjust("100 millis")
-        yield* plugins.awaitActivation
+        yield* activated
         expect(yield* commands.get("greet-pkg")).toBeDefined()
         expect(npm.peak).toBe(1)
 
@@ -402,7 +408,7 @@ describe("PluginSupervisor reload", () => {
         npm.peak = 0
         yield* bus.publish(Event.Updated, {})
         yield* TestClock.adjust("100 millis")
-        yield* settle(() => npm.inflight === 1)
+        yield* advance(() => npm.inflight === 1)
         yield* TestClock.adjust("24 hours")
         // Without serialization the refresh resolves concurrently with the held reload and the peak reaches 2.
         yield* settle(() => npm.peak > 1, 50).pipe(Effect.ignore)
@@ -410,7 +416,7 @@ describe("PluginSupervisor reload", () => {
         yield* Deferred.succeed(gate, undefined)
         npm.gate = undefined
         yield* TestClock.adjust("100 millis")
-        yield* plugins.awaitActivation
+        yield* activated
 
         expect(peak).toBe(1)
       }).pipe(

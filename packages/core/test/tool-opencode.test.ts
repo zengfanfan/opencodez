@@ -2,6 +2,7 @@ import { expect } from "bun:test"
 import fs from "fs/promises"
 import path from "path"
 import { Database } from "@opencode/core/database/database"
+import { LocationServiceMap } from "@opencode/core/location-service-map"
 import { Location } from "@opencode/core/location"
 import { Permission } from "@opencode/core/permission"
 import { Plugin } from "@opencode/core/plugin"
@@ -72,10 +73,24 @@ it.effect("groups available models by provider with paging", () =>
         model.enabled = false
       })
     })
+    // Validation reads the session location's catalog, while the tool reads the caller's.
+    const locations = yield* LocationServiceMap.Service
+    const ref = Location.Ref.make({ directory: location.directory })
+    yield* Effect.gen(function* () {
+      const providers = yield* Provider.Service
+      yield* providers.transform((editor) => {
+        editor.update(Provider.ID.make("test"), (provider) => {
+          provider.activation = "enabled"
+        })
+        editor.models.update(Provider.ID.make("test"), Model.ID.make("alpha"), (model) => {
+          model.name = "Alpha"
+        })
+      })
+    }).pipe(Effect.provide(locations.get(ref)))
     yield* OpenCodeTools.Plugin.effect(pluginHost)
     // The caller runs on `test`, which sorts first despite `other` coming earlier alphabetically.
     const session = yield* sessions.create({
-      location: Location.Ref.make({ directory: location.directory }),
+      location: ref,
       model: Model.Ref.make({ providerID: Provider.ID.make("test"), id: Model.ID.make("alpha") }),
     })
     const registry = yield* Tool.Service
