@@ -16,6 +16,15 @@ const ListQuery = Schema.Struct({
   }),
 })
 
+// Public state is independent of the filtered model list. Only an opaque generation
+// may cross the wire, never a credential ID or a key derived from a secret.
+const GoStatus = Schema.Struct({
+  status: Schema.Literals(["disconnected", "checking", "confirmed", "stale", "unavailable", "unauthorized"]),
+  generation: Schema.String,
+  confirmedAt: Schema.optional(Schema.Number),
+  storageError: Schema.optional(Schema.Boolean),
+})
+
 export const ModelGroup = HttpApiGroup.make("server.model")
   .add(
     HttpApiEndpoint.get("model.list", "/api/model", {
@@ -45,6 +54,37 @@ export const ModelGroup = HttpApiGroup.make("server.model")
           identifier: "model.default",
           summary: "Get default model",
           description: "Retrieve the model used when a session has no explicit model selection.",
+        }),
+      ),
+  )
+  .add(
+    HttpApiEndpoint.get("model.goStatus", "/api/experimental/model/go/status", {
+      query: LocationQuery,
+      success: Location.response(GoStatus),
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.model.goStatus",
+          summary: "Get OpenCode Go plan status",
+          description:
+            "Experimental: may change without compatibility guarantees. Read the current plan status even when no Go models are available. confirmedAt is in milliseconds since the Unix epoch.",
+        }),
+      ),
+  )
+  .add(
+    HttpApiEndpoint.post("model.retryGo", "/api/experimental/model/go/retry", {
+      query: LocationQuery,
+      payload: Schema.Struct({ generation: Schema.String }),
+      success: Location.response(GoStatus),
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.model.retryGo",
+          summary: "Retry the OpenCode Go plan refresh",
+          description:
+            "Experimental: may change without compatibility guarantees. Request a refresh for the observed generation. Stale requests return the current status without starting a refresh.",
         }),
       ),
   )

@@ -109,6 +109,10 @@ import type {
   ModelListOutput,
   ModelDefaultInput,
   ModelDefaultOutput,
+  ExperimentalModelGoStatusInput,
+  ExperimentalModelGoStatusOutput,
+  ExperimentalModelRetryGoInput,
+  ExperimentalModelRetryGoOutput,
   ExperimentalModelEnablementInput,
   ExperimentalModelEnablementOutput,
   ExperimentalGenerateTextInput,
@@ -1182,6 +1186,31 @@ export function make(options: ClientOptions) {
           ),
       },
       model: {
+        goStatus: (input?: ExperimentalModelGoStatusInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalModelGoStatusOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/model/go/status`,
+              query: { location: input?.["location"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        retryGo: (input: ExperimentalModelRetryGoInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalModelRetryGoOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/model/go/retry`,
+              query: { location: input["location"] },
+              body: { generation: input["generation"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404],
+              empty: false,
+            },
+            requestOptions,
+          ),
         enablement: (input: ExperimentalModelEnablementInput, requestOptions?: RequestOptions) =>
           request<ExperimentalModelEnablementOutput>(
             {

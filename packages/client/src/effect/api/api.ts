@@ -1502,6 +1502,39 @@ export interface ModelApi<E = never> {
   readonly default: ModelDefaultOperation<E>
 }
 
+export type ExperimentalModelGoStatusInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+export type ExperimentalModelGoStatusOutput = {
+  readonly location: Location.PublicRef
+  readonly data: {
+    readonly status: "disconnected" | "checking" | "confirmed" | "stale" | "unavailable" | "unauthorized"
+    readonly generation: string
+    readonly confirmedAt?: number | undefined
+    readonly storageError?: boolean | undefined
+  }
+}
+export type ExperimentalModelGoStatusOperation<E = never> = (
+  input?: ExperimentalModelGoStatusInput,
+) => Effect.Effect<ExperimentalModelGoStatusOutput, E>
+
+export type ExperimentalModelRetryGoInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly generation: string
+}
+export type ExperimentalModelRetryGoOutput = {
+  readonly location: Location.PublicRef
+  readonly data: {
+    readonly status: "disconnected" | "checking" | "confirmed" | "stale" | "unavailable" | "unauthorized"
+    readonly generation: string
+    readonly confirmedAt?: number | undefined
+    readonly storageError?: boolean | undefined
+  }
+}
+export type ExperimentalModelRetryGoOperation<E = never> = (
+  input: ExperimentalModelRetryGoInput,
+) => Effect.Effect<ExperimentalModelRetryGoOutput, E>
+
 export type ExperimentalModelEnablementInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
   readonly changes: ReadonlyArray<{ readonly key: string; readonly disabled: boolean }>
@@ -1512,6 +1545,8 @@ export type ExperimentalModelEnablementOperation<E = never> = (
 ) => Effect.Effect<ExperimentalModelEnablementOutput, E>
 
 export interface ExperimentalModelApi<E = never> {
+  readonly goStatus: ExperimentalModelGoStatusOperation<E>
+  readonly retryGo: ExperimentalModelRetryGoOperation<E>
   readonly enablement: ExperimentalModelEnablementOperation<E>
 }
 

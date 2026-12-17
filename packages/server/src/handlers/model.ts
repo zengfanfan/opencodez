@@ -24,6 +24,21 @@ export const ModelHandler = HttpApiBuilder.group(Api, "server.model", (handlers)
         }),
       )
       .handle(
+        "model.goStatus",
+        Effect.fn(function* () {
+          const models = yield* Model.Service
+          return yield* response(models.goStatus())
+        }),
+      )
+      .handle(
+        "model.retryGo",
+        Effect.fn(function* (ctx) {
+          // The service checks the generation against the active account before starting work.
+          const models = yield* Model.Service
+          return yield* response(models.retryGo(ctx.payload.generation))
+        }),
+      )
+      .handle(
         "model.enablement",
         Effect.fn(function* (ctx) {
           const models = yield* Model.Service

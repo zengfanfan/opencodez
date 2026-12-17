@@ -1372,9 +1372,17 @@ export function createData(config: CreateDataInput) {
     }
 
     if (event.type === "credential.updated" || event.type === "credential.switched") {
-      Object.keys(store.location).forEach((key) => {
+      const keys = new Set(Object.keys(store.location))
+      if (event.type === "credential.switched" && event.data.integrationID === "opencode-go")
+        for (const key of sync.keys("location.model:")) keys.add(key)
+      keys.forEach((key) => {
         const ref = JSON.parse(key) as [string, string | null]
         const location = { directory: ref[0], workspaceID: ref[1] ?? undefined }
+        // A first model request can precede all other location data.
+        if (!store.location[key]) {
+          refreshLocation("model", result.location.model, location)
+          return
+        }
         refreshUsageLimits(location)
         if (event.type === "credential.updated") {
           refreshLocation("integration", result.location.integration, location)
@@ -1396,6 +1404,7 @@ export function createData(config: CreateDataInput) {
           }))
         const active =
           hasLocation("integration", location) || hasLocation("model", location) || hasLocation("provider", location)
+        if (event.data.integrationID === "opencode-go") clearGo(key)
         result.location.model.invalidate(location)
         result.location.provider.invalidate(location)
         if (active)
@@ -1405,7 +1414,7 @@ export function createData(config: CreateDataInput) {
     }
 
     if (event.type === "model.updated" && !event.location) {
-      refreshModelCatalogs()
+      refreshModelCatalogs(event.data.goInvalidated)
       return
     }
 
@@ -1416,6 +1425,7 @@ export function createData(config: CreateDataInput) {
         refreshLocation("provider", result.location.provider, location)
         break
       case "model.updated":
+        if (event.data.goInvalidated) clearGo(locationKey(location))
         refreshLocation("model", result.location.model, location)
         break
       case "agent.updated":
@@ -1511,10 +1521,24 @@ export function createData(config: CreateDataInput) {
     if (active) refresh(() => resource.sync(location))
   }
 
-  function refreshModelCatalogs() {
+  // A reload can fail or finish after a credential change. Never leave the old
+  // account's Go choices selectable while the authoritative list is pending.
+  function clearGo(key: string) {
+    const models = store.location[key]?.model
+    if (models?.some((model) => model.providerID === "opencode-go"))
+      setStore(
+        "location",
+        key,
+        "model",
+        models.filter((model) => model.providerID !== "opencode-go"),
+      )
+  }
+
+  function refreshModelCatalogs(revoked = false) {
     // Switches belong to the server. Refresh model catalogs already loaded or loading in this client.
     const keys = new Set([...Object.keys(store.location), ...sync.keys("location.model:")])
     for (const key of keys) {
+      if (revoked) clearGo(key)
       // SAFETY: store and sync both serialize these keys with locationKey.
       const [directory, workspaceID] = JSON.parse(key) as [string, string | null]
       refreshLocation("model", result.location.model, { directory, workspaceID: workspaceID ?? undefined })

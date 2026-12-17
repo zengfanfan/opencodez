@@ -115,6 +115,10 @@ import type {
   ModelListOutput,
   ModelDefaultInput,
   ModelDefaultOutput,
+  ExperimentalModelGoStatusInput,
+  ExperimentalModelGoStatusOutput,
+  ExperimentalModelRetryGoInput,
+  ExperimentalModelRetryGoOutput,
   ExperimentalModelEnablementInput,
   ExperimentalModelEnablementOutput,
   ExperimentalGenerateTextInput,
@@ -929,6 +933,19 @@ const adaptGroupModel = (raw: RawClient["server.model"]) => ({
   default: EndpointModelDefault(raw),
 })
 
+const EndpointExperimentalModelGoStatus =
+  (raw: RawClient["server.model"]) => (input?: ExperimentalModelGoStatusInput) =>
+    preserveEffect<ExperimentalModelGoStatusOutput>()(
+      raw["model.goStatus"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalModelRetryGo = (raw: RawClient["server.model"]) => (input: ExperimentalModelRetryGoInput) =>
+  preserveEffect<ExperimentalModelRetryGoOutput>()(
+    raw["model.retryGo"]({ query: { location: input["location"] }, payload: { generation: input["generation"] } }).pipe(
+      Effect.mapError(mapClientError),
+    ),
+  )
+
 const EndpointExperimentalModelEnablement =
   (raw: RawClient["server.model"]) => (input: ExperimentalModelEnablementInput) =>
     preserveEffect<ExperimentalModelEnablementOutput>()(
@@ -938,6 +955,8 @@ const EndpointExperimentalModelEnablement =
     )
 
 const adaptGroupExperimentalModel = (raw: RawClient["server.model"]) => ({
+  goStatus: EndpointExperimentalModelGoStatus(raw),
+  retryGo: EndpointExperimentalModelRetryGo(raw),
   enablement: EndpointExperimentalModelEnablement(raw),
 })
 

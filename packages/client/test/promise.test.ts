@@ -54,6 +54,7 @@ test("exposes every standard HTTP API group", () => {
   expect(Object.keys(client.pty.connect)).toEqual(["token"])
   expect(Object.keys(client.experimental)).toEqual([
     "session",
+    "model",
     "generate",
     "voice",
     "integration",
@@ -69,6 +70,7 @@ test("exposes every standard HTTP API group", () => {
     "usage",
     "config",
   ])
+  expect(Object.keys(client.experimental.model)).toEqual(["goStatus", "retryGo", "enablement"])
   expect(Object.keys(client.experimental.job)).toEqual(["list"])
   expect(Object.keys(client.experimental.session)).toEqual([
     "stats",

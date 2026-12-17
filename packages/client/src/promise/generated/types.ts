@@ -1785,7 +1785,7 @@ export type ModelUpdated = {
   metadata?: { [x: string]: any }
   type: "model.updated"
   location?: LocationRef
-  data: {}
+  data: { goInvalidated?: boolean | undefined }
 }
 
 export type AgentUpdated = {
@@ -4092,6 +4092,35 @@ export type ModelListOutput = { location: LocationPublicRef; data: Array<ModelIn
 export type ModelDefaultInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 
 export type ModelDefaultOutput = { location: LocationPublicRef; data: ModelInfo | null }
+
+export type ExperimentalModelGoStatusInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalModelGoStatusOutput = {
+  location: LocationPublicRef
+  data: {
+    status: "disconnected" | "checking" | "confirmed" | "stale" | "unavailable" | "unauthorized"
+    generation: string
+    confirmedAt?: number | undefined
+    storageError?: boolean | undefined
+  }
+}
+
+export type ExperimentalModelRetryGoInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly generation: string
+}
+
+export type ExperimentalModelRetryGoOutput = {
+  location: LocationPublicRef
+  data: {
+    status: "disconnected" | "checking" | "confirmed" | "stale" | "unavailable" | "unauthorized"
+    generation: string
+    confirmedAt?: number | undefined
+    storageError?: boolean | undefined
+  }
+}
 
 export type ExperimentalModelEnablementInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined

@@ -922,7 +922,10 @@ test("refreshes global credential events across every loaded location", async ()
           directory,
           project: { id: "project", directory, canonical: directory },
         },
-        data: [],
+        data:
+          url.pathname === "/api/model"
+            ? [modelInfo("Other"), { ...modelInfo("Old Go"), providerID: "opencode-go" }]
+            : [],
       })
     },
   })
@@ -974,9 +977,12 @@ test("refreshes global credential events across every loaded location", async ()
         id: `evt_credential.switched.${credentialID}`,
         created: 2,
         type: "credential.switched",
-        data: { credentialID, integrationID: "integration" },
+        data: { credentialID, integrationID: credentialID ? "opencode-go" : "integration" },
       }
       listeners.forEach((listener) => listener({ name: switched.type, details: switched }))
+      if (credentialID)
+        for (const location of locations)
+          expect(setup.data.location.model.list(location)?.map((m) => m.name)).toEqual(["Other"])
       await wait(() => requests.length === 4)
       expect(requests.map((url) => [url.pathname, url.searchParams.get("location[directory]")])).toEqual(
         expect.arrayContaining([
@@ -996,7 +1002,11 @@ test("refreshes global credential events across every loaded location", async ()
   }
 })
 
-for (const [resource, scope] of [["provider", "location"], ["model", "location"], ["model", "server"]] as const) {
+for (const [resource, scope] of [
+  ["provider", "location"],
+  ["model", "location"],
+  ["model", "server"],
+] as const) {
   test(`refreshes ${resource} values for the ${scope} named by ${resource}.updated`, async () => {
     const listeners = new Set<Parameters<CreateDataInput["event"]["listen"]>[0]>()
     const requests: URL[] = []
@@ -1015,7 +1025,7 @@ for (const [resource, scope] of [["provider", "location"], ["model", "location"]
           data:
             url.pathname === "/api/provider"
               ? [{ id: "company", name: current.name, activation: "enabled", package: "aisdk:@ai-sdk/openai" }]
-              : [modelInfo(current.name)],
+              : [modelInfo(current.name), { ...modelInfo("Go"), providerID: "opencode-go" }],
         })
       },
     })
@@ -1058,6 +1068,8 @@ for (const [resource, scope] of [["provider", "location"], ["model", "location"]
       }
       listeners.forEach((listener) => listener({ name: event.type, details: event }))
 
+      // A routine refresh must not unmount a Go switch mid-click.
+      expect(setup.data.location.model.list(project)?.[1]?.name).toBe("Go")
       await wait(() => setup.data.location[resource].list(project)?.[0]?.name === "After")
       if (scope === "server") await wait(() => setup.data.location[resource].list(other)?.[0]?.name === "After")
       const directories = scope === "server" ? ["/other", "/project"] : ["/project"]
@@ -1067,6 +1079,12 @@ for (const [resource, scope] of [["provider", "location"], ["model", "location"]
       expect(setup.data.location[unaffected].list(project)).toBe(untouchedResource)
       expect(setup.data.location[unaffected].list(project)?.[0]?.name).toBe("Before")
       if (scope === "location") expect(setup.data.location[resource].list(other)).toBe(untouchedLocation)
+      if (event.type === "model.updated") {
+        const revoked = { ...event, data: { goInvalidated: true } }
+        listeners.forEach((listener) => listener({ name: revoked.type, details: revoked }))
+        expect(setup.data.location.model.list(project)?.map((m) => m.name)).toEqual(["After"])
+        expect(setup.data.location.model.list(other)?.length).toBe(scope === "location" ? 2 : 1)
+      }
     } finally {
       setup.dispose()
     }
@@ -1175,63 +1193,74 @@ test("ignores catalog updates for unloaded locations while refreshing loaded loc
   }
 })
 
-test("revalidates model discovery when an update overtakes an in-flight model list", async () => {
-  const started = Promise.withResolvers<void>()
-  const release = Promise.withResolvers<void>()
-  const listeners = new Set<Parameters<CreateDataInput["event"]["listen"]>[0]>()
-  let requests = 0
-  const api = OpenCode.make({
-    baseUrl: "http://opencode.local",
-    fetch: async (input, init) => {
-      const request = input instanceof Request ? input : new Request(input, init)
-      if (new URL(request.url).pathname !== "/api/model") throw new Error(`Unexpected request: ${request.url}`)
-      const initial = ++requests === 1
-      if (initial) {
-        started.resolve()
-        await release.promise
-      }
-      return Response.json({
-        location: { directory: "/project" },
-        data: [modelInfo(initial ? "Before discovery" : "Discovered model")],
-      })
-    },
-  })
-  const setup = createRoot((dispose) => ({
-    data: createData({
-      api: () => api,
-      directory: "/project",
-      event: {
-        on: () => () => {},
-        listen(handler) {
-          listeners.add(handler)
-          return () => listeners.delete(handler)
-        },
+test.each(["model.updated", "credential.switched"] as const)(
+  "revalidates discovery when %s overtakes an in-flight model list",
+  async (type) => {
+    const started = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    const listeners = new Set<Parameters<CreateDataInput["event"]["listen"]>[0]>()
+    let requests = 0
+    const api = OpenCode.make({
+      baseUrl: "http://opencode.local",
+      fetch: async (input, init) => {
+        const request = input instanceof Request ? input : new Request(input, init)
+        if (new URL(request.url).pathname !== "/api/model") throw new Error(`Unexpected request: ${request.url}`)
+        const initial = ++requests === 1
+        if (initial) {
+          started.resolve()
+          await release.promise
+        }
+        return Response.json({
+          location: { directory: "/project" },
+          data: [modelInfo(initial ? "Before discovery" : "Discovered model")],
+        })
       },
-      connection: { status: () => "connected" },
-    }),
-    dispose,
-  }))
+    })
+    const setup = createRoot((dispose) => ({
+      data: createData({
+        api: () => api,
+        directory: "/project",
+        event: {
+          on: () => () => {},
+          listen(handler) {
+            listeners.add(handler)
+            return () => listeners.delete(handler)
+          },
+        },
+        connection: { status: () => "connected" },
+      }),
+      dispose,
+    }))
 
-  try {
-    const initial = setup.data.location.model.sync()
-    await started.promise
-    const event: OpenCodeEvent = {
-      id: "evt_models_discovered",
-      created: 1,
-      type: "model.updated",
-      location: { directory: "/project" },
-      data: {},
+    try {
+      const initial = setup.data.location.model.sync()
+      await started.promise
+      const event: OpenCodeEvent =
+        type === "credential.switched"
+          ? {
+              id: "evt_go_switched",
+              created: 1,
+              type,
+              data: { integrationID: "opencode-go", credentialID: null },
+            }
+          : {
+              id: "evt_models_discovered",
+              created: 1,
+              type: "model.updated",
+              location: { directory: "/project" },
+              data: {},
+            }
+      listeners.forEach((listener) => listener({ name: event.type, details: event }))
+      release.resolve()
+      await initial
+      await wait(() => setup.data.location.model.list()?.[0]?.name === "Discovered model")
+      expect(requests).toBe(2)
+    } finally {
+      release.resolve()
+      setup.dispose()
     }
-    listeners.forEach((listener) => listener({ name: event.type, details: event }))
-    release.resolve()
-    await initial
-    await wait(() => setup.data.location.model.list()?.[0]?.name === "Discovered model")
-    expect(requests).toBe(2)
-  } finally {
-    release.resolve()
-    setup.dispose()
-  }
-})
+  },
+)
 
 test("keeps an accepted disable out of the catalog when an older list finishes", async () => {
   const staleStarted = Promise.withResolvers<void>()
