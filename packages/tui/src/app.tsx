@@ -249,7 +249,7 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
     reason: undefined as unknown,
     serverShutdown: false,
   }
-  yield* Effect.scoped(
+  const result = yield* Effect.scoped(
     Effect.gen(function* () {
       const options = {
         externalOutputMode: "passthrough",
@@ -486,13 +486,15 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
         }
       })
       yield* shutdown.await
+      // Disposing the renderer clears the active session. Capture it before scope cleanup.
+      return { ...exit }
     }),
   )
   yield* Effect.sync(() => {
-    if (exit.serverShutdown) process.stderr.write("OpenCode Desktop chose to quit completely.\n")
-    if (exit.reason !== undefined)
-      process.stderr.write((cliErrorMessage(exit.reason) ?? errorFormat(exit.reason)) + "\n")
-    const text = epilogue({ session: exit.session, updatedVersion: exit.updatedVersion })
+    if (result.serverShutdown) process.stderr.write("OpenCode Desktop chose to quit completely.\n")
+    if (result.reason !== undefined)
+      process.stderr.write((cliErrorMessage(result.reason) ?? errorFormat(result.reason)) + "\n")
+    const text = epilogue({ session: result.session, updatedVersion: result.updatedVersion })
     if (text) process.stdout.write(text + "\n")
   })
 })

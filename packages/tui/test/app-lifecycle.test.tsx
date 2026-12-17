@@ -369,7 +369,8 @@ test("session lifecycle updates the terminal title and prints the epilogue after
     await task
 
     expect(stdout).toContain("Renamed session")
-    expect(stdout).toContain("opencode -s dummy")
+    expect(stdout.match(/opencode -s dummy/g)).toHaveLength(1)
+    expect(stdout).not.toContain("Demo session")
     expect(promptRequests).toBe(0)
   } finally {
     process.stdout.write = originalWrite

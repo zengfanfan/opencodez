@@ -13,3 +13,12 @@ export function terminalEnvironment(input?: Readonly<Record<string, string | und
   }
   return env
 }
+
+// A session replaces the host environment. Windows PowerShell needs SystemRoot to start
+// its CLR, but importing the entire host environment would expose unrelated credentials.
+export function localShellEnvironment(input?: Readonly<Record<string, string | undefined>>) {
+  const env = terminalEnvironment(input)
+  if (!env || process.platform !== "win32" || env === process.env) return env
+  if (Object.keys(env).some((key) => key.toLowerCase() === "systemroot")) return env
+  return { ...env, SystemRoot: process.env.SystemRoot }
+}
