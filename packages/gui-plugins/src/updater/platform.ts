@@ -5,6 +5,7 @@ import pkg from "electron-updater"
 import { Effect } from "effect"
 import type { Platform } from "./machine"
 import { verifyRelease } from "./release"
+import { configureFeed } from "./release-provider"
 
 const updateClient = pkg.autoUpdater
 
@@ -28,6 +29,7 @@ export const make = Effect.fn("Updater.platform")(function* (channel: string) {
   updateClient.allowPrerelease = false
   // Assigning channel enables downgrades in electron-updater. Override it afterwards.
   updateClient.allowDowngrade = channel !== "prod"
+  configureFeed(updateClient, channel, process.platform)
   updateClient.autoDownload = false
   updateClient.autoInstallOnAppQuit = process.platform === "darwin"
   yield* Effect.logInfo("auto updater configured", {

@@ -1,5 +1,7 @@
 import { displayVersion } from "@opencode/util/opencodez"
 
+export const installer = "opencodez-desktop-win-x64.exe"
+
 export function updateLabel(channel: string, version: string) {
   return channel === "prod" ? displayVersion(version) : version
 }
@@ -9,8 +11,11 @@ export function updateLabel(channel: string, version: string) {
 export function verifyRelease(info: { version: string; files?: readonly { url: string }[] }) {
   const tag = displayVersion(info.version)
   if (
-    tag === info.version || !("tag" in info) || info.tag !== tag ||
-    info.files?.length !== 1 || info.files[0].url !== "opencodez-desktop-win-x64.exe"
+    tag === info.version ||
+    !("tag" in info) ||
+    info.tag !== tag ||
+    info.files?.length !== 1 ||
+    info.files[0].url !== installer
   )
     throw new Error(`Invalid OpenCodeZ release for version ${info.version}`)
 }
