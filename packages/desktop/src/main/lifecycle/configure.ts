@@ -8,6 +8,13 @@ import { debugBuild, memoryLogInterval } from "@opencode/gui-plugins/debug/optio
 import { APP_ID, APP_NAME, CHANNEL } from "../constants"
 import { remoteDebuggingPort } from "../diagnostics/options"
 import { developmentTaskbar } from "./taskbar"
+import { desktopProfile } from "./profile"
+
+let profile: ReturnType<typeof desktopProfile> | undefined
+
+export function applyDesktopProfile() {
+  profile?.(process.env)
+}
 
 const testOnboarding = process.env.OPENCODE_TEST_ONBOARDING === "1"
 
@@ -51,8 +58,21 @@ export function configureApplication() {
   if (debugBuild(build) && memoryLogInterval(process.env.OPENCODE_DESKTOP_MEMORY_LOG) !== undefined)
     app.commandLine.appendSwitch("enable-precise-memory-info")
 
+  const stable = app.isPackaged && CHANNEL === "prod"
+  const original = stable ? { ...process.env } : undefined
   const testRoot = createTestRoot()
   app.setPath("userData", testRoot ? path.join(testRoot, "desktop") : path.join(app.getPath("appData"), APP_ID))
+
+  if (original) {
+    const userData = app.getPath("userData")
+    profile = desktopProfile(userData, original)
+    applyDesktopProfile()
+    if (!testRoot) {
+      const session = path.join(userData, "session")
+      mkdirSync(session, { recursive: true })
+      app.setPath("sessionData", session)
+    }
+  }
 
   if (testRoot) {
     app.setPath("sessionData", path.join(testRoot, "session"))

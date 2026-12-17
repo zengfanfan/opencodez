@@ -56,7 +56,13 @@ export function defaultPort(channel = OPENCODE_CHANNEL, platform = process.platf
 // Both desktop startup and the pairing CLI inherit the isolated desktop environment.
 // Keep this default below explicit flags and persisted configuration.
 export function servicePort(port: number | undefined, isolated = process.env.OPENCODE_DESKTOP_ISOLATED_SERVER === "1") {
+  // Keep stable Desktop separate from upstream (0x70de on Windows), local (0x70df) and isolated dev (3084).
+  if (process.env.OPENCODEZ_DESKTOP === "1") return port ?? 0x70e0
   return port ?? (isolated ? 3084 : defaultPort())
+}
+
+function pinnedPort() {
+  return process.env.OPENCODEZ_DESKTOP === "1" || process.env.OPENCODE_DESKTOP_ISOLATED_SERVER === "1"
 }
 
 function channelPort(channel: string) {
@@ -137,12 +143,45 @@ const paths = Effect.gen(function* () {
   }
 })
 
+// Keep this aligned with Desktop's lifecycle/profile.ts when adding profile overrides.
+const desktopEnvironment = new Set([
+  "XDG_STATE_HOME",
+  "XDG_CONFIG_HOME",
+  "XDG_DATA_HOME",
+  "XDG_CACHE_HOME",
+  "OPENCODEZ_DESKTOP",
+  "OPENCODE_CONFIG",
+  "OPENCODE_CONFIG_DIR",
+  "OPENCODE_CONFIG_CONTENT",
+  "OPENCODE_CLI_CONFIG_CONTENT",
+  "OPENCODE_DB",
+  "OPENCODE_TEST_HOME",
+  "OPENCODE_AUTH",
+  "OPENCODE_AUTH_CONTENT",
+  "OPENCODE_API_KEY",
+  "OPENCODE_PASSWORD",
+  "OPENCODE_SERVER_PASSWORD",
+  "OPENCODE_DESKTOP_ISOLATED_SERVER",
+  "OPENCODE_DESKTOP_SERVER_CHANNEL",
+  "OPENCODE_PTY_HANDOFF",
+  "OPENCODE_MODELS_PATH",
+])
+
 // Clients find the service at its registration under XDG_STATE_HOME. A saved value would move the
 // registration away from them, and children of the service (tool shells, a relaunched Desktop) would
 // look for it in the wrong place. The same applies to the config root and isolated desktop mode:
 // switching either while restarting the service would change its effective address or credentials.
 export function processEnv(env: Info["env"]) {
   if (env === undefined) return undefined
+  // A pairing restart must keep the same profile, including the original terminal environment.
+  if (process.env.OPENCODEZ_DESKTOP === "1") {
+    return Object.fromEntries(
+      Object.entries(env).filter(([key]) => {
+        const name = key.toUpperCase()
+        return !desktopEnvironment.has(name) && !name.startsWith("OPENCODEZ_TERMINAL_")
+      }),
+    )
+  }
   const {
     XDG_STATE_HOME: _state,
     XDG_CONFIG_HOME: _config,
@@ -159,7 +198,7 @@ export const options = Effect.fnUntraced(function* (input: { readonly checkVersi
   const config = yield* read()
   return {
     file,
-    expectedPort: process.env.OPENCODE_DESKTOP_ISOLATED_SERVER === "1" ? servicePort(config.port) : undefined,
+    expectedPort: pinnedPort() ? servicePort(config.port) : undefined,
     version: input.checkVersion ? OPENCODE_VERSION : undefined,
     env: processEnv(config.env),
     command: [...selfCommand(), "serve", "--service"],
@@ -246,7 +285,7 @@ export const get = Effect.fn("cli.service-config.get")(function* (key?: string, 
     }
     case "port": {
       const port = (yield* read()).port
-      if (process.env.OPENCODE_DESKTOP_ISOLATED_SERVER === "1") return String(servicePort(port))
+      if (pinnedPort()) return String(servicePort(port))
       return port === undefined ? "" : String(port)
     }
     case "password": {

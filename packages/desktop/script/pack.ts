@@ -3,6 +3,8 @@ import { $ } from "bun"
 import { cp, mkdir, readdir, rm } from "node:fs/promises"
 import path from "node:path"
 import { getConfig } from "../electron-builder.config"
+import { product } from "../src/shared/product"
+import { updateConfig } from "./update-config"
 import { getCurrentCli, resolveChannel } from "./utils"
 
 // Packages the built app (out/) for OPENCODE_TARGET into dist/desktop at the repository root, unsigned:
@@ -36,7 +38,9 @@ if (app) {
   // The installer uses the channel's icons; the rest of the app is already built and signed.
   await $`bun ./script/copy-icons.ts ${resolveChannel()}`
   await $`bunx electron-builder ${flags} --prepackaged ${app}`
-  await cp(`dist/opencode-desktop-win-${cli.cpu}.exe`, path.join(out, `opencode-desktop-win-${cli.cpu}.exe`))
+  const prefix = resolveChannel() === "prod" ? product.installer : "opencode-desktop-win"
+  const file = `${prefix}-${cli.cpu}.exe`
+  await cp(path.join("dist", file), path.join(out, file))
 }
 
 if (!app && os === "linux") {
@@ -67,13 +71,5 @@ if (!app && os === "win") {
 async function writeUpdateConfig(resources: string) {
   const publish = getConfig().publish
   const name: string = (await Bun.file("package.json").json()).name
-  await Bun.write(
-    path.join(resources, "app-update.yml"),
-    [
-      `provider: ${publish.provider}`,
-      `url: ${publish.url}`,
-      `channel: ${publish.channel}`,
-      `updaterCacheDirName: '${name.replace(/[/\\:*?"<>|]/g, "").toLowerCase()}-updater'`,
-    ].join("\n") + "\n",
-  )
+  await Bun.write(path.join(resources, "app-update.yml"), updateConfig(publish, name))
 }

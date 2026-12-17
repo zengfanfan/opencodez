@@ -5,6 +5,7 @@ import { showToast, toaster } from "@opencode/ui/toast"
 import type { DialogHandle, IpcClient, SetupContext } from "@opencode/plugin/gui"
 import type { Updater } from "@opencode/plugin/gui/updater"
 import type definition from "./index"
+import { updateLabel } from "./release"
 
 type Client = IpcClient<typeof Updater.spec>
 
@@ -48,12 +49,12 @@ export async function check(ctx: Context, client: Client) {
         variant: "success",
         icon: () => <Icon name="circle-check" />,
         title: ctx.t("toast.latest.title"),
-        description: ctx.t("toast.latest.description", { version: ctx.app.version }),
+        description: ctx.t("toast.latest.description", { version: updateLabel(ctx.app.channel, ctx.app.version) }),
       })
     case "ready":
       return void showToast({
         title: ctx.t("dialog.ready.title"),
-        description: ctx.t("dialog.ready.message", { version: state.version }),
+        description: ctx.t("dialog.ready.message", { version: updateLabel(ctx.app.channel, state.version) }),
         persistent: true,
         actions: [
           { label: ctx.t("dialog.restart"), variant: "primary", onClick: () => void install(ctx, client) },
@@ -92,7 +93,7 @@ function DialogStableDownload(props: {
       <DialogHeader>
         <DialogTitleGroup
           title={ctx.t("migration.title")}
-          description={ctx.t("migration.description", { version: props.version })}
+          description={ctx.t("migration.description", { version: updateLabel(ctx.app.channel, props.version) })}
         />
       </DialogHeader>
       <DialogFooter>

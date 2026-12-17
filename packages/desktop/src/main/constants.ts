@@ -1,4 +1,5 @@
 import { app } from "electron"
+import { product } from "../shared/product"
 
 type Channel = "local" | "dev" | "beta" | "prod"
 
@@ -11,16 +12,17 @@ export const VERSION = app.isPackaged ? app.getVersion() : (process.env.OPENCODE
 const appNames: Record<string, string> = {
   dev: "OpenCode Dev",
   beta: "OpenCode Beta",
-  prod: "OpenCode",
+  prod: product.name,
 }
 
 const appIDs: Record<string, string> = {
   dev: "ai.opencode.desktop.dev",
   beta: "ai.opencode.desktop.beta",
-  prod: "ai.opencode.desktop",
+  prod: product.id,
 }
 
 // Local renderer/server mode keeps the dev application identity.
 export const APP_NAME = app.isPackaged ? appNames[CHANNEL] : "OpenCode Dev"
 
 export const APP_ID = app.isPackaged ? appIDs[CHANNEL] : "ai.opencode.desktop.dev"
+export const APP_SCHEME = APP_ID === product.id ? product.scheme : "opencode"

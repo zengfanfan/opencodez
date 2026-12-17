@@ -5,6 +5,7 @@ import { MenubarItem, type Plugin } from "@opencode/plugin/gui/main"
 import { Updater } from "@opencode/plugin/gui/updater"
 import { logContext } from "./log"
 import { make } from "./machine"
+import { updateLabel } from "./release"
 
 const setup: Plugin.MainSetup = async (ctx) => {
   const builtin = builtinMainContext(ctx)
@@ -16,11 +17,12 @@ const setup: Plugin.MainSetup = async (ctx) => {
   const runPromise = Effect.runPromiseWith(context)
   const runFork = Effect.runForkWith(context)
 
-  // The update main staged for the next start; stored before in the updater's settings file.
-  const ready = builtin.storage.store("ready", {
+  // The official app shares userData, but its pending download belongs to a different feed.
+  const stable = build.channel === "prod"
+  const ready = builtin.storage.store(stable ? "opencodez-ready" : "ready", {
     schema: Schema.NullOr(Schema.Struct({ version: Schema.String })),
     initial: null,
-    from: { settings: "ready", file: "opencode.updater" },
+    from: stable ? undefined : { settings: "ready", file: "opencode.updater" },
   })
 
   // electron-updater loads only in packaged builds, after the first window is up.
@@ -92,7 +94,7 @@ const setup: Plugin.MainSetup = async (ctx) => {
     const response = yield* promise(() =>
       dialog.showMessageBox({
         type: "info",
-        message: ctx.t("dialog.ready.message", { version: state.version }),
+        message: ctx.t("dialog.ready.message", { version: updateLabel(build.channel, state.version) }),
         title: ctx.t("dialog.ready.title"),
         buttons: [ctx.t("dialog.restart"), ctx.t("dialog.later")],
         defaultId: 0,

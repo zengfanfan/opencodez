@@ -112,7 +112,15 @@ export default defineConfig(({ command }) => {
           command === "serve" && process.env.OPENCODE_TEST_ONBOARDING === "1",
         ),
       },
-      plugins: [pickerPlugin(), appPlugin, initialChunk],
+      plugins: [
+        pickerPlugin(),
+        appPlugin,
+        initialChunk,
+        channel === "prod" && {
+          name: "opencodez-title",
+          transformIndexHtml: (html) => html.replace("<title data-sm>OpenCode</title>", "<title data-sm>OpenCodeZ</title>"),
+        },
+      ],
       publicDir: "../../../app/public",
       root: "src/renderer",
       build: {

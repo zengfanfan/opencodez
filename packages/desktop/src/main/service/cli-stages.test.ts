@@ -6,8 +6,31 @@ import { NodeFileSystem, NodePath } from "@effect/platform-node"
 import { Effect, Layer } from "effect"
 
 import { cleanStages } from "./cli-stages"
+import { stagePath } from "./cli-version"
 
 describe("cleanStages", () => {
+  test("same-version official binaries survive fork staging and cleanup", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "opencode-cli-fork-"))
+    try {
+      const official = path.join(root, "cli", "2.3.201-x64")
+      const fork = path.join(root, ...stagePath("2.3.201", "x64"))
+      mkdirSync(official, { recursive: true })
+      mkdirSync(fork, { recursive: true })
+      writeFileSync(path.join(official, "opencode-cli"), "official")
+      expect(readdirSync(fork)).toEqual([])
+      mkdirSync(path.join(root, ...stagePath("2.3.101", "x64")))
+      await Effect.runPromise(
+        cleanStages(path.join(fork, "opencode-cli")).pipe(
+          Effect.provide(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer)),
+        ),
+      )
+      expect(readdirSync(path.dirname(fork))).toEqual(["2.3.201-x64"])
+      expect(readdirSync(official)).toEqual(["opencode-cli"])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
   test.each([
     { name: "upgrade", staged: ["2.0.18", "2.0.19", "2.0.20"], current: "2.0.20" },
     { name: "downgrade", staged: ["2.0.18", "2.0.19", "2.0.20"], current: "2.0.18" },

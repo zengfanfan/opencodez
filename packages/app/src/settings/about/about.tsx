@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createResource, createSignal, onCleanup, untrack } from "solid-js"
 import { writeClipboard } from "@opencode/session-ui/copy"
+import { displayVersion } from "@opencode/util/opencodez"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -45,7 +46,12 @@ export function SettingsAbout(props: { active: boolean }) {
   const dialog = useDialog()
   const [copyState, setCopyState] = createSignal(INITIAL_ABOUT_COPY_STATE)
   const copy = createMemo(() => selectAboutCopyView(copyState()))
-  const version = () => platform.version ?? language.t("settings.about.devVersion")
+  const version = () => {
+    if (!platform.version) return language.t("settings.about.devVersion")
+    return platform.platform === "desktop" && import.meta.env.VITE_OPENCODE_CHANNEL === "prod"
+      ? displayVersion(platform.version)
+      : platform.version
+  }
   const versionLabel = () => language.t("settings.about.version", { version: version() })
   let copyTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -147,7 +153,11 @@ export function SettingsAbout(props: { active: boolean }) {
         <p>{language.t("settings.about.license")}</p>
       </div>
 
-      <AnimatedWordmark active={props.active} />
+      {platform.platform === "desktop" && import.meta.env.VITE_OPENCODE_CHANNEL === "prod" ? (
+        <h1 class="text-heading-2xl">OpenCodeZ</h1>
+      ) : (
+        <AnimatedWordmark active={props.active} />
+      )}
 
       <div class="settings-about-credits">
         <p>{language.rich("settings.about.writtenByNames", { names: language.list(writerCredits()) })}</p>

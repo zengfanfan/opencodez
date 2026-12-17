@@ -28,7 +28,9 @@ export const Plugin = define({
   id: "opencode.plan",
   effect: Effect.fn(function* (ctx) {
     const global = yield* Global.Service
-    const directory = path.join(global.home, ".opencode", "plan")
+    // Desktop plans must follow the product's private data root, including edit grants.
+    const directory =
+      process.env.OPENCODEZ_DESKTOP === "1" ? path.join(global.data, "plan") : path.join(global.home, ".opencode", "plan")
     const enterReminder = enter(directory)
     yield* ctx.agent.transform((editor) => {
       editor.update(plan, (item) => {

@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 import type { Configuration } from "electron-builder"
 import { getConfig } from "./electron-builder.config"
 import { CLI_BINARIES, nodePtyPackage } from "./script/utils"
+import { updateConfig } from "./script/update-config"
 
 // Use electron-builder's matcher so the tests also cover its glob and directory traversal semantics.
 const { FileMatcher } = createRequire(import.meta.resolve("electron-builder"))("app-builder-lib/out/fileMatcher")
@@ -15,10 +16,10 @@ const { FileMatcher } = createRequire(import.meta.resolve("electron-builder"))("
 const channels = [
   { channel: "dev", appId: "ai.opencode.desktop.dev", feed: "dev" },
   { channel: "beta", appId: "ai.opencode.desktop.beta", feed: "beta" },
-  { channel: "prod", appId: "ai.opencode.desktop", feed: "latest" },
+  { channel: "prod", appId: "com.zengfanfan.opencodez", feed: "latest" },
 ] as const
 
-function load(channel: string, target?: string): Configuration {
+function load(channel: string, target?: string) {
   const previous = process.env.OPENCODE_CHANNEL
   const previousTarget = process.env.OPENCODE_TARGET
   process.env.OPENCODE_CHANNEL = channel
@@ -50,11 +51,19 @@ function trimFilter(dir: string, config: Configuration) {
 test.each(channels)("channel identity for $channel", ({ channel, appId, feed }) => {
   const config = load(channel)
   expect(config.appId).toBe(appId)
-  // Every published channel updates from its own feed on the update service.
-  expect(config.publish).toEqual({
-    provider: "generic",
-    url: `https://opencode.ai/update/api/${feed}/desktop/opencode/`,
-    channel: "latest",
+  if (channel === "prod") {
+    expect(config.productName).toBe("OpenCodeZ")
+    expect(config.extraMetadata?.name).toBe("opencodez")
+    expect(config.protocols).toEqual({ name: "OpenCodeZ", schemes: ["opencodez"] })
+    expect(config.win?.artifactName).toBe("opencodez-desktop-win-${arch}.${ext}")
+  }
+  const expected: ReturnType<typeof getConfig>["publish"] = channel === "prod"
+    ? { provider: "github", owner: "zengfanfan", repo: "opencodez", channel: "latest" }
+    : { provider: "generic", url: `https://opencode.ai/update/api/${feed}/desktop/opencode/`, channel: "latest" }
+  expect(config.publish).toEqual(expected)
+  expect(Bun.YAML.parse(updateConfig(config.publish, "@opencode/desktop"))).toEqual({
+    ...expected,
+    updaterCacheDirName: channel === "prod" ? "opencodez-updater" : "@opencodedesktop-updater",
   })
   expect(config.extraMetadata?.desktopName).toBe(`${appId}.desktop`)
   // The executable must never end in `.desktop`: libappimage resolves the
@@ -78,6 +87,12 @@ test.each(channels)("channel identity for $channel", ({ channel, appId, feed }) 
   // fpm rejects flags after the first src=dest mapping, so the flag must come first.
   expect(config.rpm?.fpm?.[0]).toBe("--rpm-rpmbuild-define=_build_id_links none")
   expect(config.deb?.fpm).not.toContain("--rpm-rpmbuild-define=_build_id_links none")
+})
+
+test("stable Windows packaging uses existing native prebuilds without rebuilding shared dependencies", () => {
+  expect(load("latest", "windows-x64").npmRebuild).toBe(false)
+  expect(load("prod", "linux-x64").npmRebuild).toBe(true)
+  expect(load("dev", "windows-x64").npmRebuild).toBeUndefined()
 })
 
 test("legacy Linux launcher stays hidden", async () => {
@@ -126,7 +141,7 @@ test("shared packaging defaults", async () => {
   expect(await Bun.file(include).exists()).toBe(true)
   expect(config.files).toContain("!resources/opencode-cli*")
   expect(config.extraResources).toEqual([
-    { from: "resources/", to: "", filter: ["opencode-cli", "opencode-cli.exe", "opencode-cli.version"] },
+    { from: "resources/", to: "", filter: ["opencode-cli", "opencode-cli.exe", "opencode-cli.version", "icons/icon.ico"] },
   ])
 })
 

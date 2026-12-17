@@ -33,6 +33,45 @@ test("the isolated desktop and pairing restart share a fixed default below the c
   ).toEqual({})
 })
 
+test("OpenCodeZ pins its own service port and profile across pairing restarts", async () => {
+  const previous = process.env.OPENCODEZ_DESKTOP
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencodez-service-"))
+  const layer = Global.layerWith({ config: path.join(root, "config"), state: path.join(root, "state") })
+  process.env.OPENCODEZ_DESKTOP = "1"
+  try {
+    const port = ServiceConfig.servicePort(undefined)
+    expect(port).toBe(0x70e0)
+    expect(port).not.toBe(ServiceConfig.defaultPort("latest", "win32"))
+    expect(ServiceConfig.servicePort(4912)).toBe(4912)
+    const run = Effect.gen(function* () {
+      expect(yield* ServiceConfig.get("port")).toBe(String(port))
+      expect((yield* ServiceConfig.options()).expectedPort).toBe(port)
+      yield* ServiceConfig.set("port", "4912")
+      expect(yield* ServiceConfig.get("port")).toBe("4912")
+      expect((yield* ServiceConfig.options()).expectedPort).toBe(4912)
+    })
+    await Effect.runPromise(run.pipe(Effect.provide(layer), Effect.provide(NodeFileSystem.layer)))
+    expect(
+      ServiceConfig.processEnv({
+        OPENCODEZ_DESKTOP: "0",
+        OPENCODEZ_TERMINAL_XDG: "foreign",
+        xdg_state_home: "foreign",
+        XDG_CONFIG_HOME: "foreign",
+        XDG_DATA_HOME: "foreign",
+        OPENCODE_DB: "foreign",
+        OPENCODE_CLI_CONFIG_CONTENT: "foreign",
+        OPENCODE_API_KEY: "foreign",
+        OPENCODE_MODELS_PATH: "foreign",
+        A: "1",
+      }),
+    ).toEqual({ A: "1" })
+  } finally {
+    if (previous === undefined) delete process.env.OPENCODEZ_DESKTOP
+    else process.env.OPENCODEZ_DESKTOP = previous
+    await fs.rm(root, { recursive: true, force: true })
+  }
+})
+
 test("managed service ports are stable per installation channel", () => {
   expect(ServiceConfig.defaultPort("latest", "linux")).toBe(0xc0de)
   expect(ServiceConfig.defaultPort("dev", "linux")).toBe(0xc0de)

@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test"
-import { keptStages, parseServicePort, serviceVersion, shouldRetryEnsure } from "./cli-version"
+import { join } from "node:path"
+import { keptStages, parseServicePort, serviceVersion, shouldRetryEnsure, stableServiceFile } from "./cli-version"
+
+test("stable probe, pairing and exit use the private CLI registration", () => {
+  const profile = join("profiles", "com.zengfanfan.opencodez")
+  expect(stableServiceFile(profile)).toBe(join(profile, "state", "opencode", "service.json"))
+})
 
 describe("cli-version", () => {
   test.each([

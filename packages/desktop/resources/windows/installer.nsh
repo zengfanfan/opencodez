@@ -11,6 +11,8 @@
   StrCpy $sharedInstallDir ""
   ${StdUtils.GetParentPath} $R0 $INSTDIR
   ${If} $INSTDIR == "$R0\${APP_FILENAME}"
+    ; OpenCodeZ has no shared upstream installation to migrate.
+    !if "${APP_ID}" != "com.zengfanfan.opencodez"
     ${If} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
       StrCpy $sharedInstallDir $INSTDIR
       ; The old uninstaller would delete every channel's files from the shared directory, so the
@@ -21,6 +23,7 @@
         DeleteRegValue SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY_2}" UninstallString
       !endif
     ${EndIf}
+    !endif
     StrCpy $INSTDIR "$R0\${APP_ID}"
   ${EndIf}
 !macroend

@@ -25,10 +25,13 @@ export interface Sources {
   readonly agents: readonly AbsolutePath[]
 }
 
-/** Platform system configuration directory (`/Library/Application Support/opencode`, `/etc/opencode`, `%ProgramData%\opencode`). */
+/** The independent Windows desktop has its own machine-wide configuration under ProgramData. */
 export function systemDirectory(platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env) {
   if (platform === "darwin") return AbsolutePath.make("/Library/Application Support/opencode")
-  if (platform === "win32") return AbsolutePath.make(path.join(env.ProgramData || "C:\\ProgramData", "opencode"))
+  if (platform === "win32") {
+    const product = env.OPENCODEZ_DESKTOP === "1" ? "opencodez" : "opencode"
+    return AbsolutePath.make(path.join(env.ProgramData || "C:\\ProgramData", product))
+  }
   return AbsolutePath.make("/etc/opencode")
 }
 
@@ -76,6 +79,8 @@ export const discover = Effect.fn("ConfigDiscovery.discover")(function* (options
     { concurrency: "unbounded" },
   )
   const current = yield* fs.resolve(location.directory)
+  // The ancestor walk also sees ~/.opencode and ~/opencode.json outside the XDG config root.
+  const home = process.env.OPENCODEZ_DESKTOP === "1" ? yield* fs.resolve(global.home) : undefined
   const projectRoot = yield* fs.resolve(location.project.canonical)
   const directories =
     globalRoots.slice(0, configDirectories.length).includes(current) || options?.project === false
@@ -92,6 +97,7 @@ export const discover = Effect.fn("ConfigDiscovery.discover")(function* (options
       Effect.gen(function* () {
         // Resolve the parent too: missing children must honor symlinked global roots.
         const parent = directory === location.directory ? current : yield* fs.resolve(directory)
+        if (home && sameDirectory(parent, home)) return []
         // One directory listing skips realpath and stat on absent candidates; sandboxes that deny
         // listing an ancestor fall back to probing each candidate directly.
         const entries = yield* fs.readDirectory(parent).pipe(

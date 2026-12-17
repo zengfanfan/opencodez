@@ -1,3 +1,11 @@
+import { join } from "node:path"
+import { desktopHomes } from "../lifecycle/profile"
+
+// The bundled CLI registers under its private XDG_STATE_HOME, even during early window startup.
+export function stableServiceFile(userData: string) {
+  return join(userData, desktopHomes.XDG_STATE_HOME, "opencode", "service.json")
+}
+
 export function parseCliVersion(output: string) {
   const marker = output.lastIndexOf(" v")
   const version = marker === -1 ? output : output.slice(marker + 2)
@@ -35,6 +43,11 @@ export function shouldRetryEnsure(version: string | undefined, message: string) 
     message === "Background service failed to start" ||
     message === "Timed out waiting for the background service to start"
   )
+}
+
+// The upstream cleaner removes every sibling stage. Keep a separate root in both directions.
+export function stagePath(version: string, arch = process.arch) {
+  return ["cli-opencodez", stageName(version, arch)]
 }
 
 export function stageName(version: string, arch = process.arch) {

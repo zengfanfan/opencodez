@@ -1,3 +1,9 @@
+// Only normalize links owned by this product. The internal router uses opencode://.
+export function incomingLinks(args: string[], scheme: string) {
+  const prefix = scheme + "://"
+  return args.filter((arg) => arg.toLowerCase().startsWith(prefix)).map((arg) => "opencode://" + arg.slice(prefix.length))
+}
+
 export function consoleReturnWindow(value: string) {
   try {
     const url = new URL(value)

@@ -4,6 +4,8 @@ import { app, BrowserWindow } from "electron"
 import type { Event } from "electron"
 import { Context, Effect, Layer } from "effect"
 import { watchBrowserAccess } from "../service/browser-access"
+import { APP_SCHEME } from "../constants"
+import { incomingLinks } from "./deep-link"
 import { DeepLinks } from "../deep-links"
 import { DesktopLogging, scoped } from "../native/logging"
 import { initializeNativeTranslations } from "../native/translations"
@@ -136,8 +138,13 @@ const runtime = Layer.effect(
 
     const deepLinks = yield* DeepLinks.make(focusWindow)
 
+    if (process.platform === "win32") {
+      const initial = incomingLinks(process.argv.slice(1), APP_SCHEME)
+      if (initial.length) deepLinks.receive(initial)
+    }
+
     const secondInstance = (_event: Event, argv: string[]) => {
-      const urls = argv.filter((arg) => arg.startsWith("opencode://"))
+      const urls = incomingLinks(argv, APP_SCHEME)
 
       if (urls.length) {
         runFork(Effect.logInfo("deep link received via second-instance", { urls }))
@@ -151,7 +158,8 @@ const runtime = Layer.effect(
     const openUrl = (event: Event, url: string) => {
       event.preventDefault()
       runFork(Effect.logInfo("deep link received via open-url", { url }))
-      deepLinks.receive([url])
+      const links = incomingLinks([url], APP_SCHEME)
+      if (links.length) deepLinks.receive(links)
     }
 
     const beforeQuit = (event: Event) => {

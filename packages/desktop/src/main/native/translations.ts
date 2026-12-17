@@ -59,7 +59,11 @@ export function setNativeTranslations(next: DesktopNativeBundle) {
 }
 
 export function nativeT(key: DesktopNativeKey, params?: Record<string, string | number>) {
-  return formatDesktopNativeMessage(bundle.messages[key], params)
+  const message = bundle.messages[key]
+  return formatDesktopNativeMessage(
+    import.meta.env.OPENCODE_CHANNEL === "prod" ? message.replace(/OpenCode(?!Z)/g, "OpenCodeZ") : message,
+    params,
+  )
 }
 
 /** Language tags with their names in the app locale, sorted for a menu. */

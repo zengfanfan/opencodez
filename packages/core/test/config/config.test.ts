@@ -124,6 +124,42 @@ const provider = {
 }
 
 describe("Config", () => {
+  it.live("independent desktop keeps home plugins out of projects and writes only its own global toggles", () =>
+    withEnv({ OPENCODEZ_DESKTOP: "1" }, () =>
+      Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
+        Effect.flatMap((tmp) => {
+          const global = path.join(tmp.path, "global")
+          const home = path.join(global, "home")
+          const project = path.join(home, "project")
+          const official = path.join(home, ".config", "opencode", "opencode.json")
+          const sentinel = JSON.stringify({ plugins: ["-shared", "official"] })
+          const file = path.join(global, "opencode.json")
+          return Effect.promise(async () => {
+            await Bun.write(official, sentinel)
+            await Bun.write(path.join(home, "opencode.jsonc"), sentinel)
+            await Bun.write(path.join(home, ".opencode", "plugins", "official.ts"), "throw Error('official')")
+            await Bun.write(path.join(project, ".opencode", "opencode.json"), JSON.stringify({ plugins: ["project"] }))
+            await Bun.write(file, JSON.stringify({ plugins: ["shared"] }))
+          }).pipe(
+            Effect.andThen(
+              Effect.gen(function* () {
+                const config = yield* Config.Service
+                const entries = yield* config.entries()
+                const plugins = entries.flatMap((entry) => (entry.type === "document" ? (entry.info.plugins ?? []) : []))
+                expect(plugins).toEqual(["shared", "project"])
+                const directories = entries.flatMap((entry) => (entry.type === "directory" ? [entry.path] : []))
+                expect(directories).not.toContain(path.join(home, ".opencode"))
+                yield* config.update!({ plugin: { id: "shared", enabled: false } })
+                yield* persisted(file, (text) => text.includes('"-shared"'))
+                expect(yield* Effect.promise(() => Bun.file(official).text())).toBe(sentinel)
+              }).pipe(Effect.provide(testLayer(project, global))),
+            ),
+          )
+        }),
+      ),
+    ),
+  )
+
   it.live("excludes home-level claude and agents directories when global is disabled", () =>
     Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
       Effect.flatMap((tmp) => {
@@ -482,6 +518,9 @@ describe("Config", () => {
       AbsolutePath.make("/Library/Application Support/opencode"),
     )
     expect(ConfigDiscovery.systemDirectory("linux", {})).toBe(AbsolutePath.make("/etc/opencode"))
+    expect(ConfigDiscovery.systemDirectory("win32", { ProgramData: "D:\\ProgramData", OPENCODEZ_DESKTOP: "1" })).toBe(
+      AbsolutePath.make(path.join("D:\\ProgramData", "opencodez")),
+    )
     expect(ConfigDiscovery.systemDirectory("win32", { ProgramData: "D:\\ProgramData" })).toBe(
       AbsolutePath.make(path.join("D:\\ProgramData", "opencode")),
     )

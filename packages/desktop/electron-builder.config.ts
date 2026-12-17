@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url"
 
 import { Arch, type Configuration } from "electron-builder"
 import { NativeArch } from "../../script/native-arch"
+import { product } from "./src/shared/product"
 import { CLI_BINARIES, getCurrentCli, nodePtyPackage } from "./script/utils"
 import { macUsageDescriptions, writeMacUsageLocalizations } from "./script/mac-usage-localizations"
 
@@ -43,7 +44,7 @@ function resolveChannel() {
 const APP_IDS = {
   dev: "ai.opencode.desktop.dev",
   beta: "ai.opencode.desktop.beta",
-  prod: "ai.opencode.desktop",
+  prod: product.id,
 } as const
 
 // libappimage (used by AppImageLauncher) resolves the .desktop entry inside an
@@ -105,7 +106,7 @@ const getBase = (appId: string): Configuration => {
       {
         from: "resources/",
         to: "",
-        filter: ["opencode-cli", "opencode-cli.exe", "opencode-cli.version"],
+        filter: ["opencode-cli", "opencode-cli.exe", "opencode-cli.version", "icons/icon.ico"],
       },
     ],
     afterPack: async (context) => {
@@ -206,7 +207,11 @@ const getBase = (appId: string): Configuration => {
   }
 }
 
-export function getConfig() {
+type Feed =
+  | { provider: "generic"; url: string; channel: "latest" }
+  | { provider: "github"; owner: string; repo: string; channel: "latest" }
+
+export function getConfig(): Configuration & { publish: Feed } {
   const channel = resolveChannel()
   const appId = APP_IDS[channel]
   const base = getBase(appId)
@@ -252,17 +257,22 @@ export function getConfig() {
     case "prod": {
       return {
         ...base,
+        // Windows ships the verified node-pty prebuild. Keep shared dependencies read-only.
+        npmRebuild: getCurrentCli().os !== "win32",
         appId,
-        productName: "OpenCode",
-        protocols: { name: "OpenCode", schemes: ["opencode"] },
+        productName: product.name,
+        extraMetadata: { ...base.extraMetadata, name: product.scheme },
+        win: { ...base.win, artifactName: product.installer + "-${arch}.${ext}" },
+        protocols: { name: product.name, schemes: [product.scheme] },
         // An Icon Composer package compiles to Assets.car, which macOS 26 and later draw the app icon from
         // (Dock, Finder, system dialogs and the system icon styles). Older macOS keeps using the ICNS.
         mac: { ...base.mac, icon: "resources/icons/icon.icon" },
         // The DMG volume icon would otherwise use the same actool-generated ICNS.
         dmg: { icon: "resources/icons/icon.icns" },
         publish: {
-          provider: "generic",
-          url: "https://opencode.ai/update/api/latest/desktop/opencode/",
+          provider: "github",
+          owner: "zengfanfan",
+          repo: "opencodez",
           channel: "latest",
         },
         deb: { fpm: [metainfoFpm(appId), legacyDesktopEntryFpm] },

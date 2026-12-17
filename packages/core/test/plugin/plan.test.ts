@@ -19,6 +19,7 @@ import { Global } from "@opencode/util/global"
 import path from "path"
 import { it } from "../lib/effect"
 import { host } from "./host"
+import { withEnv } from "../fixture/env"
 
 const sessionID = Session.ID.make("ses_plan_test")
 const plan = Agent.ID.make("plan")
@@ -155,6 +156,23 @@ const reminders = Effect.gen(function* () {
 })
 
 describe("plan plugin reminders", () => {
+  it.effect("the independent desktop grants writes only under its private plan directory", () =>
+    withEnv({ OPENCODEZ_DESKTOP: "1" }, () =>
+      Effect.gen(function* () {
+        const { persisted, contextHook, planAgent } = yield* run()
+        yield* contextHook(request(plan, []))
+        const directory = path.join(Global.Path.data, "plan")
+        expect(persisted[0]).toContain(directory)
+        expect(persisted[0]).not.toContain(planDirectory)
+        expect(planAgent.permissions).toContainEqual({
+          action: "edit",
+          resource: path.join(directory, "*"),
+          effect: "allow",
+        })
+      }),
+    ),
+  )
+
   it.effect("injects enter and leave reminders on agent switches", () =>
     Effect.gen(function* () {
       const { persisted } = yield* run([agentSelected(plan, build), agentSelected(build, plan)])

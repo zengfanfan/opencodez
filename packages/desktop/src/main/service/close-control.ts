@@ -5,6 +5,8 @@ import { app } from "electron"
 import type { ConnectedClient, StopMode } from "@opencode/client/service-control"
 import { createCloseControl } from "./close-control-driver"
 import { desktopInstanceProof } from "./desktop-instance"
+import { CHANNEL } from "../constants"
+import { stableServiceFile } from "./cli-version"
 
 const contenders = new Set<ChildProcess>()
 
@@ -35,6 +37,7 @@ export function trackDesktopServiceEnsure<T>(
 }
 
 export function desktopServiceFile() {
+  if (app.isPackaged && CHANNEL === "prod") return stableServiceFile(app.getPath("userData"))
   const local = process.env.OPENCODE_DESKTOP_SERVER_CHANNEL === "local"
   const isolated = !app.isPackaged && process.env.OPENCODE_DESKTOP_ISOLATED_SERVER === "1"
 

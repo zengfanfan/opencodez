@@ -114,7 +114,8 @@ const prepare = Effect.fn("BackgroundService.prepare")(function* (mode: Backgrou
 
   // A reconnect must stay on the known origin. Re-read configuration only at desktop startup.
   const current = SidecarCredentials.get()
-  const expectedPort = !isolated
+  const pinned = isolated || (app.isPackaged && CHANNEL === "prod")
+  const expectedPort = !pinned
     ? undefined
     : current
       ? Number(new URL(current.url).port || 80)

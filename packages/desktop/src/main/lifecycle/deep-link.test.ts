@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test"
-import { consoleReturnWindow } from "./deep-link"
+import { consoleReturnWindow, incomingLinks } from "./deep-link"
+
+test("each product handles only its own external links", () => {
+  const args = ["opencode://open", "OpenCodeZ://open?a=1", "--opencodez://open", "opencodez2://open"]
+  expect(incomingLinks(args, "opencodez")).toEqual(["opencode://open?a=1"])
+  expect(incomingLinks(args, "opencode")).toEqual(["opencode://open"])
+})
 
 describe("Console return deep links", () => {
   test("reads the originating Desktop window", () => {

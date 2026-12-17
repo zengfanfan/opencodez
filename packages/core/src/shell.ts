@@ -1,6 +1,7 @@
 export * as Shell from "./shell.js"
 
 import path from "path"
+import { terminalEnvironment } from "./terminal-environment.js"
 import { isUtf8 } from "node:buffer"
 import {
   Context,
@@ -896,7 +897,7 @@ const layer = () =>
           timeout: input.timeout ?? 0,
           shell: input.shell ?? (yield* shell.resolve({ priority: "config" })),
           env: {
-            ...baseEnv,
+            ...terminalEnvironment(baseEnv),
             TERM: "xterm-256color",
             OPENCODE_TERMINAL: "1",
           },

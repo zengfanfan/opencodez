@@ -1,6 +1,7 @@
 export * as Pty from "./pty.js"
 
 import { makeLocationNode } from "@opencode/util/effect/app-node"
+import { terminalEnvironment } from "./terminal-environment.js"
 import type { Disp, Proc } from "#pty"
 import { Context, Effect, Layer, Schema, Types } from "effect"
 import { Pty } from "@opencode/schema/pty"
@@ -169,7 +170,7 @@ const layer = Layer.effect(
       const args = ShellSelect.login(command) ? [...(input.args ?? []), "-l"] : [...(input.args ?? [])]
       const cwd = input.cwd || location.directory
       const env = {
-        ...process.env,
+        ...terminalEnvironment(process.env),
         ...input.env,
         TERM: "xterm-256color",
         OPENCODE_TERMINAL: "1",
