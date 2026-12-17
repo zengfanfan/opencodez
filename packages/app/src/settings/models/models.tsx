@@ -1,3 +1,4 @@
+import { GoModelStatus } from "@/providers/models/go-status"
 import { useFilteredList } from "@opencode/ui/hooks"
 import { Switch } from "@opencode/ui/switch"
 import { Key } from "@solid-primitives/keyed"
@@ -227,6 +228,10 @@ export const SettingsModels: Component<{
           </div>
           <div class="settings-tab-header-actions">{props.headerAction}</div>
         </div>
+        <GoModelStatus
+          active={props.active}
+          hasModels={managedModels.items().some((item) => item.providerID === "opencode-go")}
+        />
         <SettingsSearchField
           value={list.filter()}
           active={props.active ?? true}

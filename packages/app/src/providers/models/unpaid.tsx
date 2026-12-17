@@ -1,3 +1,4 @@
+import { GoModelStatus } from "@/providers/models/go-status"
 import { DialogBody, DialogHeader, DialogTitle, Dialog } from "@opencode/ui/dialog"
 import { Badge } from "@opencode/ui/badge"
 import { Icon } from "@opencode/ui/icon"
@@ -90,6 +91,10 @@ export const DialogSelectModelUnpaid: Component<{ model?: ModelState }> = (props
         <DialogTitle>{language.t("dialog.model.select.title")}</DialogTitle>
       </DialogHeader>
       <DialogBody class="min-h-0 gap-0">
+        <GoModelStatus
+          directory={directory()}
+          hasModels={model.list().some((item) => item.provider.id === "opencode-go")}
+        />
         <MenuScroll viewportClass="px-2 pb-2">
           <div ref={listEl} class="flex min-h-0 flex-col">
             <div data-section="free-models" class="flex w-full flex-col items-start pb-3">

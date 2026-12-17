@@ -157,6 +157,12 @@ export const dict = {
   "dialog.provider.openrouter.note": "Access all supported models from one provider",
   "dialog.provider.vercel.note": "Unified access to AI models with smart routing",
 
+  "model.go.checking": "Checking available OpenCode Go models…",
+  "model.go.empty": "No OpenCode Go models are available here.",
+  "model.go.stale": "OpenCode Go is unavailable. Showing models last confirmed on {{time}}.",
+  "model.go.unavailable": "Could not verify the available OpenCode Go models.",
+  "model.go.unauthorized": "OpenCode Go rejected your credentials. Check your API key or reconnect.",
+  "model.go.storageError": "OpenCode Go could not access the saved model list.",
   "dialog.model.select.title": "Select model",
   "dialog.model.search.placeholder": "Search models",
   "dialog.model.empty": "No model results",

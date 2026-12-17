@@ -60,6 +60,14 @@ export function useManagedModels(directory?: Accessor<string | undefined>) {
     },
   )
 
+  // A credential change can revoke only Go while another provider remains usable.
+  // Keep unrelated switches mounted, but never carry Go rows across a Go revocation.
+  const [invalidated, setInvalidated] = createSignal(0)
+  const refresh = () => {
+    setInvalidated(version)
+    void refetch()
+  }
+
   const currentCatalog = () => {
     // Keep the current list visible during refetch, without showing another directory's models.
     const value = catalog.state === "ready" || catalog.state === "refreshing" ? catalog.latest : undefined
@@ -68,8 +76,15 @@ export function useManagedModels(directory?: Accessor<string | undefined>) {
   }
 
   onCleanup(
+    serverSdk.event.on("credential.switched", (event) => {
+      if (event.data.integrationID === "opencode-go") refresh()
+    }),
+  )
+  onCleanup(
     serverSdk.event.on("model.updated", (event) => {
-      if (!event.location || event.location.directory === current()) void refetch()
+      if (event.location && event.location.directory !== current()) return
+      if (event.data.goInvalidated) refresh()
+      else void refetch()
     }),
   )
 
@@ -93,7 +108,11 @@ export function useManagedModels(directory?: Accessor<string | undefined>) {
   const items = createMemo<ManagedModel[]>(() => {
     const choices = choice()
 
-    return (currentCatalog()?.rows ?? []).map((model) => {
+    const current = currentCatalog()
+    if (!current) return []
+    const rows =
+      current.version > invalidated() ? current.rows : current.rows.filter((item) => item.providerID !== "opencode-go")
+    return rows.map((model) => {
       const provider = providers.all().get(model.providerID)
       const cost = model.cost.find((entry) => entry.tier === undefined) ?? model.cost[0]
 

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test"
-import type { OpenCodeEvent, SessionMessageInfo } from "@opencode/client/promise"
+import type { ExperimentalModelGoStatusOutput, OpenCodeEvent, SessionMessageInfo } from "@opencode/client/promise"
 import { Permission } from "@opencode/schema/permission"
 import { artifactKind, artifactMime } from "@opencode/util/artifact"
 import { Model } from "@opencode/schema/model"
@@ -47,6 +47,9 @@ export type MockFileContent =
   | undefined
 
 export interface MockServerConfig {
+  goStatusFailure?: () => 500 | 503 | "offline" | undefined
+  goStatus?: "empty404" | "json404" | "html" | (() => ExperimentalModelGoStatusOutput["data"])
+  retryGo?: (generation: string) => ExperimentalModelGoStatusOutput["data"]
   server?: string
   // The machine name `/api/info` reports; omitted like a server that predates it.
   hostname?: string
@@ -425,6 +428,17 @@ export async function mockOpenCodeServer(page: Page, config: MockServerConfig) {
         headers: corsHeaders,
         json: Schema.encodeSync(MockUnauthorized)(new MockUnauthorized({ message: "Authentication required" })),
       })
+    }
+
+    if (url.pathname === "/api/experimental/model/go/status") {
+      const failure = config.goStatusFailure?.()
+      if (failure === "offline") return route.abort("connectionrefused")
+      if (failure) return route.fulfill({ status: failure, headers: corsHeaders, body: "" })
+      if (config.goStatus === "empty404") return route.fulfill({ status: 404, headers: corsHeaders, body: "" })
+      if (config.goStatus === "json404")
+        return route.fulfill({ status: 404, headers: corsHeaders, json: { _tag: "NotFound" } })
+      if (config.goStatus === "html")
+        return route.fulfill({ headers: corsHeaders, contentType: "text/html", body: "<html></html>" })
     }
 
     const directory = url.searchParams.get("directory") ?? url.searchParams.get("location[directory]")
@@ -889,6 +903,22 @@ function mockHandlers(
               { id: `evt_model_updated_${crypto.randomUUID()}`, created: Date.now(), type: "model.updated", data: {} },
             ])
           }).pipe(Effect.andThen(noContent)),
+        modelGoStatus: (ctx) =>
+          Effect.sync(() => ({
+            location: location(config, requestDirectory(config, ctx.request)),
+            data:
+              typeof config.goStatus === "function"
+                ? config.goStatus()
+                : { status: "disconnected", generation: "fixture" },
+          })),
+        modelRetryGo: (ctx) =>
+          Effect.sync(() => {
+            if (!config.retryGo) throw new Error("Unexpected Go model retry")
+            return {
+              location: location(config, requestDirectory(config, ctx.request)),
+              data: config.retryGo(ctx.payload.generation),
+            }
+          }),
         modelDefault: () =>
           Effect.succeed({ location: location(config), data: currentDefaultModel(resolve(config.provider)) }),
         integrationList: () =>

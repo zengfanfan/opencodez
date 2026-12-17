@@ -119,6 +119,13 @@ const Group = HttpApiGroup.make("mock")
   .add(HttpApiEndpoint.get("agent", "/api/agent", { success: Json }))
   .add(HttpApiEndpoint.get("provider", "/api/provider", { success: Json }))
   .add(HttpApiEndpoint.get("model", "/api/model", { success: Json }))
+  .add(HttpApiEndpoint.get("modelGoStatus", "/api/experimental/model/go/status", { success: Json }))
+  .add(
+    HttpApiEndpoint.post("modelRetryGo", "/api/experimental/model/go/retry", {
+      payload: Schema.Struct({ generation: Schema.String }),
+      success: Json,
+    }),
+  )
   .add(HttpApiEndpoint.get("modelDefault", "/api/model/default", { success: Json }))
   .add(
     HttpApiEndpoint.patch("modelEnablement", "/api/experimental/model/enablement", {

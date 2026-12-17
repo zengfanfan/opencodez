@@ -1,3 +1,4 @@
+import { GoModelStatus } from "@/providers/models/go-status"
 import { Button } from "@opencode/ui/button"
 import { Key } from "@solid-primitives/keyed"
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
@@ -140,6 +141,10 @@ export const DialogManageModels: Component = () => {
             onClearClick={() => list.clear()}
           />
         </div>
+        <GoModelStatus
+          directory={directory()}
+          hasModels={managedModels.items().some((item) => item.providerID === "opencode-go")}
+        />
         <div data-slot="manage-models-scroll" class="relative min-h-0 flex-1">
           <div class="settings-panel settings-models">
             <Show

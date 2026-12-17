@@ -1,3 +1,4 @@
+import { GoModelStatus } from "@/providers/models/go-status"
 import { Popover } from "@kobalte/core/popover"
 import {
   Component,
@@ -126,6 +127,7 @@ const ModelList: Component<{
     collapsed: {},
   })
 
+  const workspace = useWorkspaceLocation()
   const models = createMemo(() => controller.models(store.search))
   const modelGroups = createMemo(() => controller.groups(models()))
   const managed = createMemo(() => consoleModelGroup(controller.all()))
@@ -279,6 +281,12 @@ const ModelList: Component<{
           onClearClick={() => setSearch("")}
         />
       </div>
+      <GoModelStatus
+        active={props.open}
+        directory={workspace().directory}
+        provider={props.provider}
+        hasModels={controller.all().some((item) => item.provider.id === "opencode-go")}
+      />
       <div class="relative min-h-0" classList={{ "flex-1": !props.mobile }}>
         <div
           ref={(element) => (scrollRef = element)}
@@ -1123,6 +1131,11 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
             {(row, attrs) => <Row model={row()} attrs={attrs} />}
           </SearchList>
         </div>
+        <GoModelStatus
+          directory={location().directory}
+          provider={props.provider}
+          hasModels={controller.all().some((item) => item.provider.id === "opencode-go")}
+        />
         <Show when={chatgptPlan()}>
           <ChatgptPlanFooter />
         </Show>
