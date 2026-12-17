@@ -1,6 +1,7 @@
 export * as PluginHost from "./host.js"
 
 import { Plugin } from "@opencode/plugin/effect"
+import { pluginApp } from "@opencode/plugin/app"
 import type { IntegrationMethodRegistration } from "@opencode/plugin/effect/integration"
 import { EventManifest } from "@opencode/schema/event-manifest"
 import type { Event } from "@opencode/schema/event"
@@ -129,7 +130,7 @@ export const make = Effect.fn("PluginHost.make")(function* (plugin: Pick<Interfa
 
   // Keep the instance graph's inferred types independent of Session handles.
   const context: Plugin.Context = {
-    app,
+    app: pluginApp(app),
     location: locationInfo(),
     options: {},
     rpc: Object.assign(rpc.client, { register: rpc.register }),

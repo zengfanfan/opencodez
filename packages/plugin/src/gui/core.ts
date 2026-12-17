@@ -46,6 +46,8 @@ export type PluginOptions = { readonly [key: string]: Json }
 
 /** The running app. One shape in the window and in main, with the fields server and TUI plugins get in `ctx.app`. */
 export interface App {
+  /** The local host distribution, e.g. `opencodez`. Other hosts may omit it. */
+  readonly distribution?: string
   /** The app's name, `opencode`, as in a server plugin's `ctx.app.name`. */
   readonly name: string
   /**

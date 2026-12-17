@@ -37,8 +37,12 @@ function setup(route: Route) {
   } as unknown as Host
   const registry: Registry = { has: () => false, set() {}, remove() {}, active: () => true }
   const context = createPluginContext({ host, id: "test", options: undefined, owned: [], registry })
-  return { shown, navigated, toast: context.ui.toast }
+  return { shown, navigated, toast: context.ui.toast, app: context.app }
 }
+
+test("TUI plugins identify the local distribution before reading the server", () => {
+  expect(setup({ type: "home" }).app).toEqual({ version: "test", channel: "test", distribution: "opencodez" })
+})
 
 test.each([
   ["parent", "parent"],

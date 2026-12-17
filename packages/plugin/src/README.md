@@ -9,6 +9,19 @@ The Promise API uses Promises instead of Effects for setup, runtime hook
 callbacks, hook registration, `reload`, and `Registration.dispose`. Transform
 editor callbacks remain synchronous.
 
+## Detecting OpenCodeZ
+
+Server, desktop window, desktop main and TUI entries each identify their own host.
+For example, an OpenCodeZ window connected to an official server exposes the marker
+in the window only. The same plugin can compile against the official SDK:
+
+```ts
+const isOpenCodeZ = "distribution" in ctx.app && ctx.app.distribution === "opencodez"
+```
+
+Use common behavior for a missing or unknown marker. Check individual optional APIs
+before calling them. The marker is independent of version and release channel.
+
 ## Defining A Plugin
 
 ```ts

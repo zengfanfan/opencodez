@@ -262,6 +262,8 @@ export type SlotClaim<Path extends SlotPath = SlotPath> = Path extends SlotPath
   : never
 
 export interface App {
+  /** The local TUI distribution, independent of the connected server. */
+  readonly distribution?: string
   readonly version: string
   readonly channel: string
 }

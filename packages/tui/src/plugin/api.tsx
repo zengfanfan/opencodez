@@ -1,4 +1,5 @@
 import { PluginContextProvider } from "@opencode/plugin/tui"
+import { pluginApp } from "@opencode/plugin/app"
 import {
   children,
   createMemo,
@@ -172,7 +173,7 @@ export function createPluginContext(input: {
     get location() {
       return host.location.current
     },
-    app: { version: host.app.version, channel: host.app.channel },
+    app: pluginApp({ version: host.app.version, channel: host.app.channel }),
     renderer: host.renderer,
     client: host.client.api,
     data: host.data,

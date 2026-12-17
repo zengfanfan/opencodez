@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { evaluatePluginBundle, inertModule, pluginIdAvailable, type InertModule } from "../src/gui/host"
 import { Contract } from "../src/gui/core"
 import { define } from "../src/gui/plugin"
+import { pluginApp } from "../src/app"
 
 const modules = new Map<string, object>([["@opencode/plugin/gui", { Contract, Plugin: { define } }]])
 
@@ -20,6 +21,23 @@ const evaluate = (code: string, process: "window" | "main" = "window") =>
   })
 
 describe("plugin GUI bundles", () => {
+  test("one bundle detects its local host in both window and main, with a compatible fallback", () => {
+    const bundle = evaluate(`
+      const setup = (ctx) => ctx.record("distribution" in ctx.app && ctx.app.distribution === "opencodez")
+      exports.default = { setup, main: setup }
+    `)
+    const official = { name: "opencode", version: "2.3.2", channel: "prod" }
+    const fork = pluginApp(official)
+    expect(fork).toEqual({ ...official, distribution: "opencodez" })
+    for (const setup of [bundle.setup, bundle.main]) {
+      const seen: boolean[] = []
+      for (const app of [official, fork, { ...official, distribution: "other" }]) {
+        setup?.({ app, record: (value: boolean) => seen.push(value) } as never)
+      }
+      expect(seen).toEqual([false, true, false])
+    }
+  })
+
   test("read the default export's declarations and setups", () => {
     const bundle = evaluate(`
       const sdk = require("@opencode/plugin/gui")

@@ -22,6 +22,35 @@ import { PluginTestLayer } from "./plugin/fixture"
 
 const it = testEffect(PluginTestLayer)
 
+it.effect("Effect and Promise plugins identify the local server on activation and reload", () =>
+  Effect.gen(function* () {
+    const plugins = yield* Plugin.Service
+    const seen: string[] = []
+    for (const revision of ["1", "2"]) {
+      yield* plugins.activate([
+        {
+          id: "effect-host",
+          revision,
+          effect: (ctx) => Effect.sync(() => {
+            seen.push("effect:" + ctx.app.distribution)
+          }),
+        },
+        {
+          ...fromPromise({
+            id: "promise-host",
+            setup(ctx) {
+              seen.push("promise:" + ctx.app.distribution)
+            },
+          }),
+          revision,
+        },
+      ])
+      yield* plugins.awaitActivation
+    }
+    expect(seen.sort()).toEqual(["effect:opencodez", "effect:opencodez", "promise:opencodez", "promise:opencodez"])
+  }),
+)
+
 for (const scenario of [
   {
     name: "starts only the appended plugin",

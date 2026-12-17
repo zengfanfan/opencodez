@@ -1,6 +1,7 @@
 import { app, BrowserWindow, Notification } from "electron"
 import { browserManagement } from "../service/browser-access"
 import { builtins } from "@opencode/gui-plugins/main"
+import { pluginApp } from "@opencode/plugin/app"
 import { pluginIdAvailable, runsOn, shipsPluginGui, type BridgeMenubarItem, type Entry, type Scope } from "@opencode/plugin/gui/host"
 import {
   MenubarItem,
@@ -302,13 +303,13 @@ export function createHost(input: {
     }
   }
 
-  const about = {
+  const about = pluginApp({
     name: "opencode",
     version: VERSION,
     channel: CHANNEL,
     platform: "desktop",
     packaged: app.isPackaged,
-  } satisfies App
+  }) satisfies App
 
   const serverEndpoints = { get: server } satisfies ServerEndpoints
 

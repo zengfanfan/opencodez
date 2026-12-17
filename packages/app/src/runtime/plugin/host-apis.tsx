@@ -19,6 +19,7 @@ import { toaster } from "@opencode/ui/toast"
 import { writeClipboard } from "@opencode/session-ui/copy"
 import { base64Encode } from "@opencode/util/encode"
 import { uuid } from "@opencode/util/uuid"
+import { pluginApp } from "@opencode/plugin/app"
 import {
   type App,
   type Layout,
@@ -348,7 +349,7 @@ export function createHostApis() {
             },
           }
         : undefined,
-    app: () => ({
+    app: () => pluginApp({
       name: "opencode",
       version: platform.version ?? "",
       // SAFETY: the build sets VITE_OPENCODE_CHANNEL to one of the release channels, or leaves it unset locally.
