@@ -222,6 +222,7 @@ export async function setupTimeline(
     locale?: string
     deviceScaleFactor?: number
     seedHistory?: boolean
+    tabLayout?: "horizontal" | "cozy"
     // Session IDs to open as titlebar tabs.
     tabs?: string[]
   } & TimelineServerInput = {},
@@ -260,10 +261,11 @@ export async function setupTimeline(
   })
 
   if (input.tabs) await seed(page, { tabs: input.tabs })
-  await page.addInitScript((settings) => {
+  await page.addInitScript(({ settings, tabLayout }) => {
     localStorage.setItem(
       "settings.v3",
       JSON.stringify({
+        appearance: tabLayout ? { tabLayout } : undefined,
         general: {
           editToolPartsExpanded: false,
           shellToolPartsExpanded: false,
@@ -273,7 +275,7 @@ export async function setupTimeline(
         },
       }),
     )
-  }, input.settings ?? {})
+  }, { settings: input.settings ?? {}, tabLayout: input.tabLayout })
 
   if (input.locale) {
     await page.addInitScript((locale) => {

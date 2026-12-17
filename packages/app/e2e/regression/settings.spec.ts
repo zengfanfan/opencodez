@@ -323,7 +323,7 @@ for (const [locale, dict] of [
       ],
       sessionStatus: { [id]: { type: "busy" }, [childID]: { type: "busy" } },
       seed: { locale },
-      pageMessages: () => ({
+      pageMessages: (): { items: SessionMessageInfo[] } => ({
         items: [
           { id: "msg_activity_user", type: "user", text: "Inspect the activity capsule", time: { created: 1 } },
           {
@@ -2531,6 +2531,7 @@ test("models: keeps a switch mounted through rapid changes in Settings", async (
   await expect(toggle).toBeChecked()
   const control = toggle.locator("..").locator('[data-slot="switch-control"]')
   const original = await control.elementHandle()
+  if (!original) throw new Error("Model toggle was detached before the first click")
   const writes = await holdRoute(page, (url) => url.pathname === "/api/experimental/model/enablement", {
     method: "PATCH",
   })

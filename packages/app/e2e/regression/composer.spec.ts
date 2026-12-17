@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { NO_PROVIDER, SERVER, T0, expectPath, holdRoute, pageMessagesFrom, provider, sessionHref } from "../utils/app"
 import { mockWorkspace, openDraft, openSession } from "../utils/workspace"
-import { mockPluginsActivating, type MockServerConfig } from "../utils/mock-server"
+import { mockPluginsActivating, type MockProviderCatalog, type MockServerConfig } from "../utils/mock-server"
 
 test.use({ permissions: ["clipboard-read", "clipboard-write"] })
 
@@ -10,7 +10,10 @@ test("sends shortcut and typed emphasis as Markdown and displays both in the use
   const view = await openSession(page, {
     name: "MessageEmphasis",
     sessions: [{ id: "ses_emphasis", title: "Message emphasis" }],
-    onPrompt: (input) => void prompts.push(input.body.text),
+    onPrompt: (input) => {
+      if (typeof input.body.text !== "string") throw new Error("Expected Markdown prompt text")
+      prompts.push(input.body.text)
+    },
   })
   const modifier = await page.evaluate(() => (navigator.platform.includes("Mac") ? "Meta" : "Control"))
 
@@ -193,7 +196,7 @@ test("the free usage limit opens the Go dialog once, swaps the composer for the 
     name: "FreeLimit",
     sessions: [{ id: sessionID, agent: "build", model }],
     onFileWrite: () => undefined,
-    provider: () => ({
+    provider: (): MockProviderCatalog => ({
       all: [
         {
           id: "opencode",
@@ -226,7 +229,7 @@ test("the free usage limit opens the Go dialog once, swaps the composer for the 
           : []),
       ],
       connected: state.authorized ? ["opencode", "opencode-go"] : ["opencode"],
-      default: { build: "opencode/big-pickle" },
+      default: { providerID: "opencode", modelID: "big-pickle" },
     }),
     integrations: () => [
       {
@@ -382,7 +385,7 @@ for (const action of ["tray", "picker"] as const) {
       name: "GoLimit",
       sessions: [{ id: sessionID, agent: "build", model }],
       onFileWrite: () => undefined,
-      provider: () => ({
+      provider: (): MockProviderCatalog => ({
         all: [
           {
             id: "opencode",
@@ -410,7 +413,7 @@ for (const action of ["tray", "picker"] as const) {
           },
         ],
         connected: ["opencode", "opencode-go"],
-        default: { build: "opencode-go/glm-5-go" },
+        default: { providerID: "opencode-go", modelID: "glm-5-go" },
       }),
       pageMessages: () => ({
         items: [
@@ -1542,6 +1545,7 @@ test("keeps the chat visible and remembers a model switch when Manage models reo
   await expect(toggle).toBeChecked()
   const control = toggle.locator("..").locator('[data-slot="switch-control"]')
   const original = await control.elementHandle()
+  if (!original) throw new Error("Model toggle was detached before the first click")
 
   const write = await holdRoute(page, (url) => url.pathname === "/api/experimental/model/enablement", {
     method: "PATCH",

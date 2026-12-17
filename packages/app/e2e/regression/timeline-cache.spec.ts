@@ -74,8 +74,7 @@ for (const width of [1440, 390]) {
 }
 
 test("paints cold and warm session tabs at the latest message", async ({ page }) => {
-  await openTabs(page, { pageMessages: (id) => ({ items: fixture.messages[id] ?? [] }) })
-  await installTimelineSettings(page)
+  await openTabs(page, { pageMessages: (id) => ({ items: fixture.messages[id] ?? [] }) }, tabSettings("horizontal"))
   await page.goto(sessionHref(fixture.sourceID))
   await expectAtTail(page, fixture.expected.sourceMessageIDs.at(-1)!)
 
@@ -96,76 +95,115 @@ test("paints cold and warm session tabs at the latest message", async ({ page })
   expect(warmPaint.last).toBe(true)
   expect(Math.abs(warmPaint.bottomError ?? Infinity)).toBeLessThanOrEqual(1)
   await expectAtTail(page, fixture.expected.targetMessageIDs.at(-1)!)
+  // Offscreen replies may retain their own jump controls, but the visible prompt needs none.
+  await expect
+    .poll(() =>
+      page.getByRole("button", { name: "Jump to prompt", exact: true }).evaluateAll(
+        (buttons) =>
+          buttons.filter((button) => {
+            const rect = button.getBoundingClientRect()
+            return rect.bottom > 0 && rect.top < window.innerHeight
+          }).length,
+      ),
+    )
+    .toBe(0)
   expect(await warm.stop()).toBe(0)
 })
 
-test("restores a detached timeline across a tab switch and does not follow new messages", async ({ page }) => {
-  const mock = await openTabs(page, {
-    pageMessages: (id) => ({ items: fixture.messages[id] ?? [] }),
-  })
+for (const layout of ["horizontal", "cozy"] as const) {
+  for (const distance of [1200, 2500]) {
+    test(`restores a detached timeline across a tab switch and does not follow new messages in ${layout} (${distance}px)`, async ({
+      page,
+    }) => {
+      const mock = await openTabs(
+        page,
+        { pageMessages: (id) => ({ items: fixture.messages[id] ?? [] }) },
+        tabSettings(layout),
+      )
 
-  await installTimelineSettings(page)
-  await page.goto(sessionHref(fixture.sourceID))
-  await expectAtTail(page, fixture.expected.sourceMessageIDs.at(-1)!)
+      const select = (id: string) =>
+        layout === "horizontal"
+          ? tab(page, id)
+          : page
+              .locator('[data-slot="sidebar-cozy-row"][data-kind="session"]')
+              .filter({ hasText: fixture.sessions.find((s) => s.id === id)!.title })
+              .first()
+      await page.goto(sessionHref(fixture.sourceID))
+      await expectAtTail(page, fixture.expected.sourceMessageIDs.at(-1)!)
 
-  const scroller = page.locator(".scroll-view__viewport", { has: page.locator("[data-timeline-row]") })
-  await scroller.hover()
-  await page.mouse.wheel(0, -2_500)
-  await expect(page.getByRole("button", { name: "Jump to latest" })).toBeVisible()
+      const scroller = page.locator(".scroll-view__viewport", { has: page.locator("[data-timeline-row]") })
+      await scroller.hover()
+      await page.mouse.wheel(0, -distance)
+      await expect(page.getByRole("button", { name: "Jump to latest" })).toBeVisible()
 
-  const visibleUserIDs = () =>
-    page.locator('[data-timeline-row="UserMessage"]').evaluateAll((rows) => {
-      const viewport = rows[0]?.closest(".scroll-view__viewport")
+      const visibleUserIDs = () =>
+        page.locator('[data-timeline-row="UserMessage"]').evaluateAll((rows) => {
+          const viewport = rows[0]?.closest(".scroll-view__viewport")
 
-      if (!viewport) return []
-      const bounds = viewport.getBoundingClientRect()
+          if (!viewport) return []
+          const bounds = viewport.getBoundingClientRect()
 
-      return rows.flatMap((row) => {
-        const rect = row.getBoundingClientRect()
-        const id = row.getAttribute("data-message-id")
+          return rows.flatMap((row) => {
+            const rect = row.getBoundingClientRect()
+            const id = row.getAttribute("data-message-id")
 
-        return id && rect.bottom > bounds.top && rect.top < bounds.bottom ? [id] : []
-      })
+            return id && rect.bottom > bounds.top && rect.top < bounds.bottom ? [id] : []
+          })
+        })
+
+      // wheel() resolves before the native scroll and virtual row measurements finish.
+      // Require the same non-tail viewport on consecutive polls before capturing the reader's position.
+      let previous = ""
+      await expect
+        .poll(async () => {
+          const [offset, height] = await scroller.evaluate((el) => [el.scrollTop, el.scrollHeight])
+          const ids = await visibleUserIDs()
+          const current = JSON.stringify([offset, height, ids])
+          const stable = current === previous
+          previous = current
+          return stable && ids.length > 0 && (distance === 1200 ? offset > 0 : offset === 0)
+        })
+        .toBe(true)
+      const before = await visibleUserIDs()
+      expect(before.length).toBeGreaterThan(0)
+
+      await select(fixture.targetID).click()
+      await expectAtTail(page, fixture.expected.targetMessageIDs.at(-1)!)
+
+      const sourceMessages = fixture.messages[fixture.sourceID] ?? []
+
+      const answer = sourceMessages.findLast(
+        (message) => message.type === "assistant" && message.content.some((part) => part.type === "text"),
+      )
+
+      if (!answer) throw new Error("source answer missing")
+      await mock.push([
+        {
+          id: "evt_detached_text",
+          created: 4,
+          type: "session.text.ended",
+          location: { directory: fixture.directory },
+          durable: { aggregateID: fixture.sourceID, seq: 0, version: 1 },
+          data: {
+            sessionID: fixture.sourceID,
+            assistantMessageID: answer.id,
+            ordinal: 0,
+            text: "Updated while detached",
+          },
+        },
+      ])
+
+      await select(fixture.sourceID).click()
+      await expect.poll(async () => (await visibleUserIDs()).some((id) => before.includes(id))).toBe(true)
+      await expect(page.getByRole("button", { name: "Jump to latest" })).toBeVisible()
+      await expect(page.getByText("Updated while detached", { exact: true })).not.toBeInViewport()
+
+      await page.getByRole("button", { name: "Jump to latest" }).click()
+      await expectAtTail(page, fixture.expected.sourceMessageIDs.at(-1)!)
+      await expect(page.getByText("Updated while detached", { exact: true })).toBeInViewport()
     })
-
-  const before = await visibleUserIDs()
-  expect(before.length).toBeGreaterThan(0)
-
-  await tab(page, fixture.targetID).click()
-  await expectAtTail(page, fixture.expected.targetMessageIDs.at(-1)!)
-
-  const sourceMessages = fixture.messages[fixture.sourceID] ?? []
-
-  const answer = sourceMessages.findLast(
-    (message) => message.type === "assistant" && message.content.some((part) => part.type === "text"),
-  )
-
-  if (!answer) throw new Error("source answer missing")
-  await mock.push([
-    {
-      id: "evt_detached_text",
-      created: 4,
-      type: "session.text.ended",
-      location: { directory: fixture.directory },
-      durable: { aggregateID: fixture.sourceID, seq: 0, version: 1 },
-      data: {
-        sessionID: fixture.sourceID,
-        assistantMessageID: answer.id,
-        ordinal: 0,
-        text: "Updated while detached",
-      },
-    },
-  ])
-
-  await tab(page, fixture.sourceID).click()
-  await expect.poll(async () => (await visibleUserIDs()).some((id) => before.includes(id))).toBe(true)
-  await expect(page.getByRole("button", { name: "Jump to latest" })).toBeVisible()
-  await expect(page.getByText("Updated while detached", { exact: true })).not.toBeInViewport()
-
-  await page.getByRole("button", { name: "Jump to latest" }).click()
-  await expectAtTail(page, fixture.expected.sourceMessageIDs.at(-1)!)
-  await expect(page.getByText("Updated while detached", { exact: true })).toBeInViewport()
-})
+  }
+}
 
 test("reloads a transcript only after inline file links have their final styling", async ({ page }) => {
   const sessionID = "ses_cold_inline_paths"
@@ -248,6 +286,7 @@ test("keeps verified inline paths across a workspace tab switch", async ({ page 
 
   const workspace = await mockWorkspace(page, {
     name: "InlinePaths",
+    seed: { settings: { appearance: { tabLayout: "horizontal" } } },
     directory,
     project: { sandboxes: [other] },
     sessions: [
@@ -685,6 +724,16 @@ function textEnded(sessionID: string, directory: string): OpenCodeEvent {
   }
 }
 
+// Seed both layout and timeline settings together so separate init scripts cannot overwrite each other.
+function tabSettings(tabLayout: "horizontal" | "cozy") {
+  return {
+    settings: {
+      appearance: { tabLayout },
+      general: { editToolPartsExpanded: true, shellToolPartsExpanded: true, showReasoningSummaries: true },
+    },
+  }
+}
+
 function tab(page: Page, sessionID: string) {
   return page.locator(`[data-titlebar-tab-link][href="${sessionHref(sessionID)}"]`)
 }
@@ -695,6 +744,7 @@ async function openTabs(page: Page, input: Partial<MockServerConfig>, extra: See
   await seed(page, {
     tabs: [fixture.sourceID, fixture.targetID],
     ...extra,
+    settings: { appearance: { tabLayout: "horizontal" }, ...extra.settings },
   })
 
   return mock
@@ -807,7 +857,14 @@ async function sampleTabPaint(page: Page, sessionID: string) {
             root.querySelectorAll<HTMLElement>("[data-timeline-key]").forEach((row) => {
               if (!inView(row)) return
               painted.add(row)
-              row.querySelectorAll("*").forEach((element) => painted.add(element))
+              // The prompt visibility observer removes only its jump control after the prompt re-enters view.
+              // Continue tracking the row and every other painted node, including all message content.
+              const jump = row
+                .querySelector('[aria-label="Jump to prompt"]')
+                ?.closest('[data-component="tooltip-v2-trigger"]')
+              row.querySelectorAll("*").forEach((element) => {
+                if (!jump?.contains(element)) painted.add(element)
+              })
             })
 
             return

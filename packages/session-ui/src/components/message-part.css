@@ -572,7 +572,8 @@
   margin-top: 0;
 }
 
-/* The user footer already reserves room between the bubble and the reply in the default timeline. */
+/* Keep the same footer height while the pending prompt moves into the timeline. */
+[data-component="session-preparing"] [data-slot="user-message-footer"],
 [data-timeline-row="UserMessage"] [data-slot="user-message-footer"] {
   margin-top: 6px;
 }
@@ -1997,6 +1998,8 @@
 
 [data-slot="text-part-agent"],
 [data-slot="user-message-agent"] {
+  /* Keep the accessible tooltip text out of quotes spanning multiple messages. */
+  user-select: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;

@@ -1521,31 +1521,29 @@ test.describe("compaction", () => {
       sessionStatus: { [sessionID]: { type: "busy" } },
     })
 
-    await timeline.send(compactionStarted({ sessionID, reason: "manual", recent: "" }))
+    await timeline.send(compactionStarted({ sessionID, reason: "manual" }))
     const compaction = page.locator('[data-component="session-compaction-message"]')
-    await expect(compaction.getByText("Session compaction started", { exact: true })).toBeVisible()
-    await expect(compaction.getByRole("status").getByLabel("Compacting", { exact: true })).toBeVisible()
-    await expect(compaction.locator('[data-component="text-shimmer"]')).toHaveAttribute("data-active", "true")
+    const trigger = compaction.locator('[data-slot="collapsible-trigger"]')
+    await expect(compaction.getByRole("status")).toBeVisible()
+    await expect(compaction.getByRole("status")).toContainText("Compacting")
+    await expect(trigger).toHaveAttribute("data-locked", "")
     await expect(compaction.getByText("Session compacted", { exact: true })).toHaveCount(0)
     await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible()
     await expect(page.locator('[data-component="session-working"]')).toHaveCount(0)
 
     await page.setViewportSize({ width: 480, height: 900 })
-    await expect(compaction.getByText("Session compaction started", { exact: true })).toBeInViewport()
+    await expect(trigger).toBeInViewport()
 
     await timeline.send(compactionDelta({ sessionID, text: "## Checkpoint\n\nStreamed implementation details." }))
+    // Manual summaries remain folded until the user opens them, including while streaming.
+    await expect(trigger).toHaveAttribute("aria-expanded", "false")
+    await expect(compaction.getByRole("heading", { name: "Checkpoint" })).toHaveCount(0)
+    await trigger.click()
+    await expect(trigger).toHaveAttribute("aria-expanded", "true")
     await expect(compaction.getByRole("heading", { name: "Checkpoint" })).toBeVisible()
     await expect(compaction).toContainText("Streamed implementation details.")
-    const running = compaction.getByRole("status").getByLabel("Compacting", { exact: true })
-    await expect(running).toBeVisible()
-    await expect
-      .poll(async () => {
-        const summary = await compaction.locator('[data-component="text-part"]').boundingBox()
-        const status = await running.boundingBox()
-
-        return !!summary && !!status && status.y >= summary.y + summary.height
-      })
-      .toBe(true)
+    await expect(compaction.getByRole("status")).toBeVisible()
+    await expect(compaction.getByRole("status")).toContainText("Compacting")
     await expect(compaction.getByText("Session compacted", { exact: true })).toHaveCount(0)
 
     await timeline.send(
@@ -1553,21 +1551,14 @@ test.describe("compaction", () => {
         sessionID,
         reason: "manual",
         text: "## Checkpoint\n\nFinal implementation details.",
-        recent: "",
       }),
     )
     await expect(compaction).toContainText("Final implementation details.")
     await expect(compaction).not.toContainText("Streamed implementation details.")
-    await expect(compaction.getByText("Session compaction started", { exact: true })).toBeVisible()
-    await expect(compaction.getByText("Session compacted", { exact: true })).toBeVisible()
-    await expect
-      .poll(async () => {
-        const summary = await compaction.locator('[data-component="text-part"]').boundingBox()
-        const done = await compaction.getByText("Session compacted", { exact: true }).boundingBox()
-
-        return !!summary && !!done && done.y >= summary.y + summary.height
-      })
-      .toBe(true)
+    await expect(trigger).toContainText("Session compacted")
+    await expect(trigger).toHaveAttribute("aria-expanded", "true")
+    await trigger.click()
+    await expect(compaction.getByRole("heading", { name: "Checkpoint" })).toBeHidden()
     await expect(compaction.getByRole("status")).toHaveCount(0)
     await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible()
     await expect(page.locator('[data-component="session-working"]')).toBeVisible()
@@ -1638,7 +1629,7 @@ test.describe("compaction", () => {
 
       for (const [index, name] of names.entries()) {
         const outcome = outcomes[name]
-        await timeline.send(compactionStarted({ sessionID, reason: outcome.reason, recent: "" }))
+        await timeline.send(compactionStarted({ sessionID, reason: outcome.reason }))
         await timeline.send(compactionDelta({ sessionID, text: outcome.partial }))
         await expect(compactions).toHaveCount(index + 1)
         const compaction = compactions.nth(index)
@@ -1650,7 +1641,13 @@ test.describe("compaction", () => {
             "running",
           )
 
-        if (outcome.reason === "manual") await expect(compaction).toContainText(outcome.partial)
+        if (outcome.reason === "manual") {
+          const trigger = compaction.locator('[data-slot="collapsible-trigger"]')
+          await expect(trigger).toHaveAttribute("aria-expanded", "false")
+          await trigger.click()
+          await expect(trigger).toHaveAttribute("aria-expanded", "true")
+          await expect(compaction).toContainText(outcome.partial)
+        }
 
         if (name === "interrupted") {
           const request = page.waitForRequest(
@@ -2513,6 +2510,7 @@ test("retains a long quote's source across reload without scrolling when its edi
 
   const timeline = await setupTimeline(page, {
     seedHistory: true,
+    tabLayout: "horizontal",
     messages: [
       userMessage(),
       assistantMessage([textPart("prt_quote_remount", passage)]),
@@ -3345,7 +3343,8 @@ function pauseExitAnimations(locator: Locator) {
   return locator.evaluateHandle((element) => {
     const animations: Animation[] = []
 
-    const pause = (event: AnimationEvent) => {
+    const pause = (event: Event) => {
+      if (!(event instanceof AnimationEvent)) return
       if (event.target !== element || event.animationName !== "exit") return
 
       animations.push(...element.getAnimations())
@@ -3365,7 +3364,8 @@ function notes(label: string, count: number) {
 
 function searches(from: number, count: number) {
   return Array.from({ length: count }, (_, index) =>
-    toolPart(`prt_search_${from + index}`, "grep", "completed", { pattern: `needle_${from + index}` }),
+    // Alternate tools so successful searches do not collapse into a single summary row.
+    toolPart(`prt_search_${from + index}`, index % 2 ? "glob" : "grep", "completed", { pattern: `needle_${from + index}` }),
   )
 }
 

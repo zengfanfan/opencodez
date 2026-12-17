@@ -1601,7 +1601,7 @@ for (const delivery of ["steer", "queue"] as const) {
       await expect(pending.locator('[data-slot="user-message-footer"]')).toHaveCSS("opacity", "1")
       await expect(pending.locator('[data-slot="user-message-pending"]')).toHaveText("Pending")
       await expect(pending.locator('[data-slot="user-message-agent"] .sr-only')).toHaveText(
-        /^Build\s*·\s*Queue Model$/,
+        /^Build\s*·\s*OpenCode \/ Queue Model$/,
       )
       await expect(pending.locator('[data-slot="user-message-meta"]')).toHaveCount(0)
       await bubble.evaluate((element) => (element.dataset.deliveryMarker = "pending"))
@@ -1689,7 +1689,7 @@ for (const delivery of ["steer", "queue"] as const) {
       await expect(pending.locator('[data-slot="user-message-pending"]')).toHaveCount(0)
       await expect(pending.locator('[data-slot="user-message-time"]')).toBeVisible()
       await expect(pending.locator('[data-slot="user-message-agent"] .sr-only')).toHaveText(
-        /^Build\s*·\s*Queue Model$/,
+        /^Build\s*·\s*OpenCode \/ Queue Model$/,
       )
       await expect(pending.locator('[data-slot="user-message-meta"]')).toHaveCount(0)
       await expect(bubble).toHaveCSS("background-color", colors.delivered.background)

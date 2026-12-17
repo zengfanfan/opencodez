@@ -86,7 +86,8 @@ mock.module("@/runtime/platform/platform", () => ({
   }),
 }))
 
-const { LocalProvider, useLocal } = await import("@/providers/models/selection")
+const { usePlatform } = await import("@/runtime/platform/platform")
+const { createDraftSelection, LocalProvider, useLocal } = await import("@/providers/models/selection")
 
 const { ModelsProvider } = await import("@/providers/models/models")
 
@@ -202,6 +203,8 @@ function fixture(input: { session?: Commit; agents?: Agent[]; config?: ConfigMod
           directory,
           get children() {
             return createComponent(LocalProvider, {
+              // The new-session route owns selection before the draft becomes a session.
+              draftSelection: createDraftSelection(directory, usePlatform()),
               get children() {
                 local = useLocal()
 

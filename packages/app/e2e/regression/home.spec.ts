@@ -342,6 +342,8 @@ test("Home lists projects and sessions when stored state hides every server", as
 })
 
 test("the session context menu renames, exports, and deletes a Home session", async ({ page }) => {
+  // This test verifies the renamed title in the horizontal tab strip, which Cozy does not render.
+  await seed(page, { settings: { appearance: { tabLayout: "horizontal" } } })
   await openHome(page)
   const target = row(page, fixture.expected.targetTitle)
   await expect(target).toBeVisible()
@@ -720,7 +722,8 @@ test("Home and the directory picker load without newer browser APIs", async ({ p
   const target = row(page, fixture.expected.targetTitle)
   await expect(target).toBeVisible()
 
-  await page.getByRole("button", { name: "Add project", exact: true }).click()
+  // Target Home's action even when the sidebar exposes its own Add project button.
+  await page.locator('[data-action="home-add-project"]').click()
   const dialog = page.getByRole("dialog")
   await expect(dialog.getByRole("button", { name: "Select folder", exact: true })).toBeEnabled()
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click()

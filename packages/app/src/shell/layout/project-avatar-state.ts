@@ -96,14 +96,17 @@ function attention(ctx: ServerCtx, sessionId: string, root: boolean, autoApprove
   return !!requests.permission || !!requests.form
 }
 
-// A root runs while any session in its family is busy.
+// A child row or a root whose metadata has not loaded can already have a status.
+// Check the row itself once before the existing family lookup, without a subtree scan.
 function running(data: ServerData, sessionId: string, root: boolean) {
-  if (root)
-    return data.session
-      .list()
-      .some((session) => data.session.root(session.id) === sessionId && sessionBusy(data, session.id))
-
-  return sessionBusy(data, sessionId)
+  if (sessionBusy(data, sessionId)) return true
+  if (!root) return false
+  return data.session
+    .list()
+    .some(
+      (session) =>
+        session.id !== sessionId && data.session.root(session.id) === sessionId && sessionBusy(data, session.id),
+    )
 }
 
 export type SessionRequests = ReturnType<typeof sessionRequests>

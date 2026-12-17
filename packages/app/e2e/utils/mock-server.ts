@@ -208,6 +208,14 @@ export async function mockOpenCodeServer(page: Page, config: MockServerConfig) {
 
   mockedOrigins(page).add(server)
 
+  // Normal workspaces are already signed in. Keep unexpected methods and endpoints observable.
+  if (!config.browserLogin && server === APP_ORIGIN) {
+    await page.route(server + "/auth/browser/status", (route) => {
+      if (route.request().method() !== "POST") return route.fallback()
+      return route.fulfill({ json: { instance: "fixture", authenticated: true } })
+    })
+  }
+
   const access = config.browserLogin
   if (access) {
     await page.route(server + "/auth/browser/*", async (route) => {

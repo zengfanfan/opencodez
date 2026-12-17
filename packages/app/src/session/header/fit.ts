@@ -17,6 +17,7 @@ export function createSessionHeaderFit() {
     const measured = {
       type: "measured" as const,
       locationWidth: 0,
+      triggerWidth: 0,
       titleBoxWidth: 0,
       titleWidth: 0,
       projectWidth: 0,
@@ -44,6 +45,7 @@ export function createSessionHeaderFit() {
       // Ancestors can fill the space a hidden name freed. Apply their cap to each reconstructed candidate.
       const max = getComputedStyle(location).maxInlineSize
 
+      measured.triggerWidth = max === "none" ? 0 : trigger.getBoundingClientRect().width
       measured.locationWidth = location.getBoundingClientRect().width
       measured.titleBoxWidth = title.getBoundingClientRect().width
       measured.titleWidth = measureTitleWidth(title, measure)

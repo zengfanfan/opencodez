@@ -35,6 +35,7 @@ function measured(
   return {
     type: "measured",
     locationWidth: location,
+    triggerWidth: 0,
     titleBoxWidth: row - location - width,
     titleWidth: title,
     projectWidth: 80,
@@ -122,6 +123,14 @@ describe("transitionHeaderFit", () => {
     // 154px is free: the full 220px location does not fit, but its 100px cap does.
     expect(settle(INITIAL_HEADER_FIT_STATE, 600).state.status).toBe("worktree-hidden")
     expect(settle(INITIAL_HEADER_FIT_STATE, 600, { limit: 100 }).state).toBe(INITIAL_HEADER_FIT_STATE)
+  })
+
+  test("hides a project trigger wider than the ancestor cap and restores it only when it fits", () => {
+    const event = measured(INITIAL_HEADER_FIT_STATE, 1000, { worktree: false, limit: 100 })
+    const hidden = transitionHeaderFit(INITIAL_HEADER_FIT_STATE, { ...event, triggerWidth: 120 })
+    expect(hidden.status).toBe("project-hidden")
+    expect(transitionHeaderFit(hidden, { ...event, triggerWidth: 40 })).toBe(hidden)
+    expect(transitionHeaderFit(hidden, { ...event, triggerWidth: 40, limit: 120 })).toBe(INITIAL_HEADER_FIT_STATE)
   })
 
   test("returns the same state while the header keeps fitting the same way", () => {

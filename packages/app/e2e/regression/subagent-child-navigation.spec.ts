@@ -339,9 +339,11 @@ test.describe("session ID links", () => {
       ],
     })
     // Visit the target so it is known to the shared session cache before checking its references.
-    await page.locator(`[data-titlebar-tab-link][href$="/session/${target}"]`).click()
+    const recent = page.getByRole("group", { name: "Recent" })
+    const linked = recent.getByRole("button", { name: /Linked session$/ })
+    await linked.click()
     await expectSessionTitle(page, "Linked session")
-    await page.locator(`[data-titlebar-tab-link][href$="/session/${sessionID}"]`).click()
+    await recent.getByRole("button", { name: /Timeline visual stability$/ }).click()
     await expectSessionTitle(page, "Timeline visual stability")
     const markdown = page.locator('[data-component="markdown"]').filter({ hasText: "Visit" })
     await expect(markdown).toHaveAttribute("data-markdown-ready", "")
@@ -352,7 +354,7 @@ test.describe("session ID links", () => {
       .getByRole("button", { name: "@Linked session", exact: true })
       .press("Enter")
     await expectPath(page, sessionHref(target))
-    await expect(page.locator(`[data-titlebar-tab-link][href$="/session/${target}"]`)).toContainText("Linked session")
+    await expectSessionTitle(page, "Linked session")
   })
 
   test("titles a session this window never loaded and copies its ID from the context menu", async ({

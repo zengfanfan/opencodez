@@ -176,8 +176,9 @@
 }
 
 [data-slot="vertical-tabs-sidebar"] [data-component="resize-handle"] {
-  inset-inline-end: calc(-1 * var(--shell-inline-inset, 8px));
-  width: calc(var(--sidebar-inset-end) + var(--shell-inline-inset, 8px));
+  /* The panel is flush with the sidebar. Keep the resize target out of the chat. */
+  inset-inline-end: 0;
+  width: var(--sidebar-inset-end);
   transform: none;
 }
 

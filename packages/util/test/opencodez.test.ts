@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { displayVersion, releaseVersion } from "../src/opencodez"
+import { displayVersion, releaseVersion } from "../src/opencodez.js"
 
 test("stable Windows versions preserve public labels and numeric upgrade order", () => {
   const tags = ["v2.3.2z1", "v2.3.2z9", "v2.3.2z10", "v2.3.3z1", "v2.4.0z1", "v2.4.655z35"]

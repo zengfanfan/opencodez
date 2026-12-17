@@ -9,7 +9,7 @@ const windows = test.skipIf(process.platform !== "win32")
 const payloadHash = "0123456789ABCDEF0123456789ABCDEF"
 
 // The installer clears the uninstall entry of an install it moves; the tests point it at their own key.
-const uninstallKey = "Software\\OpenCodeInstallerTest"
+const uninstallKey = "Software\\OpenCodeInstallerTest-" + crypto.randomUUID()
 
 async function harness() {
   const { getMakeNsisPath, getNsisPluginsPath } = await import("app-builder-lib/out/toolsets/windows")
@@ -36,7 +36,7 @@ async function harness() {
   }
 
   // Compiles the custom include with the template's flags and messages around one section body.
-  const compile = async (name: string, section: string) => {
+  const compile = async (name: string, section: string, appID = "ai.opencode.desktop") => {
     const script = path.join(dir, `${name}.nsi`)
     const exe = path.join(dir, `${name}.exe`)
     await Bun.write(
@@ -55,7 +55,7 @@ LangString appRunning \${LANG_ENGLISH} "running"
 LangString appClosing \${LANG_ENGLISH} "closing"
 LangString appCannotBeClosed \${LANG_ENGLISH} "cannot close"
 !define APP_EXECUTABLE_FILENAME "OpenCode.exe"
-!define APP_ID "ai.opencode.desktop"
+!define APP_ID "${appID}"
 !define APP_FILENAME "@opencodedesktop"
 !define UNINSTALL_FILENAME "Uninstall OpenCode.exe"
 !define UNINSTALL_REGISTRY_KEY "${uninstallKey}"
@@ -213,6 +213,15 @@ windows(
 // a directory named after its app ID and leaves the shared one without touching the other channels' files.
 const directoryCases = [
   {
+    // Even a legacy directory with a matching executable must remain untouched by the fork.
+    name: "OpenCodeZ leaves the upstream installation and uninstall entry intact",
+    from: "@opencodedesktop",
+    shared: ["OpenCode.exe", "Uninstall OpenCode.exe", "resources/app.asar"],
+    expected: "com.zengfanfan.opencodez",
+    left: ["OpenCode.exe", "Uninstall OpenCode.exe", "resources/app.asar"],
+    uninstallKept: true,
+  },
+  {
     name: "a first install uses the app ID",
     from: "@opencodedesktop",
     shared: [],
@@ -259,21 +268,22 @@ windows(
     const registry = (args: string[]) => installer.run(["reg.exe", ...args, "/f"])
 
     try {
-      const exe = await installer.compile(
-        "directory",
-        `  !insertmacro customInit
+      const section = `  !insertmacro customInit
   FileOpen $0 "$EXEDIR\\instdir.txt" w
   FileWrite $0 $INSTDIR
   FileClose $0
-  !insertmacro leaveSharedInstall`,
-      )
+  !insertmacro leaveSharedInstall`
+      const upstream = await installer.compile("directory", section)
+      const fork = await installer.compile("fork", section, "com.zengfanfan.opencodez")
 
       for (const item of directoryCases) {
         const root = path.join(installer.dir, item.name.replaceAll(" ", "-"))
         const from = path.join(root, item.from)
         await mkdir(root, { recursive: true })
         await Promise.all(item.shared.map((file) => Bun.write(path.join(from, file), "old")))
-        await registry(["add", `HKCU\\${uninstallKey}`, "/v", "UninstallString", "/d", "uninstall"])
+        const exe = item.expected === "com.zengfanfan.opencodez" ? fork : upstream
+        const setup = await registry(["add", `HKCU\\${uninstallKey}`, "/v", "UninstallString", "/d", "uninstall"])
+        expect(setup.code, setup.stderr).toBe(0)
 
         expect((await installer.run([exe, `/D=${from}`])).code, item.name).toBe(0)
         expect(await Bun.file(path.join(installer.dir, "instdir.txt")).text(), item.name).toBe(

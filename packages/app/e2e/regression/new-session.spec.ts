@@ -1549,6 +1549,13 @@ for (const row of [
     await send.hover()
     await expectBackground(send, "icon-button-contrast")
     await composer.locator('[data-action="composer-model"]').press("Tab")
+    // Context usage and side chat are keyboard-accessible controls between model selection and Send.
+    const context = composer.getByRole("button", { name: "Toggle session context", exact: true })
+    await expect(context).toBeFocused()
+    await context.press("Tab")
+    const sideChat = composer.getByRole("button", { name: "Open side chat", exact: true })
+    await expect(sideChat).toBeFocused()
+    await sideChat.press("Tab")
     await expect(send).toBeFocused()
     await expectBackground(send, "icon-button-contrast")
     const message = page.locator('[data-slot="user-message-text"]')

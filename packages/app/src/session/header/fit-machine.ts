@@ -16,6 +16,7 @@ export type HeaderFitState =
 export type HeaderFitMeasuredEvent = {
   readonly type: "measured"
   readonly locationWidth: number
+  readonly triggerWidth: number
   readonly titleBoxWidth: number
   /** What the title section's content needs. */
   readonly titleWidth: number
@@ -52,8 +53,10 @@ export function transitionHeaderFit(state: HeaderFitState, event: HeaderFitEvent
   // Hidden labels keep their intrinsic width, so fitting never depends on a previous truncation.
   const collapse = headerFitCollapse(state)
 
-  const expanded =
-    event.locationWidth + (collapse >= 1 ? event.worktreeWidth : 0) + (collapse >= 2 ? event.projectWidth : 0)
+  const hidden = (collapse >= 1 ? event.worktreeWidth : 0) + (collapse >= 2 ? event.projectWidth : 0)
+  const expanded = event.locationWidth + hidden
+  // Ancestors can shrink to the cap, but the project trigger cannot. Count hidden names on restore too.
+  const trigger = event.triggerWidth + hidden
 
   const saved =
     state.status !== "compact"
@@ -66,9 +69,13 @@ export function transitionHeaderFit(state: HeaderFitState, event: HeaderFitEvent
   // expanded actions: compact actions expand again once the title fits beside them.
   const available = event.locationWidth + event.titleBoxWidth - event.titleWidth - saved
 
-  if (Math.min(expanded, event.limit) <= available) return INITIAL_HEADER_FIT_STATE
+  if (trigger <= event.limit && Math.min(expanded, event.limit) <= available) return INITIAL_HEADER_FIT_STATE
 
-  if (event.hasWorktree && Math.min(expanded - event.worktreeWidth, event.limit) <= available) return WORKTREE_HIDDEN
+  if (
+    event.hasWorktree &&
+    trigger - event.worktreeWidth <= event.limit &&
+    Math.min(expanded - event.worktreeWidth, event.limit) <= available
+  ) return WORKTREE_HIDDEN
 
   if (!event.hasActions || Math.min(expanded - event.worktreeWidth - event.projectWidth, event.limit) <= available)
     return PROJECT_HIDDEN

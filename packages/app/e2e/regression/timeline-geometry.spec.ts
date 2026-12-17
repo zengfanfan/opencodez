@@ -872,7 +872,7 @@ test("reveals a footer on every sent prompt in a run on hover", async ({ page })
   const footer = (row: Locator) => row.locator('[data-slot="user-message-footer"]')
   await expect(bubble(last)).toHaveText("Like the iOS app does.")
 
-  // Each bubble keeps its own footer; the first footer plus the 4px run gap makes the bubbles 32px apart.
+  // Each bubble keeps its own footer; the 6px margin, 20px footer and 4px run gap total 30px.
   await expect
     .poll(async () => {
       const above = (await bubble(first).boundingBox())!
@@ -880,7 +880,7 @@ test("reveals a footer on every sent prompt in a run on hover", async ({ page })
 
       return Math.round(below.y - above.y - above.height)
     })
-    .toBe(32)
+    .toBe(30)
   await expect(footer(first)).toHaveCSS("opacity", "0")
   await expect(footer(last)).toHaveCSS("opacity", "0")
 

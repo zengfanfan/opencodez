@@ -198,12 +198,11 @@ test("tab strip keeps draft tabs as wide as session tabs and navigates on mouse 
   await expectPath(page, sessionHref(b.id))
 })
 
-test("inactive session attention dots share the close control without marking the avatar or active tab", async ({
-  page,
-}) => {
-  await mockWorkspace(page, {
+test("permission tabs show attention instead of Close until the request is answered", async ({ page }) => {
+  const workspace = await mockWorkspace(page, {
     name: "Tabs",
     sessions: [a, b],
+    onPermissionReply: () => {},
     sessionPermissions: {
       [b.id]: [
         { id: "permission-tab-b", sessionID: b.id, action: "shell", resources: ["git status"], metadata: {}, save: [] },
@@ -222,7 +221,7 @@ test("inactive session attention dots share the close control without marking th
   await page.mouse.move(0, 0)
   await expect(dot).toBeVisible()
   await expect(tabB.locator('[data-slot="tab-avatar-unread-dot"]')).toBeHidden()
-  await expect(close).toHaveCSS("opacity", "0")
+  await expect(close).toHaveCount(0)
   await expect(tabB.locator('[data-slot="project-avatar-unread-dot"]')).toHaveCount(0)
   await expect
     .poll(() =>
@@ -239,17 +238,8 @@ test("inactive session attention dots share the close control without marking th
     .toBeLessThan(1)
 
   await tabB.hover()
-  await expect(status).toHaveCSS("opacity", "0")
-  await expect(close).toHaveCSS("opacity", "1")
-  await page.mouse.move(0, 0)
-  await tabB.locator("[data-titlebar-tab-link]").focus()
-  await page.keyboard.press("Tab")
-  await expect(close).toBeFocused()
-  await expect(status).toHaveCSS("opacity", "0")
-  await expect(close).toHaveCSS("opacity", "1")
-  await close.blur()
   await expect(status).toHaveCSS("opacity", "1")
-
+  await expect(close).toHaveCount(0)
   await tabB.locator("[data-titlebar-tab-link]").click()
   await expectPath(page, sessionHref(b.id))
   await expect(tabB).toHaveAttribute("data-active", "true")
@@ -258,6 +248,30 @@ test("inactive session attention dots share the close control without marking th
   await expectPath(page, sessionHref(a.id))
   await page.mouse.move(0, 0)
   await expect(dot).toBeVisible()
+  await tabB.locator("[data-titlebar-tab-link]").click()
+  await page
+    .locator('[data-component="dock-prompt"][data-kind="permission"]')
+    .getByRole("button", { name: "Allow once" })
+    .click()
+  await expect(page.locator('[data-component="dock-prompt"][data-kind="permission"]')).toHaveCount(0)
+  // Answering a permission lets work resume. Only the run ending makes the tab closable again.
+  await expect(close).toHaveCount(0)
+  await workspace.push([
+    {
+      id: "evt_permission_finished",
+      type: "session.execution.succeeded",
+      created: T0 + 900,
+      durable: { aggregateID: b.id, seq: 1, version: 1 },
+      location: { directory: workspace.directory },
+      data: { sessionID: b.id },
+    },
+  ])
+  await expect(close).toBeAttached()
+  await tabA.locator("[data-titlebar-tab-link]").click()
+  await tabB.locator("[data-titlebar-tab-link]").focus()
+  await page.keyboard.press("Tab")
+  await expect(close).toBeFocused()
+  await expect(close).toHaveCSS("opacity", "1")
   await tabB.hover()
   await close.click()
   await expect(tabB).toHaveCount(0)
@@ -622,7 +636,9 @@ for (const row of [
         )
         .toBe(true)
       await expect(tabB.locator('[data-slot="tab-avatar-unread-dot"]')).toBeHidden()
-      await expect(tabB.getByRole("button", { name: "Close tab", exact: true })).toHaveCSS("opacity", "1")
+      await expect(tabB.getByRole("button", { name: "Close tab", exact: true })).toHaveCount(0)
+      const idle = drawer.locator(`[data-titlebar-tab-slot]:has(a[href="${sessionHref(c.id)}"])`)
+      await expect(idle.getByRole("button", { name: "Close tab", exact: true })).toHaveCSS("opacity", "1")
       await expect(page.locator('[data-slot="vertical-tabs-sidebar"]')).toHaveCount(0)
 
       await tabB.locator(`a[href="${sessionHref(b.id)}"]`).click()
@@ -1666,6 +1682,7 @@ test("inactive tabs load attention and inbox, but read the transcript only on se
     }),
   })
   await seed(page, {
+    settings: { appearance: { tabLayout: "horizontal" } },
     tabs: [fixture.sourceID, fixture.targetID, fixture.childID],
   })
 
@@ -1688,8 +1705,8 @@ test("inactive tabs load attention and inbox, but read the transcript only on se
   expect(reads.filter((path) => path === `/api/session/${fixture.targetID}/form`)).toEqual([])
 
   const child = page.locator(`[data-titlebar-tab-slot]:has(a[href="${sessionHref(fixture.childID)}"])`)
-  await child.getByRole("button", { name: "Close tab", exact: true }).click()
-  await expect(child).toHaveCount(0)
+  await expect(child).toBeVisible()
+  await expect(child.getByRole("button", { name: "Close tab", exact: true })).toHaveCount(0)
   await expectPath(page, sessionHref(fixture.sourceID))
 
   state.text = "Latest fixture answer after tab restoration"
@@ -1740,6 +1757,7 @@ test("five loaded workspace tabs stay rendered and reactive through repeated swi
 
   // Each worktree session resolves to its own location in the shared project (the mock echoes the requested one).
   await seed(page, {
+    settings: { appearance: { tabLayout: "horizontal" } },
     tabs: sessions.map((item) => item.id),
   })
   await page.goto(sessionHref(sessions[0]!.id))
@@ -2245,6 +2263,7 @@ async function twoServers(
   })
   await seed(page, {
     servers: [REMOTE_SERVER],
+    settings: { appearance: { tabLayout: "horizontal" } },
     tabs: [input.a[0]!.id, { session: input.b[0]!.id, server: REMOTE_SERVER }],
   })
 }
@@ -3127,7 +3146,7 @@ test("the Cozy sidebar unpins a session that gained recency while pinned at its 
   // The session finishes with a newer recency while pinned. Unpinning must keep the drop position instead of
   // promoting it to the top.
   const entry = workspace.sessions.find((item) => item.id === "ses_cozy_unpin_gamma")!
-  entry.time = { created: T0, updated: T0 + 900, recency: T0 + 900, idle: T0 + 900 }
+  Object.assign(entry.time, { updated: T0 + 900, recency: T0 + 900, idle: T0 + 900 })
   await workspace.push([
     {
       id: "evt_cozy_unpin_finished",
@@ -3984,6 +4003,7 @@ test("a running tab has no Delete in its context menu", async ({ page }) => {
   const running = { id: "ses_tab_running_delete", title: "Running tab session" }
   await mockWorkspace(page, {
     name: "RunningTab",
+    seed: { settings: { appearance: { tabLayout: "horizontal" } } },
     sessions: [running],
     sessionStatus: { [running.id]: { type: "running" } },
   })
@@ -4022,6 +4042,36 @@ test("a pinned running session has no Delete in the projects sidebar", async ({ 
   await expect(page.getByRole("menuitem", { name: "Rename", exact: true })).toBeVisible()
   expect(await page.getByRole("menuitem", { name: "Delete…", exact: true }).count()).toBe(0)
   expect(await page.getByRole("menuitem", { name: "Close tab", exact: true }).count()).toBe(0)
+})
+
+test("a running child session row in the customized sidebar has no Delete", async ({ page }) => {
+  const parent = { id: "ses_child_parent", title: "Child parent session" }
+  const child = { id: "ses_child_running", title: "Running child session", parentID: parent.id }
+  await mockWorkspace(page, {
+    name: "ChildRows",
+    sessions: [parent, child],
+    sessionStatus: { [child.id]: { type: "running" } },
+    seed: {
+      tabs: [parent.id],
+      settings: { appearance: { tabLayout: "vertical" }, general: { sidebarOrganize: "customize" } },
+      storage: {
+        "opencode.global.dat:sidebar.view": {
+          grouping: "project",
+          ordering: "manual",
+          show: { recent: true, subagents: true, serverLabels: true },
+          collapsed: {},
+        },
+      },
+    },
+  })
+  await page.goto(sessionHref(parent.id))
+
+  const sidebar = page.locator('[data-slot="vertical-tabs"]')
+  const childRow = sidebar.locator(`button[data-titlebar-tab-action][title="${child.title}"]`)
+  await expect(childRow).toBeVisible()
+
+  await childRow.click({ button: "right" })
+  await expect(page.getByRole("menuitem")).toHaveText(["Rename", "Export…"])
 })
 
 test("a running recent session has no Delete in its context menu", async ({ page }) => {
