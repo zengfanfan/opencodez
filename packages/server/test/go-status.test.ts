@@ -123,6 +123,8 @@ it.live("reopens the Go allowlist from SQLite but never restores a rejected plan
     for (const stage of ["confirmed", "stale", "denied", "offline"] as const) {
       yield* Effect.scoped(
         Effect.gen(function* () {
+          const gate = Promise.withResolvers<void>()
+          let started = false
           const server = yield* serveRoutes({
             database: { path: path.join(tmp.path, "go.sqlite") },
             config: { directory: tmp.path },
@@ -132,9 +134,14 @@ it.live("reopens the Go allowlist from SQLite but never restores a rejected plan
               if (new Request(input, init).url !== "https://go.invalid/zen/go/v1/models") return Response.json({})
               if (stage === "confirmed") return Response.json({ data: [{ id: "kept" }] })
               if (stage === "denied") return new Response(null, { status: 401 })
+              if (stage === "stale") {
+                started = true
+                await gate.promise
+              }
               throw new TypeError("offline")
             },
           })
+          yield* Effect.addFinalizer(() => Effect.sync(() => gate.resolve()))
           const api = connect(server)
           if (stage === "confirmed")
             yield* Effect.promise(() =>
@@ -144,12 +151,26 @@ it.live("reopens the Go allowlist from SQLite but never restores a rejected plan
               }),
             )
           yield* server.pluginsLoaded(tmp.path)
+          const readStatus = Effect.promise(async () => (await api.experimental.model.goStatus({ location })).data)
+          const visible = Effect.promise(async () => {
+            const list = await api.model.list({ location })
+            return list.data.filter((m) => m.providerID === "opencode-go").map((m) => m.id)
+          })
+          if (stage === "stale") {
+            // While the first refresh is blocked, the saved plan must already be usable without an outage warning.
+            yield* eventually(Effect.sync(() => started), Boolean)
+            const pending = yield* readStatus
+            expect(pending.status).toBe("checking")
+            expect(pending.confirmedAt).toBe(confirmedAt)
+            expect(yield* visible).toEqual(["kept"])
+            gate.resolve()
+          }
           const expected = stage === "denied" || stage === "offline" ? "unauthorized" : stage
-          const status = yield* eventually(
-            Effect.promise(async () => (await api.experimental.model.goStatus({ location })).data),
-            (s) => s.status === expected,
-          )
-          if (stage === "confirmed") confirmedAt = status.confirmedAt
+          const status = yield* eventually(readStatus, (s) => s.status === expected)
+          if (stage === "confirmed") {
+            expect(status.confirmedAt).toBeNumber()
+            confirmedAt = status.confirmedAt
+          }
           if (stage === "stale") expect(status.confirmedAt).toBe(confirmedAt)
           const list = yield* Effect.promise(() => api.model.list({ location, includeDisabled: true }))
           expect(list.data.filter((m) => m.providerID === "opencode-go").map((m) => m.id)).toEqual(

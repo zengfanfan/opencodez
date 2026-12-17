@@ -1,5 +1,5 @@
-import { expect } from "bun:test"
-import { Effect } from "effect"
+import { expect, test } from "bun:test"
+import { Cause, Effect } from "effect"
 import { TestClock } from "effect/testing"
 import { HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { Database } from "@opencode/core/database/database"
@@ -9,7 +9,7 @@ import { Integration } from "@opencode/core/integration"
 import { Model } from "@opencode/core/model"
 import { Plugin } from "@opencode/core/plugin"
 import { PluginHost } from "@opencode/core/plugin/host"
-import { startGo } from "@opencode/core/plugin/provider/opencode-go"
+import { goFailure, startGo } from "@opencode/core/plugin/provider/opencode-go"
 import { SharedCache } from "@opencode/core/shared-cache"
 import { drain } from "../lib/clock"
 import { eventually } from "../lib/eventually"
@@ -194,18 +194,85 @@ it.effect("drops late A after A/B/A, detects same-ID edits and isolates organiza
   }),
 )
 
+it.effect("a six-second initial response confirms the list without retrying", () =>
+  Effect.gen(function* () {
+    const { open, server, requests } = yield* fixture
+    const pending = Promise.withResolvers<Response>()
+    server.answer = () => pending.promise
+    const view = yield* open()
+    // open's drain already advanced the test clock by two seconds.
+    yield* TestClock.adjust("4100 millis")
+    expect((yield* view.status()).status).toBe("checking")
+    expect(view.allowed()?.size).toBe(0)
+    pending.resolve(success("slow"))
+    yield* drain
+    expect(requests).toHaveLength(1)
+    expect((yield* view.status()).status).toBe("confirmed")
+    expect([...view.allowed()!]).toEqual(["slow"])
+  }),
+)
+
+it.effect("disk and returning-account snapshots are immediately usable while checking, stale only on failure", () =>
+  Effect.gen(function* () {
+    const { open, server, requests, credentials, id } = yield* fixture
+    const time = yield* Effect.scoped(
+      Effect.gen(function* () {
+        const initial = yield* open()
+        return (yield* initial.status()).confirmedAt
+      }),
+    )
+    const disk = Promise.withResolvers<Response>()
+    server.answer = () => disk.promise
+    const view = yield* open(true)
+    expect((yield* view.status()).status).toBe("checking")
+    expect((yield* view.status()).confirmedAt).toBe(time)
+    expect([...view.allowed()!]).toEqual(["first"])
+    // The binding refresh and the later snapshot load must both notify the model catalog.
+    expect(view.reloads()).toBeGreaterThan(1)
+    disk.resolve(success("refreshed"))
+    yield* drain
+    const confirmed = yield* view.status()
+    expect(confirmed.status).toBe("confirmed")
+    server.answer = () => success("beta-only")
+    yield* credentials.update(id, { value: key("beta") })
+    yield* drain
+    expect([...view.allowed()!]).toEqual(["beta-only"])
+    const before = view.reloads()
+    const back = Promise.withResolvers<Response>()
+    server.answer = () => back.promise
+    yield* credentials.update(id, { value: key("alpha") })
+    yield* drain
+    expect(view.reloads()).toBeGreaterThan(before)
+    expect([...view.allowed()!]).toEqual(["refreshed"])
+    expect((yield* view.status()).status).toBe("checking")
+    expect((yield* view.status()).confirmedAt).toBe(confirmed.confirmedAt)
+    back.resolve(failure(503))
+    yield* drain
+    expect((yield* view.status()).status).toBe("checking")
+    yield* drain
+    expect(requests).toHaveLength(6)
+    expect((yield* view.status()).status).toBe("stale")
+    expect((yield* view.status()).confirmedAt).toBe(confirmed.confirmedAt)
+    expect([...view.allowed()!]).toEqual(["refreshed"])
+  }),
+)
+
 it.effect("bounds timeouts, retries in the next minute and stays revoked on storage failure", () =>
   Effect.gen(function* () {
     const { open, server, requests, ctx } = yield* fixture
     server.answer = () => new Promise(() => {})
     const view = yield* open()
     expect((yield* view.status()).status).toBe("checking")
-    yield* TestClock.adjust("20 seconds")
+    // Three ten-second attempts plus one- and two-second backoffs finish at 33s.
+    yield* TestClock.adjust("28 seconds")
+    expect(requests).toHaveLength(3)
+    expect((yield* view.status()).status).toBe("checking")
+    yield* TestClock.adjust("4 seconds")
     yield* drain
     expect(requests).toHaveLength(3)
     expect((yield* view.status()).status).toBe("unavailable")
     server.answer = () => success("working")
-    yield* TestClock.adjust("40 seconds")
+    yield* TestClock.adjust("25 seconds")
     yield* drain
     expect(view.allowed()?.has("working")).toBe(true)
     const original = ctx.storage.set
@@ -259,3 +326,21 @@ it.effect("a late response cannot cross an observed A/B/A change without credent
     expect(JSON.stringify(records)).not.toContain("obsolete")
   }),
 )
+
+test("Go diagnostics only expose status or a fixed failure category, never request details", () => {
+  const request = HttpClientRequest.get("https://private.invalid/model?secret=hidden")
+  const transport = (code: string) =>
+    new HttpClientError.HttpClientError({
+      reason: new HttpClientError.TransportError({ request, cause: Object.assign(new Error("hidden"), { code }) }),
+    })
+  expect(goFailure(new Cause.TimeoutError())).toBe("timeout")
+  expect(goFailure(transport("ECONNREFUSED"))).toBe("ECONNREFUSED")
+  expect(goFailure(transport("hidden"))).toBe("transport")
+  expect(goFailure(new Error("hidden"))).toBe("unexpected")
+  expect(goFailure("invalid-response")).toBe("invalid-response")
+  for (const status of [401, 403, 429, 503]) {
+    const response = HttpClientResponse.fromWeb(request, new Response(null, { status }))
+    const reason = new HttpClientError.StatusCodeError({ request, response })
+    expect(goFailure(new HttpClientError.HttpClientError({ reason }))).toBe("http-" + status)
+  }
+})

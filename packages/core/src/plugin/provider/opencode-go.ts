@@ -1,6 +1,6 @@
 import type { Plugin } from "@opencode/plugin/effect"
 import { Hash } from "@opencode/util/hash"
-import { Clock, Duration, Effect, Schedule, Schema, Scope, Semaphore } from "effect"
+import { Cause, Clock, Duration, Effect, Schedule, Schema, Scope, Semaphore } from "effect"
 import { HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { ConsoleAccess } from "../../console-access.js"
 import { Credential } from "../../credential.js"
@@ -14,7 +14,29 @@ const none = new Set<string>()
 const Body = Schema.Struct({ data: Schema.Array(Schema.Struct({ id: Schema.NonEmptyString })) })
 const Snapshot = Schema.Struct({ ids: Schema.Array(Schema.NonEmptyString), confirmedAt: Schema.Number })
 type Snapshot = typeof Snapshot.Type
-type Result = { kind: "success"; snapshot: Snapshot } | { kind: "denied" | "failed" }
+type Result = { kind: "success"; snapshot: Snapshot } | { kind: "denied" | "failed"; reason: string }
+
+// Never log an HTTP error object: its request may contain account headers.
+export function goFailure(error: unknown): string {
+  if (error === "invalid-response") return error
+  if (Cause.isTimeoutError(error)) return "timeout"
+  if (!HttpClientError.isHttpClientError(error)) return "unexpected"
+  const reason = error.reason
+  if (reason._tag === "StatusCodeError") return "http-" + reason.response.status
+  if (reason._tag !== "TransportError") return "invalid-response"
+  const cause = reason.cause
+  if (cause instanceof Error && "code" in cause) {
+    switch (cause.code) {
+      case "ECONNREFUSED":
+      case "ECONNRESET":
+      case "ENOTFOUND":
+      case "ETIMEDOUT":
+        return cause.code
+    }
+  }
+  return "transport"
+}
+
 type Account = { key: string; value: Credential.Key | Credential.OAuth }
 
 // The credential digest is private to storage. SharedCache diagnostics only ever see a random request key.
@@ -30,9 +52,11 @@ function request(http: HttpClient.HttpClient, account: Account, active: () => bo
     )
   }).pipe(
     Effect.flatMap(HttpClientResponse.filterStatusOk),
-    Effect.flatMap(HttpClientResponse.schemaBodyJson(Body)),
+    Effect.flatMap((response) =>
+      HttpClientResponse.schemaBodyJson(Body)(response).pipe(Effect.mapError(() => "invalid-response" as const)),
+    ),
     Effect.scoped,
-    Effect.timeout("5 seconds"),
+    Effect.timeout("10 seconds"),
     Effect.retry({ schedule: Schedule.exponential("1 second"), times: 2, while: SharedCache.transient }),
     Effect.flatMap((body) =>
       Clock.currentTimeMillis.pipe(
@@ -45,13 +69,13 @@ function request(http: HttpClient.HttpClient, account: Account, active: () => bo
       ),
     ),
     Effect.catch((error) => {
-      const status =
-        HttpClientError.isHttpClientError(error) && error.reason._tag === "StatusCodeError"
-          ? error.reason.response.status
-          : undefined
-      return Effect.succeed<Result>({ kind: status === 401 || status === 403 ? "denied" : "failed" })
+      const reason = goFailure(error)
+      return Effect.succeed<Result>({
+        kind: reason === "http-401" || reason === "http-403" ? "denied" : "failed",
+        reason,
+      })
     }),
-    Effect.catchDefect(() => Effect.succeed<Result>({ kind: "failed" })),
+    Effect.catchDefect(() => Effect.succeed<Result>({ kind: "failed", reason: "unexpected" })),
   )
 }
 
@@ -85,7 +109,7 @@ function acquire(cache: SharedCache.Interface, key: string, revision: number) {
     applied: 0,
     lock: old?.lock ?? Semaphore.makeUnsafe(1),
     listeners: new Set(),
-    status: old?.status === "unauthorized" ? "unauthorized" : old?.snapshot ? "stale" : "checking",
+    status: old?.status === "unauthorized" ? "unauthorized" : "checking",
     snapshot: old?.snapshot,
     allowed: old?.allowed ?? none,
     storageError: old?.storageError,
@@ -174,17 +198,23 @@ export const startGo = Effect.fn("Go.start")(function* (
           }
           entry.snapshot = snapshot.value
           entry.allowed = new Set(snapshot.value.ids)
-          entry.status = "stale"
+          // Make the last confirmed choices usable while the first live check is pending.
+          entry.status = "checking"
         }),
       )
       if (!(yield* matches(view))) return
-      if (!entry.applied && entry.status !== "checking") yield* reload
-      const { result, sequence } = yield* cache.get({
+      if (!entry.applied && (entry.snapshot || entry.status === "unauthorized")) yield* reload
+      const { result, sequence, elapsedMs } = yield* cache.get({
         key: "opencode-go:" + entry.requestKey,
         // A new location can receive the previous cached result during a forced retry.
         // Number completions inside the shared load, never in the individual consumers.
         load: request(http, account, () => !entry.retired && entry.revision === revision()).pipe(
-          Effect.map((result) => ({ result, sequence: ++entry.completed })),
+          Effect.timed,
+          Effect.map(([elapsed, result]) => ({
+            result,
+            sequence: ++entry.completed,
+            elapsedMs: Math.round(Duration.toMillis(elapsed)),
+          })),
         ),
         force,
         interval,
@@ -192,6 +222,11 @@ export const startGo = Effect.fn("Go.start")(function* (
       const changed = yield* entry.lock.withPermit(
         Effect.gen(function* () {
           if (sequence <= entry.applied || !(yield* matches(view))) return false
+          // Only the first consumer of a shared result reports it, after validating identity.
+          if (result.kind !== "success")
+            yield* Effect.logWarning("Go model refresh failed", { reason: result.reason, elapsedMs })
+          else if (!entry.applied || entry.status !== "confirmed")
+            yield* Effect.logInfo("Go model refresh confirmed", { elapsedMs })
           entry.applied = sequence
           if (result.kind === "failed") {
             if (entry.status !== "unauthorized") entry.status = entry.snapshot ? "stale" : "unavailable"
