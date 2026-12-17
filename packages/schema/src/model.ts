@@ -11,7 +11,8 @@ import { ephemeral, inventory } from "./event.js"
 export const ID = Schema.String.pipe(Schema.brand("Model.ID"))
 export type ID = typeof ID.Type
 
-const Updated = ephemeral({ type: "model.updated", schema: {} })
+// Distinguish revoked Go choices from routine refreshes that keep switches mounted.
+const Updated = ephemeral({ type: "model.updated", schema: { goInvalidated: Schema.optional(Schema.Boolean) } })
 export const Event = { Updated, Definitions: inventory(Updated) }
 
 export const VariantID = Schema.String.pipe(Schema.brand("Model.VariantID"))

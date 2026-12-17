@@ -674,7 +674,8 @@ export function storage(kv: KV.Interface, pluginID: string): Plugin.Context["sto
     .join("")}:`
   return {
     get: (key) => kv.get(namespace + key),
-    set: (key, value) => kv.set(namespace + key, value),
+    // Internal providers may require confirmation of durability before reporting success.
+    set: (key, value, strict = false) => kv.set(namespace + key, value, strict),
     remove: (key) => kv.remove(namespace + key),
     scan: (options) =>
       kv

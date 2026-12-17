@@ -1,7 +1,7 @@
 import { Model } from "@opencode/schema/model"
 import { Provider } from "./provider.js"
 import type { DeepMutable } from "./schema.js"
-import { Context, Effect, Layer, Stream } from "effect"
+import { Context, Effect, Layer, Scope, Stream } from "effect"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
 import { Bus } from "./bus.js"
 import { ModelEnablement } from "./model-enablement.js"
@@ -76,7 +76,24 @@ export interface Editor {
   }
 }
 
+export type GoStatus = {
+  readonly status: "disconnected" | "checking" | "confirmed" | "stale" | "unavailable" | "unauthorized"
+  readonly generation: string
+  readonly confirmedAt?: number
+  readonly storageError?: boolean
+}
+
+export interface GoView {
+  readonly status: () => Effect.Effect<GoStatus>
+  readonly retry: (generation: string) => Effect.Effect<GoStatus>
+  readonly allowed: () => ReadonlySet<string> | undefined
+}
+
 export interface Interface extends State.Transformable<Editor> {
+  readonly pluginsLoaded: Effect.Effect<void>
+  readonly bindGo: (view: GoView) => Effect.Effect<void, never, Scope.Scope>
+  readonly goStatus: () => Effect.Effect<GoStatus>
+  readonly retryGo: (generation: string) => Effect.Effect<GoStatus>
   readonly get: (providerID: Provider.ID, modelID: ID) => Effect.Effect<Info | undefined>
   readonly all: () => Effect.Effect<readonly Info[]>
   /**
@@ -194,6 +211,12 @@ const layer = Layer.effect(
           byProvider: ReadonlyMap<Provider.ID, ReadonlyMap<ID, Info>>
         }
       | undefined
+    let go: GoView | undefined
+    let cachedGo: ReadonlySet<string> | undefined
+    // Until the first plugin batch settles, even the absence of a Go connection is unknown.
+    let loaded = false
+    const generation = crypto.randomUUID()
+    const unbound = Effect.sync<GoStatus>(() => ({ status: loaded ? "disconnected" : "checking", generation }))
     let cachedChoices: ReturnType<typeof enablement.choices> | undefined
     // An unedited model keeps its shared definition object across rebuilds, so its merged output is reusable.
     const merged = new WeakMap<Info, { provider: Provider.Info | undefined; model: Info }>()
@@ -205,7 +228,7 @@ const layer = Layer.effect(
           state.invalidate()
         }
         const data = state.get()
-        if (cached?.data === data && cachedChoices === enablement.choices()) return cached
+        if (cached?.data === data && cachedChoices === enablement.choices() && cachedGo === go?.allowed()) return cached
         // A failed model transform can remove its plugin's provider/integration registrations.
         // Re-materialize from the surviving inputs, not from the failed candidate's seed.
         if (current !== (yield* providers.snapshot())) continue
@@ -241,6 +264,14 @@ const layer = Layer.effect(
             ]
           }),
         )
+        // Apply the plan after all transforms, including config overrides and aliases.
+        cachedGo = go?.allowed()
+        if (cachedGo) {
+          const allowed = cachedGo
+          byProvider.get(Provider.ID.make("opencode-go"))?.forEach((model, id, models) => {
+            if (!allowed.has(model.modelID ?? id)) models.set(id, { ...model, enabled: false })
+          })
+        }
         if (disableFree)
           for (const providerID of [Provider.ID.opencode, Provider.ID.make("opencode-go")])
             byProvider.get(providerID)?.forEach((model, id, models) => {
@@ -300,20 +331,38 @@ const layer = Layer.effect(
     const notify: Effect.Effect<void> = Effect.gen(function* () {
       const value = yield* read()
       if (value === published) return
+      // A local switch changes disabled, not enabled. Only withdraw rows immediately
+      // when the provider or the account actually stops offering an existing model.
+      const id = Provider.ID.make("opencode-go")
+      const previous = published?.byProvider.get(id)
+      const next = value.byProvider.get(id)
+      const goInvalidated = previous && [...previous].some(([key, model]) => model.enabled && !next?.get(key)?.enabled)
       published = value
-      yield* bus.publish(
-        Model.Event.Updated,
-        {},
-        {
-          location: { directory: location.directory, workspaceID: location.workspaceID },
-        },
-      )
+      yield* bus.publish(Model.Event.Updated, goInvalidated ? { goInvalidated: true } : {}, {
+        location: { directory: location.directory, workspaceID: location.workspaceID },
+      })
     })
     yield* bus.subscribe(Provider.Event.Updated).pipe(
       Stream.runForEach(() => notify),
       Effect.forkScoped({ startImmediately: true }),
     )
     return Service.of({
+      pluginsLoaded: Effect.suspend(() => {
+        if (loaded) return Effect.void
+        loaded = true
+        return go ? Effect.void : reload()
+      }),
+      bindGo: (view) =>
+        Effect.gen(function* () {
+          go = view
+          yield* Effect.addFinalizer(() =>
+            Effect.sync(() => {
+              if (go === view) go = undefined
+            }),
+          )
+        }),
+      goStatus: () => Effect.suspend(() => go?.status() ?? unbound),
+      retryGo: (generation) => Effect.suspend(() => go?.retry(generation) ?? unbound),
       transform: (update) => prepare.pipe(Effect.andThen(state.transform(update))),
       reload,
       get: Effect.fn("Model.get")((providerID, modelID) =>

@@ -1,5 +1,6 @@
 export * as Credential from "./credential.js"
 
+import { isDeepStrictEqual } from "node:util"
 import { asc, desc, eq, type SQL } from "drizzle-orm"
 import { Cause, Clock, Context, Duration, Effect, Fiber, Layer, Schema } from "effect"
 import { Credential } from "@opencode/schema/credential"
@@ -11,6 +12,10 @@ import { makeGlobalNode } from "@opencode/util/effect/app-node"
 import { EffectFlock } from "@opencode/util/effect-flock"
 import { CredentialTable } from "./credential/sql.js"
 import { ErrorSummary } from "./util/error-summary.js"
+
+// Invalidate even before asynchronous switch subscribers run, including A -> B -> A.
+const revisions = new WeakMap<Interface, number>()
+export const goRevision = (credentials: Interface) => revisions.get(credentials) ?? 0
 
 export const ID = Credential.ID
 export type ID = Credential.ID
@@ -115,7 +120,7 @@ const layer = Layer.effect(
         .all()
         .pipe(Effect.orDie, Effect.map(storedRows))
     type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0]
-    const currentActive = (tx: Transaction, integrationID: Integration.ID) =>
+    const currentActive = (tx: Pick<Transaction, "select">, integrationID: Integration.ID) =>
       tx
         .select({ id: CredentialTable.id, active: CredentialTable.active })
         .from(CredentialTable)
@@ -229,6 +234,7 @@ const layer = Layer.effect(
           type: credential.value.type,
           active: activated,
         })
+        if (activated && credential.integrationID === "opencode-go") revisions.set(service, goRevision(service) + 1)
         yield* bus.publish(
           Event.Updated,
           { integrationID: credential.integrationID, credentialID: credential.id },
@@ -256,6 +262,7 @@ const layer = Layer.effect(
           )
           .pipe(logFailure("credential activate failed", { credentialID: id }))
         if (integrationID) {
+          if (integrationID === "opencode-go") revisions.set(service, goRevision(service) + 1)
           yield* Effect.logInfo("credential activated", { integrationID, credentialID: id })
           yield* bus.publish(Event.Switched, { integrationID, credentialID: id }, { global: true })
         }
@@ -263,7 +270,11 @@ const layer = Layer.effect(
       update: Effect.fn("Credential.update")(function* (id, updates) {
         if (updates.label === undefined && updates.value === undefined) return
         const credential = yield* db
-          .select({ integrationID: CredentialTable.integration_id, label: CredentialTable.label })
+          .select({
+            integrationID: CredentialTable.integration_id,
+            label: CredentialTable.label,
+            value: CredentialTable.value,
+          })
           .from(CredentialTable)
           .where(eq(CredentialTable.id, id))
           .get()
@@ -290,6 +301,19 @@ const layer = Layer.effect(
           valueChanged: updates.value !== undefined,
           labelChanged: updates.label !== undefined && updates.label !== credential.label,
         })
+        if (
+          credential.integrationID === "opencode-go" &&
+          updates.value !== undefined &&
+          !isDeepStrictEqual(credential.value, updates.value) &&
+          (yield* currentActive(db, credential.integrationID).pipe(Effect.orDie))?.id === id
+        ) {
+          revisions.set(service, goRevision(service) + 1)
+          yield* bus.publish(
+            Event.Switched,
+            { integrationID: credential.integrationID, credentialID: id },
+            { global: true },
+          )
+        }
         if (updates.label !== undefined && updates.label !== credential.label)
           yield* bus.publish(
             Event.Updated,
@@ -329,6 +353,7 @@ const layer = Layer.effect(
           active: removed.switched,
           ...(removed.switched ? { replacementID: removed.credentialID } : {}),
         })
+        if (removed.switched && removed.integrationID === "opencode-go") revisions.set(service, goRevision(service) + 1)
         if (removed.integrationID)
           yield* bus.publish(
             Event.Updated,

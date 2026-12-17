@@ -2686,7 +2686,7 @@ describe("OpencodePlugin and the Go plan list", () => {
         Effect.gen(function* () {
           yield* seedGo
           yield* addPlugin().pipe(inProcess({
-            fetch: (request) => refused ? new Response("Refused", { status: 403 }) : server.fetch(request),
+            fetch: (request) => refused ? new Response("invalid json", { status: 200 }) : server.fetch(request),
           }))
           yield* drain
           expect(yield* goModels).toEqual(["included"])
@@ -2717,15 +2717,81 @@ describe("OpencodePlugin and the Go plan list", () => {
     ),
   )
 
-  it.live("keeps the Go catalog whole when the plan list is refused", () =>
+  it.live("applies the plan after config overrides and keeps the user's own switches and default safe", () =>
+    Effect.acquireUseRelease(
+      Effect.sync(() => planServer(["included"])),
+      (server) =>
+        Effect.gen(function* () {
+          yield* seedGo
+          yield* addPlugin().pipe(inProcess(server))
+          const models = yield* Model.Service
+          const id = Provider.ID.make("opencode-go")
+          const blocked = Model.ID.make("not-included")
+          yield* models.transform((editor) => {
+            editor.update(id, blocked, (model) => {
+              model.enabled = true
+            })
+            editor.default.set(id, blocked)
+          })
+          expect(yield* goModels).toEqual(["included"])
+          expect((yield* models.default())?.id).not.toBe(blocked)
+          yield* models.setEnablement([
+            { key: "opencode-go:included", disabled: true },
+            { key: "opencode-go:not-included", disabled: false },
+          ])
+          expect((yield* models.available()).filter((m) => m.providerID === id)).toEqual([])
+          expect(
+            (yield* models.available(undefined, true)).filter((m) => m.providerID === id).map((m) => m.id),
+          ).toEqual([Model.ID.make("included")])
+          expect((yield* models.default())?.providerID).not.toBe(id)
+          expect((yield* models.get(id, blocked))?.enabled).toBe(false)
+        }).pipe(Effect.provide(PluginTestLayer)),
+      (server) => Effect.promise(() => server.stop(true)),
+    ),
+  )
+
+  it.effect("signals a withdrawn Go row immediately but keeps rows during switches and unchanged refreshes", () =>
+    Effect.gen(function* () {
+      yield* seedGo
+      const models = yield* Model.Service
+      const bus = yield* Bus.Service
+      const changes: boolean[] = []
+      const plan = ["included"]
+      yield* addPlugin().pipe(inProcess({ fetch: () => Response.json({ data: plan.map((id) => ({ id })) }) }))
+      yield* drain
+      expect(yield* goModels).toEqual(["included"])
+      yield* bus.subscribe(Model.Event.Updated).pipe(
+        Stream.runForEach((event) =>
+          Effect.sync(() => {
+            changes.push(event.data.goInvalidated === true)
+          }),
+        ),
+        Effect.forkScoped({ startImmediately: true }),
+      )
+      yield* models.setEnablement([{ key: "opencode-go:included", disabled: true }])
+      yield* drain
+      expect(changes).toContain(false)
+      yield* models.retryGo((yield* models.goStatus()).generation)
+      yield* drain
+      expect(changes).not.toContain(true)
+      plan[0] = "not-included"
+      yield* models.retryGo((yield* models.goStatus()).generation)
+      yield* drain
+      expect(changes).toContain(true)
+      expect(yield* goModels).toEqual(["not-included"])
+    }).pipe(Effect.provide(PluginTestLayer)),
+  )
+
+  it.live("withdraws the Go catalog when the plan list is refused", () =>
     Effect.acquireUseRelease(
       Effect.sync(() => planServer(undefined)),
       (server) =>
         Effect.gen(function* () {
           yield* seedGo
           yield* addPlugin().pipe(inProcess(server))
-          // A refused or broken answer must never hide every Go model.
-          expect((yield* goModels).sort()).toEqual(["included", "not-included"])
+          const models = yield* Model.Service
+          yield* eventually(models.goStatus(), (s) => s.status === "unauthorized")
+          expect((yield* models.available(undefined, true)).filter((m) => m.providerID === "opencode-go")).toEqual([])
         }).pipe(Effect.provide(PluginTestLayer)),
       (server) => Effect.promise(() => server.stop(true)),
     ),

@@ -26,7 +26,7 @@ export interface ScanResult {
 
 export interface Interface {
   readonly get: (key: string) => Effect.Effect<Value | undefined>
-  readonly set: (key: string, value: Value) => Effect.Effect<void>
+  readonly set: (key: string, value: Value, strict?: boolean) => Effect.Effect<void>
   readonly remove: (key: string) => Effect.Effect<void>
   readonly scan: (options: ScanOptions) => Effect.Effect<ScanResult>
 }
@@ -50,7 +50,7 @@ const layer = Layer.effect(
     // caller that writes and then reads through another connection finds the value; a caller that must not wait for
     // the disk runs the whole write in the background instead (see `ModelEnablement`). A failed write is logged and
     // leaves the value in memory, which is what the caller already sees.
-    const persist = (key: string, value: Value | undefined): Effect.Effect<void> =>
+    const persist = (key: string, value: Value | undefined, strict = false): Effect.Effect<void> =>
       Effect.suspend(() =>
         value === undefined
           ? db.delete(KVTable).where(eq(KVTable.key, key)).run()
@@ -61,7 +61,11 @@ const layer = Layer.effect(
               .run(),
       ).pipe(
         Effect.asVoid,
-        Effect.catchCause((cause) => Effect.logWarning("failed to persist a KV write", { key, cause })),
+        Effect.catchCause((cause) =>
+          strict
+            ? Effect.die(new Error("KV persistence failed"))
+            : Effect.logWarning("failed to persist a KV write", { key, cause }),
+        ),
       )
     return Service.of({
       get: Effect.fn("KV.get")(function* (key) {
@@ -76,9 +80,9 @@ const layer = Layer.effect(
         if (value !== undefined) cache.set(key, value)
         return value
       }),
-      set: Effect.fn("KV.set")(function* (key, value) {
+      set: Effect.fn("KV.set")(function* (key, value, strict) {
         cache.set(key, value)
-        yield* persist(key, value)
+        yield* persist(key, value, strict)
       }),
       remove: Effect.fn("KV.remove")(function* (key) {
         cache.delete(key)

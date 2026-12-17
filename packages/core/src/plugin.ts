@@ -9,6 +9,7 @@ import { FSUtil } from "@opencode/util/fs-util"
 import type { PersistentPty } from "./persistent-pty.js"
 import { Cause, Context, Effect, Exit, Latch, Layer, Logger, Queue, References, Scope, Semaphore } from "effect"
 import { Bus } from "./bus.js"
+import { Model } from "./model.js"
 import { PluginHost } from "./plugin/host.js"
 import { type Disabled, type Failure, type Generation, Service } from "./plugin/service.js"
 import { State } from "./state.js"
@@ -19,6 +20,7 @@ const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const bus = yield* Bus.Service
+    const models = yield* Model.Service
     const fs = yield* FSUtil.Service
     const scope = yield* Scope.make()
     // One slot per requested definition in activation order, including ones whose setup failed, so
@@ -211,6 +213,7 @@ const layer = Layer.effect(
           ),
         (release) => release,
       )
+      yield* models.pluginsLoaded
     })
 
     yield* Queue.take(pendingFailures).pipe(

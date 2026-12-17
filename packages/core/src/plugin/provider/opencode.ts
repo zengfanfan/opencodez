@@ -31,6 +31,7 @@ import { SharedCache } from "../../shared-cache.js"
 import { Skill } from "../../skill.js"
 import { SkillDiscovery } from "../../skill/discovery.js"
 import { WebSearch } from "../../websearch.js"
+import { startGo } from "./opencode-go.js"
 import { OpencodeArtifacts } from "./opencode-artifacts.js"
 import { OpencodeWatches } from "./opencode-watches.js"
 import { ProviderRefresh } from "./refresh.js"
@@ -186,6 +187,8 @@ export const OpencodePlugin = define<
   | Config.Service
   | Flag.Service
   | InstructionDiscovery.Service
+  | Model.Service
+  | Credential.Service
   | SharedCache.Service
   | Skill.Service
   | Scope.Scope
@@ -211,23 +214,6 @@ export const OpencodePlugin = define<
       connection: ActiveConnection
       organization: string | undefined
     } = { remote: undefined, connection: undefined, organization: undefined }
-    // Go credentials change independently of Console. Never use the Console key for the Go endpoint.
-    const activeGo = ctx.integration.connection.active("opencode-go")
-    const loadGoModels = Effect.fn("OpencodePlugin.loadGoModels")(function* (options: ProviderRefresh.Options) {
-      const connection = yield* activeGo
-      const credential =
-        connection && (yield* ctx.integration.connection.resolve(connection).pipe(Effect.orElseSucceed(() => undefined)))
-      if (!credential || credential.type === "external") return { connection, value: undefined }
-      const owner = IntegrationConnection.key(connection)
-      const ids = yield* cache
-        .get({
-          ...options,
-          key: `opencode-go-models:${owner}`,
-          load: fetchGoModels(http, credential),
-        })
-        .pipe(Effect.orElseSucceed(() => undefined))
-      return { connection, value: ids ? { owner, ids: [...ids].sort() } : undefined }
-    })
     let instructions: InstructionDiscovery.File[] = []
     // Tagged with the account and workspace they were downloaded for, so a switch hides them right away.
     let consoleSkills: { owner: string; items: ConsoleSkill[] } = { owner: "", items: [] }
@@ -492,26 +478,7 @@ export const OpencodePlugin = define<
     })
 
     snapshot = yield* load()
-    // Loaded before any model transform registers, so the first catalog build already applies the plan's list.
-    const interval = Duration.minutes(1)
-    const initial = yield* loadGoModels({ interval })
-    const goModels = yield* ProviderRefresh.start({
-      integrationID: "opencode-go",
-      interval,
-      active: activeGo,
-      initial: IntegrationConnection.key(initial.connection) === IntegrationConnection.key(yield* activeGo)
-        ? initial.value
-        : undefined,
-      // A temporary failure must not bring disabled models back or reuse a different account's list.
-      load: (current, options) =>
-        loadGoModels(options).pipe(
-          Effect.map((next) => {
-            if (next.value || !current || current.owner !== IntegrationConnection.key(next.connection)) return next
-            return { ...next, value: current }
-          }),
-        ),
-      reload: ctx.model.reload(),
-    })
+    yield* startGo(ctx, http, cache)
     yield* publish(snapshot)
     yield* ctx.provider.transform((providers) => {
       if (integrated) ConfigProviderPlugin.integrate(providers, integrated)
@@ -528,20 +495,6 @@ export const OpencodePlugin = define<
       })
     })
     yield* ctx.model.transform((models) => {
-      // The Go plan decides which Go models this member can use. The list is a whitelist: the catalog carries models
-      // the plan does not include, so a model missing here is unusable, not merely unlisted. `undefined` means there is
-      // no key or the API could not be asked, in which case the catalog stays whole.
-      const go = goModels.current
-      if (go) {
-        const providerID = Provider.ID.make("opencode-go")
-        for (const id of unavailableGoModels(
-          models.list(providerID).map((model) => model.id),
-          new Set(go.ids),
-        ))
-          models.update(providerID, Model.ID.make(id), (draft) => {
-            draft.enabled = false
-          })
-      }
       const item = models.provider.get(Provider.ID.opencode)
       if (!item) return
       const hasKey = Boolean(
@@ -641,44 +594,9 @@ export const OpencodePlugin = define<
   }),
 })
 
-// `GET /zen/go/v1/models` lists the models this member's Go plan can use. Without a key it answers with the whole
-// catalog, so only a request the Go API accepted as this member's own can be trusted as a limit.
-const GoModels = Schema.Struct({ data: Schema.Array(Schema.Struct({ id: Schema.String })) })
-
 /** The Go models a plan list rules out. A model absent from the list is unusable, not merely unlisted. */
 export function unavailableGoModels(ids: readonly string[], plan: ReadonlySet<string>) {
   return ids.filter((id) => !plan.has(id))
-}
-
-/**
- * The Go plan's usable model IDs for the active key, or undefined when there is no Go key or the API could not be
- * asked. Undefined means "keep the catalog as it is": a network failure must never hide every Go model.
- *
- * The endpoint answers the whole catalog when no key is sent, which is not a limit. A 401 or 403 is the API refusing
- * the key, so that is undefined too rather than "you can use nothing".
- */
-function fetchGoModels(http: HttpClient.HttpClient, value: Credential.Key | Credential.OAuth) {
-  return HttpClient.withScope(http)
-    .execute(
-      HttpClientRequest.get(`${new URL(ConsoleAccess.server(value)).origin}/zen/go/v1/models`).pipe(
-        HttpClientRequest.acceptJson,
-        HttpClientRequest.bearerToken(value.type === "oauth" ? value.access : value.key),
-      ),
-    )
-    .pipe(
-      Effect.flatMap((response) => {
-        if (response.status === 401 || response.status === 403) return Effect.succeed(undefined)
-        return HttpClientResponse.filterStatusOk(response).pipe(
-          Effect.flatMap(HttpClientResponse.schemaBodyJson(GoModels)),
-          Effect.map((body) => new Set(body.data.map((model) => model.id))),
-        )
-      }),
-      Effect.scoped,
-      Effect.timeout(Duration.seconds(5)),
-      Effect.catchCause((cause) =>
-        Effect.logWarning("failed to load the Go model list", { cause }).pipe(Effect.as(undefined)),
-      ),
-    )
 }
 
 function fetchConfig(http: HttpClient.HttpClient, value: Credential.Key | Credential.OAuth) {
