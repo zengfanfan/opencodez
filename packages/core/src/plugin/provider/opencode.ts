@@ -211,31 +211,22 @@ export const OpencodePlugin = define<
       connection: ActiveConnection
       organization: string | undefined
     } = { remote: undefined, connection: undefined, organization: undefined }
-    // The Go plan's usable model IDs for the active key, or undefined when there is no key or the API was not asked.
-    // Keyed by the credential it was loaded for, so a switch cannot keep the previous member's list.
-    let goModels: { readonly owner: string; readonly ids: ReadonlySet<string> } | undefined
-    // Reads the Go key and the plan's model list. A key that is not connected, or a list that could not be read,
-    // leaves `goModels` undefined so the catalog stays whole: a failed request must never hide every Go model.
-    //
-    // The Go key is the `opencode-go` integration's own; the Console sign-in is a different credential and must not
-    // be spent on this API.
-    const loadGoModels = Effect.fn("OpencodePlugin.loadGoModels")(function* (maxAge: Duration.Input) {
-      const connection = yield* ctx.integration.connection.active(Integration.ID.make("opencode-go"))
+    // Go credentials change independently of Console. Never use the Console key for the Go endpoint.
+    const activeGo = ctx.integration.connection.active("opencode-go")
+    const loadGoModels = Effect.fn("OpencodePlugin.loadGoModels")(function* (options: ProviderRefresh.Options) {
+      const connection = yield* activeGo
       const credential =
         connection && (yield* ctx.integration.connection.resolve(connection).pipe(Effect.orElseSucceed(() => undefined)))
-      if (!credential || credential.type === "external") return
-      const owner = IntegrationConnection.key(connection) ?? ""
-      // A list is only a limit when the request actually carried this member's key. So `fetchGoModels` returns
-      // undefined unless the API accepted the key; an anonymous answer would hold the whole catalog and hide nothing.
+      if (!credential || credential.type === "external") return { connection, value: undefined }
+      const owner = IntegrationConnection.key(connection)
       const ids = yield* cache
         .get({
+          ...options,
           key: `opencode-go-models:${owner}`,
-          interval: maxAge,
           load: fetchGoModels(http, credential),
         })
-        // The Go list is a refinement, never a reason to fail the Console load that owns this plugin's lifecycle.
         .pipe(Effect.orElseSucceed(() => undefined))
-      goModels = ids ? { owner, ids } : undefined
+      return { connection, value: ids ? { owner, ids: [...ids].sort() } : undefined }
     })
     let instructions: InstructionDiscovery.File[] = []
     // Tagged with the account and workspace they were downloaded for, so a switch hides them right away.
@@ -502,7 +493,25 @@ export const OpencodePlugin = define<
 
     snapshot = yield* load()
     // Loaded before any model transform registers, so the first catalog build already applies the plan's list.
-    yield* loadGoModels(Duration.minutes(1))
+    const interval = Duration.minutes(1)
+    const initial = yield* loadGoModels({ interval })
+    const goModels = yield* ProviderRefresh.start({
+      integrationID: "opencode-go",
+      interval,
+      active: activeGo,
+      initial: IntegrationConnection.key(initial.connection) === IntegrationConnection.key(yield* activeGo)
+        ? initial.value
+        : undefined,
+      // A temporary failure must not bring disabled models back or reuse a different account's list.
+      load: (current, options) =>
+        loadGoModels(options).pipe(
+          Effect.map((next) => {
+            if (next.value || !current || current.owner !== IntegrationConnection.key(next.connection)) return next
+            return { ...next, value: current }
+          }),
+        ),
+      reload: ctx.model.reload(),
+    })
     yield* publish(snapshot)
     yield* ctx.provider.transform((providers) => {
       if (integrated) ConfigProviderPlugin.integrate(providers, integrated)
@@ -522,12 +531,12 @@ export const OpencodePlugin = define<
       // The Go plan decides which Go models this member can use. The list is a whitelist: the catalog carries models
       // the plan does not include, so a model missing here is unusable, not merely unlisted. `undefined` means there is
       // no key or the API could not be asked, in which case the catalog stays whole.
-      const go = goModels
+      const go = goModels.current
       if (go) {
         const providerID = Provider.ID.make("opencode-go")
         for (const id of unavailableGoModels(
           models.list(providerID).map((model) => model.id),
-          go.ids,
+          new Set(go.ids),
         ))
           models.update(providerID, Model.ID.make(id), (draft) => {
             draft.enabled = false
@@ -566,17 +575,6 @@ export const OpencodePlugin = define<
       snapshot = next
       yield* publish(next)
       yield* guard(next)
-      const before = goModels?.owner
-      const beforeIds = goModels?.ids
-      yield* loadGoModels(Duration.minutes(1))
-      // The list only matters to this model transform, so only a real change needs the catalog rebuilt.
-      const changed =
-        goModels === undefined
-          ? beforeIds !== undefined
-          : goModels.owner !== before ||
-            beforeIds === undefined ||
-            goModels.ids.size !== beforeIds.size ||
-            [...goModels.ids].some((id) => !beforeIds.has(id))
       yield* Effect.all(
         [
           ctx.provider.reload(),
@@ -584,7 +582,6 @@ export const OpencodePlugin = define<
           ctx.mcp.reload(),
           discovery.reload(),
           skills.reload(),
-          ...(changed ? [ctx.model.reload()] : []),
         ],
         { concurrency: 5, discard: true },
       )

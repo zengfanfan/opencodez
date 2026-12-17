@@ -2603,16 +2603,17 @@ describe("OpencodePlugin and the Go plan list", () => {
         if (!plan) return new Response("Refused", { status: 401 })
         // Without a key the endpoint answers the whole catalog; only the keyed answer is the plan's.
         const keyed = request.headers.get("authorization") === "Bearer go-secret"
+        if (request.headers.get("authorization") === "Bearer other-go")
+          return Response.json({ data: [{ id: "not-included" }] })
         return Response.json({ data: (keyed ? plan : ["included", "not-included"]).map((id) => ({ id })) })
       },
     })
   }
 
-  /** Seeds an active Go connection with two catalog models, one the plan lists and one it does not. */
-  const seedGo = Effect.gen(function* () {
+  /** Seeds two Go models, one the plan lists and one it does not. */
+  const seedGoCatalog = Effect.gen(function* () {
     const catalog = yield* Provider.Service
     const integrations = yield* Integration.Service
-    const credentials = yield* Credential.Service
     yield* integrations.transform((editor) => {
       editor.method.update({ integrationID: Integration.ID.make("opencode-go"), method: { type: "key" } })
     })
@@ -2626,11 +2627,17 @@ describe("OpencodePlugin and the Go plan list", () => {
         })
       }
     })
-    yield* credentials.create({
+  })
+
+  const connectGo = (key: string) => Effect.gen(function* () {
+    const credentials = yield* Credential.Service
+    return yield* credentials.create({
       integrationID: Integration.ID.make("opencode-go"),
-      value: Credential.Key.make({ type: "key", key: "go-secret" }),
+      value: Credential.Key.make({ type: "key", key }),
     })
   })
+
+  const seedGo = seedGoCatalog.pipe(Effect.andThen(connectGo("go-secret")))
 
   const goModels = Effect.gen(function* () {
     const models = yield* Model.Service
@@ -2640,6 +2647,61 @@ describe("OpencodePlugin and the Go plan list", () => {
     return available
       .filter((model) => model.providerID === Provider.ID.make("opencode-go"))
       .map((model) => model.id as string)
+  })
+
+  it.live("refreshes Go after startup, account switches, disconnect and reconnect without Console", () =>
+    Effect.acquireUseRelease(
+      Effect.sync(() => planServer(["included"])),
+      (server) =>
+        Effect.gen(function* () {
+          const credentials = yield* Credential.Service
+          yield* seedGoCatalog
+          yield* addPlugin().pipe(inProcess(server))
+          const check = (expected: string[]) =>
+            eventually(goModels, (ids) => ids.length === expected.length && expected.every((id) => ids.includes(id)))
+          yield* check(["included", "not-included"])
+          const first = yield* connectGo("go-secret")
+          yield* check(["included"])
+          const second = yield* connectGo("other-go")
+          yield* credentials.activate(second.id)
+          yield* check(["not-included"])
+          yield* credentials.activate(first.id)
+          yield* check(["included"])
+          yield* credentials.remove(second.id)
+          yield* credentials.remove(first.id)
+          yield* check(["included", "not-included"])
+          yield* connectGo("other-go")
+          expect(yield* check(["not-included"])).toEqual(["not-included"])
+        }).pipe(Effect.provide(PluginTestLayer)),
+      (server) => Effect.promise(() => server.stop(true)),
+    ),
+  )
+
+  it.effect("refreshes the Go list without Console and retains it across a failed poll", () => {
+    const plan = ["included"]
+    let refused = false
+    return Effect.acquireUseRelease(
+      Effect.sync(() => planServer(plan)),
+      (server) =>
+        Effect.gen(function* () {
+          yield* seedGo
+          yield* addPlugin().pipe(inProcess({
+            fetch: (request) => refused ? new Response("Refused", { status: 403 }) : server.fetch(request),
+          }))
+          yield* drain
+          expect(yield* goModels).toEqual(["included"])
+          refused = true
+          yield* TestClock.adjust("1 minute")
+          yield* drain
+          expect(yield* goModels).toEqual(["included"])
+          refused = false
+          plan[0] = "not-included"
+          yield* TestClock.adjust("1 minute")
+          yield* drain
+          expect(yield* goModels).toEqual(["not-included"])
+        }).pipe(Effect.provide(PluginTestLayer)),
+      (server) => Effect.promise(() => server.stop(true)),
+    )
   })
 
   it.live("hides the Go catalog models the plan does not list", () =>
