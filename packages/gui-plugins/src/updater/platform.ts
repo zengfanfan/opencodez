@@ -1,9 +1,10 @@
 import { execFile } from "node:child_process"
 import { promisify } from "node:util"
-import { app, autoUpdater } from "electron"
+import { app, autoUpdater, net } from "electron"
 import pkg from "electron-updater"
 import { Effect } from "effect"
 import type { Platform } from "./machine"
+import { prepareBaseline } from "./baseline"
 import { verifyRelease } from "./release"
 import { configureFeed } from "./release-provider"
 
@@ -63,21 +64,33 @@ export const make = Effect.fn("Updater.platform")(function* (channel: string) {
       },
       catch: (error) => error,
     }),
-    stageUpdate,
+    stageUpdate: (options) => stageUpdate(options, channel),
     installAndRestart,
   } satisfies Platform
 })
 
-function stageUpdate(options: { readonly differential: boolean }) {
+function stageUpdate(options: { readonly differential: boolean }, channel: string) {
   if (process.platform !== "darwin")
     return Effect.tryPromise({
-      try: () => {
+      try: async () => {
         // Only the NSIS cache goes stale: macOS refreshes its cached zip with every download and AppImage reads the
         // blockmap embedded in the running file. An emulated x64 install updates to the ARM64 installer, which cannot
         // be patched from the cached x64 one.
         updateClient.disableDifferentialDownload =
           process.platform === "win32" && (!options.differential || app.runningUnderARM64Translation)
 
+        if (process.platform === "win32" && channel === "prod" && !updateClient.disableDifferentialDownload) {
+          // Use the exact directory selected by electron-updater, including custom Windows profiles.
+          const helper = await updateClient["getOrCreateDownloadHelper"]()
+          updateClient.disableDifferentialDownload = !(await prepareBaseline(
+            helper.cacheDir,
+            app.getVersion(),
+            (url, init) => net.fetch(url, init),
+          ))
+          if (updateClient.disableDifferentialDownload)
+            updateClient.logger?.warn("Skipping differential download: installed release cache could not be verified")
+          else updateClient.logger?.info("Verified installer and block map for the installed OpenCodeZ release")
+        }
         return updateClient.downloadUpdate()
       },
       catch: (error) => error,
