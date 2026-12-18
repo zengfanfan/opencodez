@@ -6,6 +6,23 @@ import { pathToFileURL } from "url"
 const module = pathToFileURL(path.join(import.meta.dir, "../src/global-roots.ts")).href
 
 describe("global roots", () => {
+  test("only OpenCodeZ desktop moves user configuration out of its private profile", () => {
+    const home = path.join(os.tmpdir(), "opencodez-home")
+    const env = {
+      HOME: home,
+      USERPROFILE: home,
+      OPENCODEZ_DESKTOP: "1",
+      OPENCODE_DESKTOP_TEST_ROOT: "",
+      OPENCODE_TEST_ONBOARDING: "",
+      XDG_CONFIG_HOME: path.join(home, "profile", "config"),
+    }
+    const standard = run({ ...env, OPENCODEZ_DESKTOP: "" })
+    expect(standard.config).toBe(path.join(env.XDG_CONFIG_HOME, "opencode"))
+    expect(run(env)).toEqual({ ...standard, config: path.join(home, ".config", "opencodez") })
+    expect(run({ ...env, OPENCODE_DESKTOP_TEST_ROOT: home })).toEqual(standard)
+    expect(run({ ...env, OPENCODE_TEST_ONBOARDING: "1" })).toEqual(standard)
+  })
+
   test("uses XDG overrides", () => {
     const root = path.join(os.tmpdir(), "opencode-xdg-overrides")
     const env = {

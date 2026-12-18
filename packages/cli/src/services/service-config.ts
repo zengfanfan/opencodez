@@ -130,16 +130,21 @@ const paths = Effect.gen(function* () {
   const global = yield* Global.Service
   const name = filename()
   const legacy = legacyFilename()
+  // Keep the existing service password and port outside the user-editable plugin directory.
+  const config =
+    process.env.OPENCODEZ_DESKTOP === "1" && process.env.XDG_CONFIG_HOME
+      ? path.join(process.env.XDG_CONFIG_HOME, "opencode")
+      : global.config
   const file = path.join(global.state, name)
   return {
     fs,
     file,
-    legacyConfigFile: legacy ? path.join(global.config, legacy) : undefined,
+    legacyConfigFile: legacy ? path.join(config, legacy) : undefined,
     legacyRegistrationFiles: [
       ...(legacy ? [path.join(global.state, legacy)] : []),
       ...(name !== "service.json" && OPENCODE_CHANNEL !== "local" ? [path.join(global.state, "service.json")] : []),
     ],
-    configFile: path.join(global.config, name),
+    configFile: path.join(config, name),
   }
 })
 

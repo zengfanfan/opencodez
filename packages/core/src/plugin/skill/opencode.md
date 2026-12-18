@@ -77,8 +77,10 @@ autocomplete:
 }
 ```
 
-Global configuration lives at `~/.config/opencode/opencode.json(c)` and applies
-to every project for that user. Project configuration can live in any directory
+Global configuration applies to every project for that user. OpenCode uses
+`~/.config/opencode/opencode.json(c)`. OpenCodeZ Desktop uses
+`~/.config/opencodez/opencode.json(c)` and loads global plugins from
+`~/.config/opencodez/plugins/`. Project configuration can live in any directory
 as `opencode.json(c)` or `.opencode/opencode.json(c)`, including nested packages
 in a monorepo.
 

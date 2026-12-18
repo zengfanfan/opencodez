@@ -35,9 +35,11 @@ test("the isolated desktop and pairing restart share a fixed default below the c
 
 test("OpenCodeZ pins its own service port and profile across pairing restarts", async () => {
   const previous = process.env.OPENCODEZ_DESKTOP
+  const configHome = process.env.XDG_CONFIG_HOME
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencodez-service-"))
   const layer = Global.layerWith({ config: path.join(root, "config"), state: path.join(root, "state") })
   process.env.OPENCODEZ_DESKTOP = "1"
+  process.env.XDG_CONFIG_HOME = path.join(root, "private")
   try {
     const port = ServiceConfig.servicePort(undefined)
     expect(port).toBe(0x70e0)
@@ -49,6 +51,10 @@ test("OpenCodeZ pins its own service port and profile across pairing restarts", 
       yield* ServiceConfig.set("port", "4912")
       expect(yield* ServiceConfig.get("port")).toBe("4912")
       expect((yield* ServiceConfig.options()).expectedPort).toBe(4912)
+      const name = ServiceConfig.filename()
+      const files = yield* FileSystem.FileSystem
+      expect(yield* files.exists(path.join(root, "private", "opencode", name))).toBe(true)
+      expect(yield* files.exists(path.join(root, "config", name))).toBe(false)
     })
     await Effect.runPromise(run.pipe(Effect.provide(layer), Effect.provide(NodeFileSystem.layer)))
     expect(
@@ -66,6 +72,8 @@ test("OpenCodeZ pins its own service port and profile across pairing restarts", 
       }),
     ).toEqual({ A: "1" })
   } finally {
+    if (configHome === undefined) delete process.env.XDG_CONFIG_HOME
+    else process.env.XDG_CONFIG_HOME = configHome
     if (previous === undefined) delete process.env.OPENCODEZ_DESKTOP
     else process.env.OPENCODEZ_DESKTOP = previous
     await fs.rm(root, { recursive: true, force: true })

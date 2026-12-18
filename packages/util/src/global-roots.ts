@@ -12,7 +12,15 @@ export function roots(app: string) {
   return {
     data: path.join(data!, app),
     cache: path.join(cache!, app),
-    config: path.join(config!, app),
+    // Desktop redirects XDG homes to private storage. Keep editable settings and plugins
+    // under the user's home, but never load them into disposable desktop test profiles.
+    config:
+      app === "opencode" &&
+      process.env.OPENCODEZ_DESKTOP === "1" &&
+      !process.env.OPENCODE_DESKTOP_TEST_ROOT &&
+      process.env.OPENCODE_TEST_ONBOARDING !== "1"
+        ? path.join(home, ".config", "opencodez")
+        : path.join(config!, app),
     state: path.join(state!, app),
     tmp: path.join(os.tmpdir(), app),
   }
